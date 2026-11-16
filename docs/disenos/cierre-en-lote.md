@@ -1,0 +1,729 @@
+# Diseño — Cierre de operaciones en lote
+
+Fecha: 2026-11-15 · Rama: `refactor` · Auditoría: `docs/auditorias/cierre-de-operacion.md`
+
+Las referencias del tipo "A2", "B3" o "D2" son secciones de esa auditoría. El relevamiento del
+cierre individual vive ahí y no se repite acá.
+
+## Alcance funcional
+
+Cerrar varias operaciones abiertas en un solo gesto, en vez de una por una. El usuario filtra en
+`tablero-op`, el sistema propone el conjunto, el usuario lo revisa y confirma. **No es
+automatización**: no hay ningún disparador programado y ningún cierre ocurre sin confirmación.
+
+El frente no es un `for` sobre `cerrarOperacion`. `cerrarOperacion` corre una transacción por
+operación: veinte cierres son veinte transacciones y un lote puede quedar a mitad. Lo que el
+frente agrega es:
+
+1. **La marca** con la que el usuario declara que una operación está lista para cerrar.
+2. **La validación previa** sobre todo el conjunto, antes de escribir nada.
+3. **El resultado por operación**, con progreso, Detener y corte por fallas consecutivas.
+
+Y, como prerrequisito, arreglos en los dos coordinadores que el lote ejercita más que el camino
+individual: `cerrarOperacion` (bloque 1) y `editarOperacion` (bloque 2).
+
+### Principio: factibilidad no es juicio
+
+**Qué operaciones están listas para cerrar lo decide el usuario, no el sistema.** El dominio
+tiene ceros y ausencias legítimas: una operación con 0 km, sin documentación o sin adicional es
+válida. Esa distinción decide qué se muestra como bloqueo y qué como aviso:
+
+| | Factibilidad | Juicio |
+|---|---|---|
+| Qué es | Lo que haría fallar o corromper la escritura | Si la operación está lista |
+| Quién decide | El sistema | El usuario |
+| Cómo se muestra | Bloqueo, con el motivo. No se puede forzar | Aviso informativo, destacado. Nunca bloquea |
+| Ejemplos | Ciclo distinto de `'abierta'`, banderas de proforma o liquidación, `resumenProcesado`, InformeOp preexistente, `valoresNuevos` que no se pueden calcular o que no coinciden con el recálculo, `km` o multiplicadores que no son números | 0 km, sin documentación, sin adicional, un lado que calcula cero, sin marcar |
+
+Ninguna regla de juicio puede pasar a la columna de factibilidad sin una decisión de diseño
+explícita. Si un caso nuevo aparece, la pregunta es "¿esto rompe la escritura?", no "¿esto
+parece raro?".
+
+### Qué no hace
+
+- No decide por el usuario qué está listo: la marca la pone siempre un gesto explícito.
+- No reimplementa el cierre ni arma un camino paralelo: cada cierre es una llamada a
+  `OperacionService.cerrarOperacion`.
+- No coordina pestañas ni usuarios: la relectura dentro de las transacciones es el lock.
+- No toca permisos, reglas ni índices (ver "Permisos").
+
+## Modelo de datos
+
+### La marca: `listaParaCerrar`
+
+`interfaces/operacion.ts`:
+
+```ts
+/** Declaración de que una operación abierta está lista para cerrar.
+ *  Molde: Anulacion (interfaces/anulacion.ts). `usuario`: email.
+ *  `instante`: ISO 8601 UTC completo. */
+export interface MarcaListaParaCerrar {
+  usuario: string;
+  instante: string;
+}
+
+export interface Operacion {
+  // …
+  /** Ausente o null = no marcada. La pone sólo un gesto explícito del
+   *  usuario (modal de detalle o toggle de la fila de tablero-op). */
+  listaParaCerrar?: MarcaListaParaCerrar | null;
+}
+```
+
+- **Opcional en el tipo** porque los documentos existentes no lo tienen. El alta
+  (`OperacionFactoryService.crearOperacionBase`) escribe `null`. Nunca se asigna `undefined`: el
+  SDK rechaza el commit (B2, último párrafo).
+- **Objeto y no booleano, a propósito.** Cuando exista el camino automático, el sistema va a
+  poder *proponer* la marca, y eso exige distinguir "la marcó el usuario" de "la propuso el
+  sistema". Un booleano no puede y cambiarlo después es migrar datos. Hoy el único origen es el
+  usuario; el campo de origen se agrega cuando haga falta.
+- **No reusa `lockLiquidacion`**: es campo muerto (B4) y darle un significado nuevo dejaría un
+  nombre que miente. Sigue registrado como deuda aparte.
+- **El cierre la conserva.** Una operación cerrada con marca es inofensiva: documenta quién la
+  declaró lista. No interviene en nada después del cierre.
+- **Lo que la alerta de la fase 1 va a mirar.** La alerta futura "operaciones sin datos de
+  cierre a X días" usa exactamente este criterio: `estado.ciclo === 'abierta'` + antigüedad
+  por `fecha` + `listaParaCerrar` ausente o `null`. El frente que la construya no inventa otro.
+
+### Quién pone y quién borra la marca
+
+**Ponerla** es siempre un gesto explícito:
+
+- el checkbox "Lista para cerrar" del modal de detalle, en modo `editar` sobre una abierta,
+  junto con la carga de datos;
+- el toggle de la fila de `tablero-op`, para las operaciones que no necesitan ninguna edición y
+  no tienen por qué obligar a abrir un modal.
+
+**Borrarla**: cualquier escritura que cambie `valoresNuevos` borra una marca **heredada**, con
+una sola excepción: una edición en la que el único dato que cambió es `documentacion` la
+conserva (`documentacion` no interviene en ningún cálculo, B2; borrarla ahí saca la operación
+del lote sin que el usuario se entere cuando llega una foto a la tarde).
+
+La regla, escrita para que no haya dos lecturas:
+
+| La escritura trae… | Resultado |
+|---|---|
+| `listaParaCerrar` `null` (el usuario la quitó) | `null` |
+| Una marca **nueva** (distinta de la del documento releído: el usuario la puso en este mismo gesto) | La marca nueva, cambie lo que cambie |
+| La **misma** marca que el documento (heredada) y `valoresNuevos` no cambió | Se conserva |
+| La misma marca, `valoresNuevos` cambió, y el único campo de datos distinto es `documentacion` | Se conserva |
+| La misma marca y `valoresNuevos` cambió por cualquier otra cosa | `null` |
+
+"Campo de datos" = cualquier campo de primer nivel salvo `valoresNuevos` y `listaParaCerrar`.
+La comparación es contra el documento **releído en la transacción** (bloque 2), no contra la
+caché. Va en una función pura (`marcaResultante`, ver bloque 3), con tests.
+
+> **Por qué "heredada" y no "cualquier escritura":** leído al pie de la letra, "cualquier
+> escritura que cambie `valoresNuevos` borra la marca" hace imposible el primer caso de uso
+> —cargar los km en el modal y marcar en el mismo gesto—, porque cargar los km cambia
+> `valoresNuevos`. La regla borra la marca que venía de antes, no la que el usuario acaba de
+> poner.
+
+**Escritores de `valoresNuevos` sobre una abierta, y qué hace cada uno:**
+
+| Escritor | Qué hace con la marca |
+|---|---|
+| `OperacionService.editarOperacion` | Aplica `marcaResultante` (bloque 3) |
+| `OperacionService.restaurarOperacion` | `null` siempre: **cuarto reset** (bloque 3) |
+| `OperacionService.altaDesdeAsignacion` | Nace `null` |
+| `OperacionService.cerrarOperacion` | La conserva (la operación deja de estar abierta) |
+| `InformeOpService.armarEscriturasEdicion` | Sólo opera sobre cerradas: la marca ya no significa nada. No se toca |
+| Herramienta de recálculo de tarifas (en `main`, sin portar) | Tiene que borrar la marca de cada operación abierta que toque. Registrado como deuda en CLAUDE.md |
+
+La herramienta de recálculo es el único caso que la comparación del bloque 1 no agarraría:
+deja documento y cálculo sincronizados, así que el cierre pasaría con valores que el usuario
+nunca revisó.
+
+### Tipos del lote
+
+En un archivo nuevo, `interfaces/cierre-lote.ts`:
+
+```ts
+import { ConId } from '…';
+import { Operacion } from './operacion';
+
+/** Avisos informativos (juicio): nunca bloquean. Estar sin marcar no es
+ *  un aviso: es un grupo propio de la confirmación (ver bloque 6). */
+export type AvisoCierre =
+  | 'sinKm'                  // km === 0
+  | 'sinDocumentacion'       // documentacion vacía
+  | 'sinAdicional'           // adExtra === null
+  | 'multiplicadorCero'      // algún multiplicador en 0 → ese lado entero en 0
+  | 'eventualValorCero'      // eventual con valor 0 en algún lado
+  | 'acompanianteSinCantidad'// acompaniante true con cantidad 0 → acompañante 0
+  | 'acompEventualSinGeneral'// eventual sin General vigente a la fecha → acompañante 0
+  | 'totalCero';             // aCobrar o aPagar en 0
+
+export interface OpCerrable {
+  op: ConId<Operacion>;
+  avisos: AvisoCierre[];
+}
+
+export interface OpRechazada {
+  op: ConId<Operacion>;
+  motivo: string;
+}
+
+/** Resultado de la pasada de factibilidad sobre la selección. Los cuatro
+ *  grupos de la confirmación (bloque 6). */
+export interface ValidacionLote {
+  cerrablesMarcadas: OpCerrable[];       // pasan la factibilidad, con marca
+  cerrablesSinMarcar: OpCerrable[];      // pasan la factibilidad, seleccionadas sin marca
+  rechazadas: OpRechazada[];             // no pasan, con el motivo
+  abiertasSinMarcar: ConId<Operacion>[]; // del filtro, sin marca y no seleccionadas
+}
+
+export type EstadoCierreEnLote =
+  | 'pendiente'
+  | 'cerrada'
+  | 'fallo'        // cerrarOperacion devolvió exito: false
+  | 'omitida'      // cambió desde la validación (ver bloque 7)
+  | 'sinProcesar'; // Detener o corte por fallas consecutivas
+
+export interface ResultadoCierreEnLote {
+  idOperacion: string;
+  estado: EstadoCierreEnLote;
+  mensaje?: string;
+}
+
+export interface ResumenEjecucionLote {
+  resultados: ResultadoCierreEnLote[];
+  fin: 'completo' | 'detenido' | 'fallasConsecutivas';
+}
+```
+
+Los nombres internos pueden cambiar al implementar; lo que no cambia es la separación entre
+avisos (lista cerrada de juicio) y motivos de rechazo (texto, factibilidad).
+
+### Constantes
+
+En `CierreLoteService`:
+
+```ts
+/** Tope de operaciones por lote. Baranda contra un gesto inusual (cerrar
+ *  un mes entero), no restricción del uso normal: un día de trabajo en demo
+ *  son ~20 operaciones (agosto 2026: 508 en el mes). Valor provisorio: se
+ *  revisa después de la medición de contención en demo (ver Verificación). */
+static readonly MAX_OPERACIONES_LOTE = 100;
+
+/** Fallas seguidas que cortan la ejecución: una es un accidente, tres son
+ *  el entorno (red, permisos, contención). */
+static readonly FALLAS_CONSECUTIVAS_CORTE = 3;
+```
+
+## Bloques de implementación
+
+Cada bloque deja el código compilando y pasa los cuatro pasos del hook (ver "Verificación").
+Cada uno actualiza la documentación que invalida (CLAUDE.md, skills) en el mismo bloque.
+
+### Bloque 1 — Coordinador del cierre
+
+Archivos: `servicios/operaciones/operacion.service.ts`, `shared/utils/cierre-op.util.ts`
+(nuevo) y su `.spec.ts`, y los tres callers de `cerrarOperacion` por la firma de 1.5:
+`raiz/operaciones/modal-detalle-op/modal-detalle-op.component.ts`,
+`servicios/desarrollo/generador-operaciones.service.ts` (el lote es el tercero, bloque 7).
+
+**El problema de fondo que este bloque cubre: la pérdida de una edición.** `cerrarOperacion`
+relee la operación en la transacción sólo para validar `ciclo` y `resumenProcesado`, y escribe
+un `update` con todos los campos de primer nivel de la copia que recibió (A5, D2 primer caso).
+Si entre que el caller tomó su copia y el commit alguien guardó una edición, esa edición se
+pierde sin aviso, aunque la edición sea transaccional (bloque 2): la edición entra, el ciclo
+sigue `'abierta'`, el cierre pasa la guarda y pisa. La relectura es un lock contra el **doble
+cierre**, no contra la **pérdida de una edición**, y el lote ensancha la ventana por diseño:
+separa "cargar los datos" de "cerrar", y el caso que motivó conservar la marca ante cambios de
+documentación (el chofer manda una foto a la tarde) es exactamente el que se perdería. 1.5 lo
+cubre.
+
+**1.0 Extraer `validarCierre` y el armado.** Hoy no hay un validador del cierre equivalente a
+`validarBaja` (A3): las guardas están inline en la transacción o repartidas como `throw` en los
+factories. Se extraen dos piezas públicas de `OperacionService`, que usan el coordinador y la
+validación del lote (bloque 5), para que las reglas vivan en un solo lugar:
+
+- `validarCierre(op: Operacion): string | null` — molde `validarBaja`. Devuelve el motivo del
+  rechazo o `null`. Chequea, en este orden: ciclo `'abierta'`, banderas de proforma y
+  liquidación en falso, `resumenProcesado` falso, la guarda de 1.2 y la comparación de 1.1.
+  Sobre el objeto recibido: la verdad del ciclo sigue siendo la relectura.
+- `armarCierre(op: ConId<Operacion>, msj: string)` — el armado que hoy está en el cuerpo de
+  `cerrarOperacion` (cálculo, par de InformeOp, comisiones, resúmenes, registro eventual,
+  texto del log). Devuelve las escrituras de negocio, el texto del log y la **operación cerrada
+  como objeto nuevo** (1.3). Lanza lo mismo que hoy lanzan los factories. Es puro respecto de
+  Firestore: sólo `generarId`, que no hace red (lo dice el JSDoc de `InformeOpService.crearPar`).
+
+`cerrarOperacion` queda: `validarCierre` → pre-chequeo de InformeOp → `armarCierre` →
+transacción (relectura, comparación contra la base de 1.5, guardas de ciclo y
+`resumenProcesado`, log), igual que hoy en todo lo demás.
+
+**1.1 Recálculo con comparación.** Dentro de `validarCierre`: se recalcula sobre un
+`structuredClone` del objeto recibido con `ValoresTarifaService.calcularCierre` **— que muta
+su argumento, por eso el clon—** y se compara el `valoresNuevos` resultante con el
+`valoresNuevos` del objeto recibido. Si difieren, rechaza con un mensaje que mande a abrir la
+operación (ej. "Los valores guardados de la operación N no coinciden con los de su tarifa. Abrila
+desde el tablero, revisala y guardala antes de cerrar."). **No escribe lo recalculado.**
+
+- **Contra qué se compara:** contra el **mismo objeto** que recibe el coordinador, nunca contra
+  el documento de Firestore. En modo `cerrar` el modal recalcula sobre km que el usuario acaba
+  de tipear y nunca guardó: objeto y documento difieren siempre, legítimamente. Con la
+  comparación contra sí mismo, el camino individual nunca la dispara (el modal llama a
+  `calcularCierre` en cada cambio, `ModalDetalleOpComponent.recalcular`; el generador también,
+  `GeneradorOperacionesService.cerrar`) y agarra lo que tiene que agarrar: un `valoresNuevos`
+  guardado que quedó viejo porque cambió algo afuera de la operación (una tarifa con vigencia
+  retroactiva, una General nueva para el acompañante de una eventual, la `contratacion` del
+  chofer).
+- **Si el recálculo no da valores** (`valoresNuevos` nulo o `errores` no vacío), el motivo es
+  otro y se dice distinto: "no se pudieron calcular los valores: <errores>". No mandar a
+  "abrir la operación" por algo que abrirla no arregla (p. ej. el tarifario todavía cargando).
+  El caso "las dos `tarifaAplicada*` nulas sin ser eventual" (`calcularCierre` sale sin tocar
+  nada, A6) se rechaza explícito acá, con su motivo, en vez de esperar al `throw` de
+  `ResumenOpFactoryService`.
+- **Igualdad:** `igualesPorContenido` (`shared/utils/igualdad.util.ts`), que ya trata igual un
+  campo ausente y uno `undefined` (`adExtraValor?`). Exacta: mismo código y mismas entradas dan
+  los mismos doubles, y Firestore los conserva.
+- Sin lecturas nuevas: `calcularCierre` usa `TarifarioService` y `ChoferService`, los dos en
+  memoria (B3).
+- `ModalDetalleOpComponent.recalcular` no cambia: sigue alimentando la exhibición en vivo.
+
+**1.2 Guarda dura contra `NaN`.** Dentro de `validarCierre`, antes de 1.1: rechaza si `km`,
+`multiplicadorCliente` o `multiplicadorChofer` no son números finitos (`typeof x === 'number'
+&& Number.isFinite(x)`), y después del recálculo, si algún número de `valoresNuevos` no es
+finito. **0 es válido; `null`, `undefined` y `''` no.** Hoy el form del modal es lo único que lo
+impide (B2) y el lote no tiene form. La función pura que recorre los campos
+(`camposNumericosInvalidos(op): string[]`) va en `cierre-op.util.ts`, con tests.
+
+**1.3 No mutar el objeto recibido.** `armarCierre` devuelve la operación cerrada como objeto
+nuevo (`{ ...op, estado: …, informeOpCliente, informeOpChofer }`); `cerrarOperacion` escribe ese
+objeto. Si la transacción falla, el objeto del caller queda como estaba. Ningún caller depende
+hoy de la mutación: el modal devuelve `this.op` en `activeModal.close` y `tablero-op` ignora el
+resultado (F1); el generador pasa un spread.
+
+**1.4 `registrarError` en todos los rechazos.** El pre-chequeo de InformeOp preexistente hoy
+sale con `return` sin `registrarError` (A1). Pasa por `registrarError` como los demás. Igual
+los rechazos nuevos de `validarCierre`.
+
+**1.5 Concurrencia optimista: la base, obligatoria.** La firma pasa a
+`cerrarOperacion(op: ConId<Operacion>, base: Operacion, msj = 'Cierre de Operación')`. `base`
+es la operación tal como estaba cuando el caller armó su copia. Dentro de la transacción, sobre
+el documento releído y **antes** de las guardas de ciclo y `resumenProcesado` del final, el
+coordinador compara contra la base los campos de `CAMPOS_AJENOS_AL_CIERRE`; si alguno difiere,
+rechaza sin escribir, con `Resultado` y `registrarError`.
+
+- **Qué se compara: una lista explícita**, constante nombrada en `cierre-op.util.ts`. Son los
+  campos que el cierre sobrescribe y no le pertenecen: `km`, `multiplicadorCliente`,
+  `multiplicadorChofer`, `acompaniante`, `acompanianteCant`, `adExtra`, `documentacion`,
+  `hojaRuta`, `observaciones`, `tarifaAplicadaCliente`, `tarifaAplicadaChofer`,
+  `tarifaBaseManualCliente`, `tarifaBaseManualChofer`, `datosTarifaEventual`, `valoresNuevos` y
+  el snapshot `cliente`. Es lo que `editarOperacion` puede cambiar (B1), más los dos que escribe
+  `InformeOpService.armarEscriturasEdicion` (`tarifaBaseManual*`), más `cliente` (lo toca
+  `RecalculoComisionesService` en `cliente.comisiones`).
+
+  ```ts
+  /** Campos que cerrarOperacion sobrescribe y no le pertenecen: se comparan
+   *  contra la base (concurrencia optimista, 1.5). Los que el cierre posee
+   *  —estado, resumenProcesado, informeOpCliente, informeOpChofer— quedan
+   *  afuera: tienen sus propias guardas.
+   *  Un campo nuevo en Operacion tiene que decidir de qué lado cae: si el
+   *  cierre lo reescribe sin poseerlo, va acá; si no, se deja dicho por qué. */
+  export const CAMPOS_AJENOS_AL_CIERRE = [ /* … */ ] as const satisfies readonly (keyof Operacion)[];
+
+  /** Los campos de la lista que difieren entre a y b (igualesPorContenido). */
+  export function camposQueDifieren(a: Operacion, b: Operacion): string[];
+  ```
+
+  `listaParaCerrar` no va en la lista: el cierre la conserva tal como viene en su copia, y si
+  la marca cambió en el documento es porque cambió otra cosa de la lista o porque alguien la
+  togleó, y ninguno de los dos casos hace incorrecto el cierre.
+- **Igualdad:** `igualesPorContenido`, como en 1.1.
+- **Mensaje:** que la operación cambió desde que se abrió o se listó y que hay que volver a
+  abrirla (ej. "La operación N cambió desde que la abriste (km, documentación). Volvé a abrirla
+  para ver los cambios."), nombrando los campos. Distinto del de 1.1, que es sobre los valores y
+  la tarifa.
+- **Qué pasa cada caller como base:**
+  - el modal, `opOriginal` (la fila tal como estaba al abrirlo; `this.op` es su
+    `structuredClone`);
+  - el lote, la misma operación fresca que cierra (bloque 7);
+  - el generador, el documento que creó. **No es gratis del todo:**
+    `GeneradorOperacionesService.cerrar` muta `o.creada.operacion` (km, `adExtra` y, vía
+    `calcularCierre`, `valoresNuevos`) antes de cerrar, así que tiene que tomar un
+    `structuredClone` como base **antes** de esas asignaciones. Ese objeto es el mismo que
+    `altaDesdeAsignacion` escribió (le asigna `calcularAlta` en el lugar), así que coincide con
+    el documento.
+
+**Por qué la base es obligatoria y no opcional.** Lo que cierra la ventana del caso de la foto
+en el lote es que tome la operación fresca del listener (bloque 7). La comparación contra la
+base es el respaldo para cuando eso falla: con el listener mudo (deuda "Filtros vs. listener en
+background"), la copia "fresca" es vieja, la base coincide con esa copia, difiere del documento
+releído, y la operación se rechaza en vez de pisar. El chequeo existe para el caso en que lo
+otro falla; un parámetro opcional es una renuncia silenciosa a la protección, y un cuarto caller
+futuro la perdería sin ninguna señal. Obligatorio, el compilador se la pide.
+
+**Es una medida transitoria, y se sabe por qué.** La dirección de fondo es que los dos
+coordinadores escriban sólo los campos que poseen y tomen el resto del documento releído. La
+edición ya lo hace (bloque 2). El cierre todavía no puede: en modo `cerrar`, el cierre **es** el
+guardado del form —los km, los multiplicadores y la documentación que el usuario tipea en ese
+modal nunca pasan por `editarOperacion`—, así que tomarlos de la relectura descartaría lo que el
+usuario acaba de cargar. El arreglo real es desacoplar guardar de cerrar en
+`ModalDetalleOpComponent` (guardar con `editarOperacion`, después cerrar sobre lo guardado), y
+es un frente propio (deuda registrada en CLAUDE.md). Mientras no exista, 1.5 es la protección.
+**No "arreglar" la asimetría haciendo que el cierre tome los campos de la relectura**: rompe el
+cierre desde el modal.
+
+Queda afuera: tipar los errores con códigos (la validación previa del lote devuelve sus propios
+motivos; los mensajes del coordinador sólo se ven ante una falla real) y desacoplar guardar de
+cerrar en el modal.
+
+Verificación del bloque: tests de `cierre-op.util.ts` (`camposNumericosInvalidos`: 0 válido,
+`null`/`undefined`/`''`/`NaN` inválidos; `camposQueDifieren`: cada campo de la lista detectado,
+un campo ausente igual a uno `undefined`, los campos que el cierre posee ignorados). A mano en
+demo, además: con dos pestañas, abrir el modal en modo `cerrar` en una, guardar una edición de
+documentación en la otra y cerrar en la primera → rechazo de 1.5, la documentación nueva sigue
+en el documento. A mano en demo: cerrar una operación desde el modal
+(con y sin km, eventual y no eventual), cerrar con el generador, y forzar un rechazo de 1.1
+editando a mano en la consola de demo el `valoresNuevos` de una abierta — **pedir autorización
+antes de escribir en demo**.
+
+### Bloque 2 — `editarOperacion` transaccional
+
+Archivos: `servicios/operaciones/operacion.service.ts`,
+`servicios/operaciones/asignacion.service.ts`.
+
+`editarOperacion` pasa a `commitEnTransaccion`, molde `bajaOperacion` y `restaurarOperacion`:
+
+- **Dentro del `try`, todo.** Relee la operación (`leerOperacionEnTransaccion`, que ya lanza "no
+  existe" y cubre la baja concurrente, D3) y el tablero (`AsignacionService.leerTableroEnTransaccion`).
+- **Guarda de estado:** rechaza si `actual.estado.ciclo` difiere del `estado.ciclo` de la copia
+  editada. Mensaje que diga que la operación cambió de estado mientras se editaba.
+- **Lo que la edición no administra sale del documento releído, no de la copia:** `estado`,
+  `informeOpCliente`, `informeOpChofer` y `resumenProcesado`. La guarda de ciclo sola no
+  alcanza para no pisar las banderas (D2, último punto): pasar de cerrada a proforma no cambia
+  el ciclo. Ningún gesto de edición cambia esos cuatro campos, así que tomarlos del releído no
+  le quita nada al usuario.
+- **Tablero:** la escritura del item pasa a armarse con el tablero releído. Se reemplaza
+  `AsignacionService.agregarEscrituraActualizarItem` (caller único: `editarOperacion`) por una
+  función pura `actualizarItemEnLista(items, idOperacion, observacion, hojaDeRuta)` —molde
+  `anularItemEnLista` / `reactivarItemEnLista`— y la escritura `'reemplazar'` + log EDITAR que
+  hoy agrega ese método. Sin tablero para la fecha: `Resultado` con `exito: false`, con el
+  mensaje de inconsistencia de las bajas. **Salda la deuda "`editarOperacion` puede fallar sin
+  devolver `Resultado`".**
+- **Log:** los dos EDITAR que deja hoy (operación y tablero) se conservan. `agregarAlBatch`
+  con EDITAR hace un `getById` para el diff fuera de la transacción: es informativo y queda así.
+- **Guarda de disponibilidad:** `guardaDisponibilidadEdicion` queda antes de la transacción (lee
+  memoria y, si hace falta, un `getById`), como hoy.
+- **`Resultado` en todos los caminos** y `registrarError` en el `catch`.
+
+**Por qué la edición no usa la comparación de 1.5.** Son dos problemas y dos respuestas:
+
+- Para la edición, **no tocar los campos que no le pertenecen es mejor que rechazar**: una
+  operación que pasó a proforma no tiene por qué hacer fallar una edición de documentación.
+  Por eso toma `estado`, `informeOp*` y `resumenProcesado` del releído en vez de comparar.
+- La guarda de **existencia y ciclo** sigue haciendo falta: con la operación dada de baja, o ya
+  cerrada cuando el form se armó para una abierta, editar sí tiene que fallar.
+
+El cierre no puede hacer lo primero todavía (ver el final de 1.5); por eso usa la base.
+
+Queda afuera: el modal (la firma de `editarOperacion` no cambia).
+
+Verificación del bloque: a mano en demo, editar una abierta y una cerrada (sólo
+documentación); con dos pestañas, cerrar en una y guardar una edición vieja en la otra →
+rechazo por ciclo, la operación sigue cerrada; dar de baja en una y editar en la otra → "no
+existe", sin recrearla.
+
+### Bloque 3 — La marca: modelo y reglas de escritura
+
+Archivos: `interfaces/operacion.ts`, `servicios/operaciones/operacion-factory.service.ts`,
+`servicios/operaciones/operacion.service.ts`, `shared/utils/cierre-op.util.ts` y su spec.
+
+- `MarcaListaParaCerrar` y `listaParaCerrar?` en `Operacion` (ver "Modelo de datos").
+- `crearOperacionBase` escribe `listaParaCerrar: null`.
+- `marcaResultante(actual: Operacion, nueva: Operacion): MarcaListaParaCerrar | null`, pura,
+  con la tabla de "Quién pone y quién borra". Tests por fila de la tabla.
+- `editarOperacion` escribe `listaParaCerrar: marcaResultante(actual, op)` con el `actual`
+  releído del bloque 2.
+- `restaurarOperacion`: **cuarto reset**, `op.listaParaCerrar = null`, con el mismo tipo de
+  comentario que los otros tres ("una operación restaurada no puede llegar pre-aprobada"). La
+  copia archivada puede no tener el campo: se asigna igual. Actualiza en la skill
+  `modulo-operaciones` "Contrato vigente — `restaurarOperacion`" ("Resetea exactamente tres
+  cosas" pasa a cuatro, con su fila) y la frase equivalente de CLAUDE.md.
+- `OperacionService.marcarListaParaCerrar(idOperacion: string, marcar: boolean): Promise<Resultado<void>>`
+  — el gesto del toggle. Transaccional: relee, exige ciclo `'abierta'`, escribe sólo el campo
+  (`'actualizar'`, parcial: no reescribe el cuerpo, así que no pisa nada) y un log EDITAR
+  ("Operación N marcada / desmarcada como lista para cerrar"). `Resultado` y `registrarError`.
+
+Queda afuera: toda UI.
+
+Verificación del bloque: tests de `marcaResultante`; hook.
+
+### Bloque 4 — La marca en la UI, y el predicado de `tablero-op`
+
+Archivos: `raiz/operaciones/modal-detalle-op/modal-detalle-op.component.{ts,html}`,
+`raiz/operaciones/tablero-op/tablero-op.component.{ts,html,scss}`.
+
+**Modal de detalle:**
+- Modo `editar` sobre abierta: checkbox "Lista para cerrar", que arranca con el estado del
+  documento. Tildarlo arma una marca nueva (`usuario`: email de la sesión, `instante`:
+  `new Date().toISOString()`); destildarlo deja `null`.
+- Si la marca es heredada y el usuario cambia un campo que mueve `valoresNuevos`, el checkbox se
+  destilda solo con una línea que lo explique ("cambiaste datos del cálculo: volvé a marcarla si
+  sigue lista"), para que la pantalla diga lo mismo que `marcaResultante` va a escribir. La
+  decisión del componente se toma con la misma función pura, no con otra regla.
+- Modo `vista`, y `editar` sobre cerrada: quién la marcó y cuándo (`instanteLegible`), sólo
+  lectura.
+- Modo `cerrar`: no muestra el checkbox (el cierre la conserva tal como está).
+
+**`tablero-op`:**
+- **Toggle en la fila**, en la celda de acciones, gateado con `*appPermiso="'operaciones.cerrar'"`
+  y habilitado sólo si la operación está abierta. Llama a `marcarListaParaCerrar`; error →
+  Swal con el mensaje. Botón propio con el `(click)` en el `<button>` real (no un `app-btn-*`:
+  evita el bug del listener en el host, skill `botones-y-permisos`).
+- **Indicador** de "lista" visible en la fila (en la celda de estado o junto al toggle), para
+  leer el tablero sin abrir nada.
+- **Predicado:** `TableroOpComponent.puedeCerrar` compara contra `row._raw.estado.ciclo ===
+  'abierta'`, no contra la etiqueta `'Abierta'`. El lote depende de este predicado. Los otros
+  dos predicados con la misma forma (`puedeEditar`, `puedeEliminar`) quedan como están (deuda
+  registrada en CLAUDE.md).
+
+Queda afuera: selección y lote.
+
+Verificación del bloque: a mano en demo con `user` y con `admin`: marcar desde la fila y desde
+el modal; editar km de una marcada → se desmarca; agregar sólo documentación a una marcada →
+sigue marcada; con `demo`, el toggle no se ve.
+
+### Bloque 5 — Validación previa del lote (servicio, sin UI)
+
+Archivos: `interfaces/cierre-lote.ts` (nuevo), `servicios/operaciones/cierre-lote.service.ts`
+(nuevo), `servicios/operaciones/operacion.service.ts`,
+`servicios/informes-op/informe-op.service.ts`, `servicios/database/db-firestore.service.ts`,
+`shared/utils/cierre-op.util.ts` y su spec.
+
+- `OperacionService.getOperacionesActuales(): ConId<Operacion>[]` — el getter síncrono que la
+  convención de servicios por entidad pide y `OperacionService` no tiene. Devuelve el rango
+  cargado.
+- `DbFirestoreService.consultarPorIn<T>(coleccion, campo, valores)` — one-shot, `campo in
+  valores`, partida internamente en tandas de 30 (límite de `in`). Un solo campo: índice
+  automático, nada que agregar a `firestore.indexes.json`.
+- `InformeOpService.idsOperacionConInforme(idsOperacion: string[]): Promise<Set<string>>` —
+  la versión agrupada de `existeParaOperacion`, con el mismo criterio (ignora anulados). Para
+  100 operaciones son 4 lecturas en vez de 100. `user` lee `informesOp` (E1), no hay que
+  tocar reglas.
+- `avisosDeCierre(op: Operacion, generalVigente: boolean): AvisoCierre[]` en
+  `cierre-op.util.ts`, pura, con tests por aviso.
+- `CierreLoteService.validar(seleccion: ConId<Operacion>[], abiertasDelFiltro: ConId<Operacion>[]): Promise<ValidacionLote>`:
+  1. una sola consulta agrupada de InformeOp preexistente;
+  2. por operación: `validarCierre` (bloque 1) y, si pasa, `armarCierre` en seco dentro de un
+     `try`, para que todo `throw` de los factories (ids vacíos o con `/`, fecha inválida,
+     `idVendedor` vacío, `proveedor` `undefined`: B2) salga como motivo sin reescribir esas
+     reglas acá;
+  3. lo que pasa va, con sus avisos, a `cerrablesMarcadas` o a `cerrablesSinMarcar` según
+     tenga marca; lo que no, a `rechazadas` con el motivo (una rechazada lo es con o sin
+     marca: el grupo no la distingue);
+  4. `abiertasSinMarcar` = abiertas del filtro, sin marca y fuera de la selección.
+
+  Toda la lógica de factibilidad sale de `validarCierre` y `armarCierre`: si la validación del
+  lote necesita una regla que esas dos no tienen, falta en el coordinador.
+
+Queda afuera: UI y ejecución.
+
+Verificación del bloque: tests de `avisosDeCierre`; hook.
+
+### Bloque 6 — Selección en `tablero-op` y superficie de confirmación
+
+Archivos: `raiz/operaciones/tablero-op/tablero-op.component.{ts,html,scss}`,
+`raiz/operaciones/modal-cierre-lote/` (nuevo: componente del modal), el módulo de Operaciones
+que lo declara.
+
+**Selección.** Molde `LiquidacionNuevaComponent` (`raiz/liquidacion/modales/liquidacion-nueva`),
+el precedente que el usuario ya conoce de liquidar (F5). Se sigue, no se inventa otro patrón:
+
+- `seleccion = new Set<string>()` de `idOperacion`. Las filas ya se trackean por `idOperacion`
+  (F4).
+- Botón "Cerrar en lote" en la botonera, con `*appPermiso="'operaciones.cerrar'"`: entra en modo
+  selección, muestra la columna de checkbox y **preselecciona las abiertas marcadas de
+  `operacionesVista`**. Salir del modo vacía la selección.
+- Columna de checkbox en la `<table>` propia del tablero, primera columna. Checkbox habilitado
+  sólo donde `puedeCerrar(row)`: cualquier abierta, marcada o no. Tildar es un gesto del
+  usuario y la confirmación es su declaración, así que no rompe el principio, y deja la
+  herramienta usable antes de que el uso de la marca se vuelva hábito. Las sin marca llegan a
+  la confirmación en su propio grupo (ver abajo).
+- Sin "seleccionar todo" en este frente (el molde tampoco lo tiene). Si se agrega, alcanza
+  **sólo a las marcadas**: una sin marcar entra al lote únicamente tildada de a una.
+- `toggle(row)`; `get seleccionados()` = intersección de la selección con `operacionesVista` y
+  `puedeCerrar` (como el molde: lo que el filtro esconde no se cierra).
+- Pie "Seleccionadas: n / N", N = abiertas visibles. Tope `MAX_OPERACIONES_LOTE` con el mismo
+  aviso que el molde cuando `n > MAX`; el botón "Revisar y cerrar" queda deshabilitado con 0 o
+  por encima del tope.
+- Cuando cambian los datos (emisión del listener o cambio de rango), se podan de la selección
+  los ids que ya no están abiertos en `operacionesPeriodo`; no se vuelve a preseleccionar (no
+  pisa los destildes del usuario).
+- **No se tocan `TablaGenericaComponent` ni `TablaListadoComponent`** (F3).
+
+**Confirmación.** "Revisar y cerrar" toma `seleccionados`, llama a `CierreLoteService.validar`
+y abre el modal con el resultado. Cuatro grupos, en este orden, separados visualmente (cada
+uno con su encabezado y su cuenta; los cuatro estados se distinguen sin leer las filas):
+
+1. **Se cierran — marcadas** (`cerrablesMarcadas`), tildadas y destildables. Los avisos van
+   **visibles y destacados** por fila (badges con texto corto, uno por aviso), y arriba un
+   resumen por aviso ("3 con 0 km · 5 sin documentación") que filtra o resalta esas filas. Que
+   salten a la vista es parte del diseño: el lote ahorra trabajo sólo si el usuario puede
+   confirmar en bloque y destildar las excepciones sin leer veinticinco renglones de a uno.
+   **Ningún aviso deshabilita nada.**
+2. **Se cierran — sin marcar** (`cerrablesSinMarcar`), con los mismos avisos, en un grupo
+   aparte y con un encabezado que diga que nadie las declaró listas. No es un badge en línea a
+   propósito: una abierta sin marcar puede no haberse abierto nunca desde el alta, y 1.1 no la
+   agarra —sus valores son coherentes, sólo que con `km: 0`—, así que confirmarla tiene que ser
+   un acto deliberado. Si el grupo tiene operaciones, el usuario lo confirma explícitamente
+   (un tilde "Cerrar también las sin marcar" que habilita el grupo, o el mecanismo que resulte
+   más claro al implementar; lo que no puede pasar es que entren al lote por no haberlas
+   mirado).
+3. **No se pueden cerrar** (`rechazadas`), con el motivo. Sin checkbox: no se fuerzan.
+4. **Abiertas sin marcar que no se seleccionaron** (`abiertasSinMarcar`), informativas, sin
+   checkbox (marcar es un gesto deliberado y se hace en el tablero). Están para que una
+   operación que se desmarcó no falte en silencio.
+
+El botón "Cerrar N operaciones" (N = tildadas de los grupos 1 y 2) llega con el bloque 7. En
+este bloque el modal sólo muestra la revisión y se cierra con "Volver".
+
+Queda afuera: ejecución.
+
+Verificación del bloque: a mano en demo, con un día del generador: marcar unas, desmarcar
+otras, tildar en la tabla una abierta sin marca, dejar una con 0 km y otra con un rechazo (p.
+ej. una con `valoresNuevos` desfasado, ver bloque 1): cada una cae en su grupo con su aviso o
+motivo, y la sin marca no entra al lote sin confirmar su grupo.
+
+### Bloque 7 — Ejecución
+
+Archivos: `servicios/operaciones/cierre-lote.service.ts`,
+`raiz/operaciones/modal-cierre-lote/`.
+
+`CierreLoteService.ejecutar(ops: ConId<Operacion>[], opciones: { alAvanzar(i: number, n: number, resultado: ResultadoCierreEnLote): void; detener(): boolean }): Promise<ResumenEjecucionLote>`
+
+- **En serie**, `await` por operación, llamando a `OperacionService.cerrarOperacion` con el
+  texto de log `'Cierre de Operación — en lote'`. Nada de `Promise.all`, nada de camino
+  paralelo. Si aparece algo que el coordinador no tiene, falta en el coordinador.
+- **Operación fresca:** antes de cada cierre se toma la operación de
+  `OperacionService.getOperacionesActuales()` por id, no la copia de la validación. Si ya no
+  está, o si su marca o su `validarCierre` cambiaron respecto de la validación, queda
+  `'omitida'` con el motivo ("cambió desde la revisión: volvé a revisar el lote") y no se
+  cierra: el usuario confirmó otra cosa. Es lo que cierra la ventana del caso de la foto.
+- **Base:** la misma operación fresca, como `op` y como `base` de `cerrarOperacion` (1.5). Si
+  el listener está mudo, esa copia es vieja, difiere del documento releído y el coordinador la
+  rechaza: cuenta como `'fallo'`, con el mensaje de 1.5.
+- **Progreso "i de N" real**, molde el `alAvanzar` de `GeneradorOperacionesService.ejecutar`,
+  pero global al lote y no por día: barra con `i / N` y el resultado de cada operación a medida
+  que llega.
+- **Detener**: se evalúa entre operación y operación; la que está en curso termina. Lo que no se
+  procesó queda `'sinProcesar'` y `fin: 'detenido'`.
+- **Corte por fallas consecutivas:** tres `'fallo'` seguidos (`FALLAS_CONSECUTIVAS_CORTE`)
+  cortan, con `fin: 'fallasConsecutivas'` y la cuenta de las que quedaron sin procesar. Un
+  `'cerrada'` reinicia la cuenta; un `'omitida'` no suma ni reinicia (es validación, no
+  entorno).
+- **`beforeunload`** mientras corre, molde `GeneradorOperacionesComponent` (`@HostListener`).
+- **Pestaña bloqueada:** el modal no se cierra mientras corre (sin backdrop ni Escape, sin botón
+  de cerrar); sólo Detener. **No se construye ningún bloqueo entre pestañas** (D4): la relectura
+  de `cerrarOperacion` impide el doble cierre, su comparación contra la base (1.5) impide pisar
+  una edición, y la relectura del bloque 2 impide que una edición vieja revierta un cierre.
+- **Resultado por operación** en el mismo modal, con el mensaje de `cerrarOperacion` en los
+  fallos. No sobrevive a cerrar el modal y no hace falta: cada cierre deja su CERRAR en
+  `registroLog` y cada falla su ERROR (1.4).
+- Al terminar: el modal pasa a modo resultado con "Cerrar"; al cerrarlo, `tablero-op` sale del
+  modo selección. El tablero se entera solo de los cierres: `operaciones$` es una consulta
+  viva.
+
+Queda afuera: emitir un evento "se cerraron N operaciones" (ver "Fuera de alcance").
+
+Verificación del bloque: a mano en demo con un día del generador (~20 operaciones) con rol
+`user`: lote completo; Detener a mitad; un fallo aislado provocado (p. ej. cerrar una de las
+seleccionadas desde otra pestaña mientras el lote corre) → se reporta y sigue; recargar la
+pestaña a mitad → aviso `beforeunload`; lo cerrado antes queda cerrado y el resto sigue
+abierto.
+
+### Bloque 8 — Cierre documental
+
+- Skill `modulo-operaciones`: la marca (modelo, reglas, criterio de la alerta futura),
+  `editarOperacion` transaccional, el lote (servicio, modal, límites), la fila de E1 → E2 de la
+  máquina de estados (la transición sigue siendo `cerrarOperacion`; el lote es otro caller), el
+  contrato de `restaurarOperacion` con cuatro resets si no se hizo en el bloque 3.
+- Skill `modulo-tarifas`, "Motor": `calcularCierre` también lo usa el coordinador del cierre
+  para comparar (contradicción 1 de la auditoría).
+- CLAUDE.md: la deuda saldada por el bloque 2; la línea de "Coordinadores" que describe
+  `editarOperacion`.
+- Nota "Superada" en `docs/auditorias/cierre-de-operacion.md`, en la forma de `docs/README.md`.
+
+## Puntos de consumo
+
+| Dónde | Qué usa |
+|---|---|
+| `TableroOpComponent` | `puedeCerrar` por ciclo, toggle de la marca (`marcarListaParaCerrar`), modo selección, `CierreLoteService.validar`, abre el modal del lote |
+| `ModalCierreLoteComponent` (nuevo) | Los cuatro grupos de `ValidacionLote`; `CierreLoteService.ejecutar` con progreso, Detener y `beforeunload` |
+| `ModalDetalleOpComponent` | Checkbox de la marca en `editar`; lectura de la marca en `vista`; `editarOperacion` sin cambios de firma; `cerrarOperacion(this.op, this.opOriginal)` (1.5) |
+| `GeneradorOperacionesService.cerrar` | `cerrarOperacion(op, base)` con un `structuredClone` tomado antes de mutar km y `adExtra` (1.5); pasa 1.1 porque recalcula antes |
+| `CierreLoteService` | `OperacionService.validarCierre`, `armarCierre` (en seco), `getOperacionesActuales`, `cerrarOperacion`; `InformeOpService.idsOperacionConInforme` |
+
+## Permisos
+
+Reusa `operaciones.cerrar` (`PermisosService.mapaAccionCrud.cerrar` → `editar`, declarado en
+`matrizBase.operaciones` y en `matriz-esperada.json`, E1) para las tres cosas nuevas: el
+toggle de la marca, el modo selección y el lote. La marca es una escritura sobre `operaciones`
+(`update` = `editar` en las reglas), igual que el cierre, y es preparación del cierre: se gatea
+igual.
+
+**Sin acción nueva y sin tocar `firestore.rules`, `matriz-esperada.json` ni
+`PermisosService.matrizBase`.** El lote no es otra autoridad: es la misma aplicada N veces, y
+las reglas verifican escritura por escritura. `dev`, `admin` y `user` tienen todo lo que el
+cierre necesita en `operaciones`, `informesOp`, `resumenesOp`, `comisionesVenta` y
+`registroLog` (E1, E2); `manager` y `demo` no ven nada de esto.
+
+## Fuera de alcance
+
+- **La capa de eventos, las banderas por entidad y las funciones programadas.** Emitir el evento
+  "se cerraron N operaciones" no se construye: es aditivo y entra cuando exista la capa.
+- **Las alertas de la fase 1** ("operaciones sin datos de cierre a X días"). Sólo queda fijado
+  su criterio (ver "La marca").
+- **Portar la herramienta de recálculo de tarifas** desde `main`: sólo se registra la deuda de
+  que tiene que borrar la marca.
+- **Deudas de la auditoría que no son de este frente**, registradas en CLAUDE.md y no
+  arregladas: `lockLiquidacion` (campo muerto), el `console.log` de
+  `ModalDetalleOpComponent.ngOnInit`, el Swal de confirmación del cierre que dice "Guardar", el
+  JSDoc "best-effort" de `ModalDetalleOpComponent.cerrarOperacion` que contradice al
+  coordinador, los `errores` de `calcularCierre` descartados en los callers, y `puedeEditar` /
+  `puedeEliminar` de `tablero-op` comparando contra la etiqueta. La excepción es `puedeCerrar`,
+  del que el lote depende (bloque 4).
+- **Desacoplar guardar de cerrar en `ModalDetalleOpComponent`**, para que el cierre escriba
+  sólo los campos que posee y tome el resto de la relectura, como ya hace la edición. Es el
+  arreglo de fondo de lo que 1.5 cubre mientras tanto; frente propio, registrado como deuda en
+  CLAUDE.md.
+- **Los componentes genéricos de tabla.**
+- **Reglas, índices, matriz de permisos.** No hay nada que deployar.
+- **La migración a Vantruck** y cualquier lectura o escritura en `pf-logistics`.
+
+## Verificación
+
+**Por bloque:** los cuatro pasos del hook de `.claude/settings.json`
+(`.claude/hooks/verificar-build.js`): forma de `esRol`, `tsc` sobre todo `src/`, `npm run
+test:ci` y `npm run build:demo`. Más lo indicado en cada bloque. Las pruebas a mano son en
+demo; cualquier escritura en demo que no sea un gesto de la app (editar un documento desde la
+consola para provocar un rechazo) se pide antes.
+
+**Tests nuevos** (`shared/utils/cierre-op.util.spec.ts`): `camposNumericosInvalidos`,
+`marcaResultante` (una por fila de la tabla), `avisosDeCierre` (uno por aviso, más una
+operación sin avisos).
+
+**Del frente:** el cierre individual desde el modal y el del generador funcionan igual que
+antes; un lote de un día del generador cierra todo lo marcado con un CERRAR por operación en
+`registroLog`; los cuatro grupos muestran lo que tienen que mostrar; Detener y el corte por
+tres fallas dejan el tablero coherente (lo cerrado, cerrado; el resto, abierto y sin cambios).
+
+**Pendiente, posterior al frente — medición de contención en demo.** Todo cierre del mes
+escribe `general_<AAAA>_<MM>` con `increment()` (C1–C3), y el lote los hace en serie, uno por
+transacción. No se resuelve acá; queda para después, con el generador de operaciones:
+
+- **Qué medir:** tiempo por cierre (p50, p95) a lo largo de lotes de 20, 50 y 100; reintentos
+  de transacción y errores `aborted` / `resource-exhausted` / `deadline-exceeded`; si el
+  tiempo por cierre crece a lo largo del lote.
+- **Escenarios:** un lote sólo; dos lotes del mismo mes en paralelo desde dos sesiones (los dos
+  escriben el mismo `general_`); un lote mientras otro usuario cierra a mano.
+- **Qué decide:** si `MAX_OPERACIONES_LOTE` se ajusta y si hace falta una pausa entre cierres.
+  Hoy no hay ninguna, como en el generador (C5).
+
+**Pendiente, de la auditoría:** cuántas operaciones abiertas de demo tienen hoy un
+`valoresNuevos` que no coincide con el recálculo (pregunta abierta de la auditoría). La
+validación del lote lo responde sola: abrir el lote sobre un mes entero en demo y contar las
+rechazadas por 1.1. Si son muchas, es información para la migración de Vantruck, no un cambio de esta
+spec.
