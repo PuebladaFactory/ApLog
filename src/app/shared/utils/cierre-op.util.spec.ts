@@ -3,8 +3,9 @@ import { ValoresTarifaService } from 'src/app/servicios/tarifario/valores-tarifa
 import { TarifarioService } from 'src/app/servicios/tarifario/tarifario.service';
 import { ChoferService } from 'src/app/servicios/choferes/chofer.service';
 import {
-  CAMPOS_AJENOS_AL_CIERRE, MENSAJE_SIN_VALORES, camposNumericosInvalidos, camposQueDifieren,
-  mensajeOperacionCambio, motivoRechazoRecalculo, valoresNoFinitos,
+  CAMPOS_AJENOS_AL_CIERRE, CAMPOS_DE_LA_EDICION, CAMPOS_TOMADOS_DEL_DOCUMENTO, MENSAJE_SIN_VALORES,
+  camposNumericosInvalidos, camposQueDifieren, mensajeOperacionCambio, motivoRechazoRecalculo,
+  tomarDelDocumento, valoresNoFinitos,
 } from './cierre-op.util';
 
 const REF = {
@@ -287,6 +288,125 @@ describe('cierre-op.util', () => {
     it('el mensaje nombra los campos con su etiqueta', () => {
       expect(mensajeOperacionCambio(op(), ['km', 'documentacion']))
         .toBe('La operación 101 cambió desde que la abriste (km, documentación). Volvé a abrirla para ver los cambios.');
+    });
+  });
+
+  describe('CAMPOS_DE_LA_EDICION (bloque 2: edición contra edición)', () => {
+
+    it('detecta cada campo de la lista', () => {
+      const cambios: Record<typeof CAMPOS_DE_LA_EDICION[number], unknown> = {
+        numeroOperacion: 102,
+        fecha: '2026-11-11',
+        km: 5,
+        documentacion: [{ nombre: 'foto', url: 'u', fechaCarga: '2026-11-10T12:00:00.000Z', usuario: 'a@b' }],
+        hojaRuta: 'HR',
+        observaciones: 'obs',
+        cliente: { id: 'cl1', razonSocial: 'Cliente', cuit: 1, comisiones: [{ idVendedor: 'v', porcentaje: 5 }] },
+        chofer: { id: 'ch2', nombre: 'Ana', apellido: 'Gómez', cuit: 3 },
+        vehiculo: { id: 'v2', dominio: 'AC456EF', categoria: { catOrden: 1, nombre: 'Chico' } },
+        proveedor: { id: 'p1', razonSocial: 'Proveedor', cuit: 4 },
+        acompaniante: true,
+        acompanianteCant: 3,
+        datosTarifaEventual: { cliente: { concepto: 'a', valor: 1 }, chofer: { concepto: 'b', valor: 2 } },
+        tarifaAplicadaCliente: { ...REF, categoria: 2 },
+        tarifaAplicadaChofer: null,
+        valoresNuevos: {
+          cliente: { acompValor: 0, kmAdicional: 0, tarifaBase: 1, aCobrar: 1 },
+          chofer: { acompValor: 0, kmAdicional: 0, tarifaBase: 1, aPagar: 1 },
+        },
+        multiplicadorCliente: 2,
+        multiplicadorChofer: 0,
+        adExtra: { concepto: 'x', valorCliente: 1, valorChofer: 1 },
+        tarifaBaseManualCliente: 10,
+        tarifaBaseManualChofer: 20,
+        lockLiquidacion: { usuario: 'a@b', timestamp: 1 },
+      };
+      CAMPOS_DE_LA_EDICION.forEach(campo => {
+        const otra = op({ [campo]: cambios[campo] } as Partial<Operacion>);
+        expect(camposQueDifieren(op(), otra, CAMPOS_DE_LA_EDICION)).withContext(campo).toEqual([campo]);
+      });
+    });
+
+    it('las dos listas de la edición no se pisan y cubren todos los campos de una operación', () => {
+      const tomados: string[] = [...CAMPOS_TOMADOS_DEL_DOCUMENTO];
+      const escritos: string[] = [...CAMPOS_DE_LA_EDICION];
+      expect(escritos.filter(c => tomados.includes(c))).toEqual([]);
+
+      const completa = op({
+        resumenProcesado: false, tarifaBaseManualCliente: null, tarifaBaseManualChofer: null,
+        lockLiquidacion: { usuario: 'a@b', timestamp: 1 },
+      });
+      const sinClasificar = Object.keys(completa)
+        .filter(c => c !== 'idOperacion' && !tomados.includes(c) && !escritos.includes(c));
+      expect(sinClasificar).toEqual([]);
+    });
+
+    it('ignora los campos que toma del documento: una operación puesta en proforma no difiere', () => {
+      const enProforma = op({
+        estado: { ciclo: 'cerrada', liquidacion: { cliente: false, chofer: false }, proforma: { cliente: true, chofer: false } },
+        resumenProcesado: true,
+        informeOpCliente: 'i1',
+        informeOpChofer: 'i2',
+      });
+      (enProforma as any).id = 'otro';
+      expect(camposQueDifieren(op(), enProforma, CAMPOS_DE_LA_EDICION)).toEqual([]);
+    });
+
+    it('camino del modal: la base es la fila sin tocar, así que contra el documento sin cambios no difiere', () => {
+      const documento = op({ documentacion: '' as any }); // dato viejo: '' en vez de array
+      const base = documento;                              // ModalDetalleOpComponent.opOriginal
+      const copia = structuredClone(base);                 // this.op del modal
+      copia.documentacion = [];
+      copia.km = 80;
+      copia.observaciones = 'editada';
+      expect(camposQueDifieren(base, structuredClone(documento), CAMPOS_DE_LA_EDICION)).toEqual([]);
+      // …y si otro guardó en el medio, se detecta lo que cambió.
+      const otroGuardo = structuredClone(documento);
+      otroGuardo.hojaRuta = 'de otra pestaña';
+      expect(camposQueDifieren(base, otroGuardo, CAMPOS_DE_LA_EDICION)).toEqual(['hojaRuta']);
+    });
+
+    it('el mensaje nombra los campos con su etiqueta', () => {
+      expect(mensajeOperacionCambio(op(), ['chofer', 'observaciones']))
+        .toBe('La operación 101 cambió desde que la abriste (chofer, observaciones). Volvé a abrirla para ver los cambios.');
+    });
+  });
+
+  describe('tomarDelDocumento (bloque 2)', () => {
+
+    it('toma estado, informeOp* y resumenProcesado del documento y conserva lo demás de la copia', () => {
+      const copia = op({ km: 80, observaciones: 'editada' });
+      const estadoDoc = {
+        ciclo: 'cerrada' as const,
+        liquidacion: { cliente: false, chofer: false },
+        proforma: { cliente: true, chofer: false },
+      };
+      const documento = op({ estado: estadoDoc, informeOpCliente: 'i1', informeOpChofer: 'i2', resumenProcesado: true });
+
+      const r = tomarDelDocumento(copia, documento);
+
+      expect(r.estado).toEqual(estadoDoc);
+      expect(r.informeOpCliente).toBe('i1');
+      expect(r.informeOpChofer).toBe('i2');
+      expect(r.resumenProcesado).toBeTrue();
+      expect(r.km).toBe(80);
+      expect(r.observaciones).toBe('editada');
+    });
+
+    it('un campo ausente en el documento queda ausente, no undefined (Firestore rechaza undefined)', () => {
+      const copia = op({ resumenProcesado: false });
+      const documento = op();
+      delete (documento as any).resumenProcesado;
+      const r = tomarDelDocumento(copia, documento);
+      expect('resumenProcesado' in r).toBeFalse();
+    });
+
+    it('no muta la copia ni el documento', () => {
+      const copia = op({ informeOpCliente: 'copia' });
+      const documento = op({ informeOpCliente: 'doc' });
+      tomarDelDocumento(copia, documento);
+      expect(copia.informeOpCliente).toBe('copia');
+      expect(documento.informeOpCliente).toBe('doc');
     });
   });
 });

@@ -81,7 +81,7 @@ entrada propia.
 | Legajos | `legajos`, `documentacionHistorial` | EDITAR (documentación), ALTA (archivado al historial) | `LegajoService.guardarDocumentacion` | — |
 | Categorías de documentación | `categoriasDocumentacion` | ALTA, EDITAR | `CategoriaDocumentacionService` | — |
 | Operaciones | `operaciones` | ALTA, EDITAR, CERRAR, BAJA (abierta y cerrada), RESTAURAR | `OperacionService.altaDesdeAsignacion` / `editarOperacion` / `cerrarOperacion` / `bajaOperacion` / `bajaOperacionCerrada` / `restaurarOperacion` | `asignaciones` (item), `informesOp`, `resumenesOp`, `comisionesVenta`, `registrosOpEventuales`, numerador, papelera |
-| Asignaciones | `asignaciones` | ALTA, EDITAR, BAJA | `AsignacionService.guardarBorrador` / `agregarEscrituraActualizarItem` / `descartarBorrador` | — |
+| Asignaciones | `asignaciones` | ALTA, EDITAR, BAJA | `AsignacionService.guardarBorrador` / `OperacionService.editarOperacion` (item del tablero, armado con `AsignacionService.actualizarItemEnLista`) / `AsignacionService.descartarBorrador` | — |
 | No disponibilidad | `noDisponibilidades` | ALTA, EDITAR, ANULAR | `NoDisponibilidadService` | — |
 | InformeOp | `informesOp` (+ `operaciones`) | EDITAR | `InformeOpService.armarEscriturasEdicion` (vía `editar` o `InformeLiqService.editarInformeOp`) | — |
 | Liquidación / Facturación | `informesLiq` | ALTA (borrador), EMITIR, EDITAR, BAJA (eliminar borrador), REVERTIR, FACTURAR, DESVINCULAR | `InformeLiqService` (todos sus orquestadores) | `informesOp`, `operaciones`, `informesLiqSnapshots`, `facturasVinculadas`, compensaciones en `movimientosFin`, numerador |

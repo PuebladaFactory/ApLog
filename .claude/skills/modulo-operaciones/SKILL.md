@@ -217,6 +217,8 @@ Combinaciones que el código produce, con la etiqueta de la UI (`etiquetaEstadoO
 
 Escritores de `ciclo`, por relevamiento: `'cerrada'` sólo `cerrarOperacion` y
 `camposReversion` (`informe-liq.service.ts`); `'liquidada'` sólo `camposLiquidacion`.
+`editarOperacion` reemplaza el documento entero pero no escribe `estado`: lo toma del documento
+releído (ver "Contrato vigente — `editarOperacion`").
 
 ## Contrato vigente — `restaurarOperacion`
 
@@ -554,23 +556,28 @@ De la auditoría `docs/auditorias/baja-y-restauracion-de-operacion.md`, sin inve
    camino legado sobre otro tablero): la baja reescribe el tablero sin cambios y sin aviso
    (la restauración ahora aborta, ver arriba). No se sabe si el caso existe en datos.
 
-## Deuda abierta — `editarOperacion` puede fallar sin devolver `Resultado`
+## Contrato vigente — `editarOperacion`
 
-`OperacionService.editarOperacion` arma la escritura del ítem del tablero **antes** del
-`try`. Si no existe tablero de asignaciones para la fecha de la operación, la excepción se
-escapa: el método no devuelve `Resultado` y el error no pasa por `registrarError`. El usuario
-queda sin saber qué ocurrió.
+`OperacionService.editarOperacion(op, base, msj)`. Caller único:
+`ModalDetalleOpComponent.guardarEdicion`, con `base = this.opOriginal` (la fila tal como estaba al
+abrir el modal). No es una transición de la máquina de estados: no escribe `estado`. Diseño:
+`docs/disenos/cierre-en-lote.md`, bloque 2.
 
-Viola el invariante de que toda operatoria compleja devuelve `Resultado<T>` y registra el
-error.
-
-**La forma correcta está en `restaurarOperacion` y en las dos bajas:** las lecturas y los
-chequeos van dentro del `try` y un tablero inexistente se devuelve como
-`{ exito: false, mensaje: ... }` con el detalle de la inconsistencia. El arreglo es replicar
-esa forma: mover el armado de la escritura dentro del `try`, o hacer el chequeo temprano con
-retorno de `Resultado`.
-
-Caller único: `modal-detalle-op.component.ts`.
+- **Antes de la transacción:** `guardaDisponibilidadEdicion` (sólo si cambia chofer, vehículo o
+  proveedor; su "ya no existe" sale de acá cuando la operación ya no está en memoria). Su
+  rechazo pasa por `registrarError` en `editarOperacion`, no dentro de la guarda.
+- **En la transacción, en orden:** relee la operación (no existe → rechazo); el ciclo del
+  documento tiene que ser el de la copia ("cambió de estado mientras la editabas"); la `base` no
+  difiere del documento en `CAMPOS_DE_LA_EDICION` (`shared/utils/cierre-op.util.ts`; si difiere,
+  "cambió desde que la abriste", el mismo texto que el cierre); relee el tablero de la fecha (no
+  existe → inconsistencia, rechazo).
+- **Escribe** la copia con `CAMPOS_TOMADOS_DEL_DOCUMENTO` (`estado`, `informeOpCliente/Chofer`,
+  `resumenProcesado`) tomados del documento releído (`tomarDelDocumento`): una operación puesta en
+  proforma mientras se editaba conserva sus banderas. Más el tablero con
+  `AsignacionService.actualizarItemEnLista` (observación y hoja de ruta del item) y dos EDITAR,
+  operación y tablero.
+- **`Resultado` en todos los caminos**; todo rechazo dentro del `try` pasa por `registrarError`
+  y vuelve como "Error al guardar la edición: <motivo>.".
 
 ## Deuda abierta — renombre de `modalCargaMultiple()` (cosmética)
 

@@ -30,7 +30,8 @@ import { DisponibilidadService } from 'src/app/servicios/no-disponibilidad/dispo
 import { SesionInvalidaService } from 'src/app/servicios/usuario-sesion/sesion-invalida.service';
 import { resumirMotivos } from 'src/app/shared/utils/no-disponibilidad.util';
 import {
-  camposNumericosInvalidos, camposQueDifieren, etiquetaOp, mensajeOperacionCambio, motivoRechazoRecalculo,
+  CAMPOS_DE_LA_EDICION, camposNumericosInvalidos, camposQueDifieren, etiquetaOp, mensajeOperacionCambio,
+  motivoRechazoRecalculo, tomarDelDocumento,
 } from 'src/app/shared/utils/cierre-op.util';
 
 export interface OperacionCreada {
@@ -728,24 +729,83 @@ export class OperacionService implements OnDestroy {
     }
   }
 
-  /** Edita una operación de forma atómica: doc de la operación + su log EDITAR +
-   *  sincronización de observaciones/hoja de ruta en el tablero de asignaciones
-   *  (item por idOperacion) + el log EDITAR de esa sincronización — un solo
-   *  commitBatch. */
-  async editarOperacion(op: ConId<Operacion>, msj: string = 'Edición de Operación'): Promise<Resultado<void>> {
+  /** Edita una operación — orquestador atómico con commitEnTransaccion (frente
+   *  cierre en lote, bloque 2; molde bajaOperacion / restaurarOperacion). Doc
+   *  de la operación + su log EDITAR + sincronización de observaciones/hoja de
+   *  ruta en el item del tablero de asignaciones (AsignacionService.
+   *  actualizarItemEnLista sobre el tablero releído) + el log EDITAR del
+   *  tablero.
+   *  - La guarda de disponibilidad (guardaDisponibilidadEdicion) queda antes de
+   *    la transacción, como siempre; su rechazo se registra acá (registrarError
+   *    en el call site, la guarda no cambia).
+   *  - En la transacción relee la operación (no existe → rechazo: cubre la baja
+   *    concurrente) y el tablero (no existe → inconsistencia, rechazo).
+   *  - Guarda de ciclo: si el ciclo del documento no es el de la copia, se
+   *    rechaza (cerrada o liquidada mientras se editaba).
+   *  - `base` (obligatoria): la operación tal como estaba cuando el caller armó
+   *    su copia. Se compara contra el documento releído en CAMPOS_DE_LA_EDICION:
+   *    si otro gesto cambió alguno, se rechaza en vez de pisarlo (edición
+   *    contra edición).
+   *  - CAMPOS_TOMADOS_DEL_DOCUMENTO (estado, informeOpCliente/Chofer,
+   *    resumenProcesado) salen del documento releído, no de la copia: una
+   *    operación que pasó a proforma mientras se editaba conserva sus banderas.
+   *    La guarda de ciclo y esto conviven: ninguna reemplaza a la otra.
+   *  - Resultado en todos los caminos; todo rechazo pasa por registrarError. */
+  async editarOperacion(op: ConId<Operacion>, base: Operacion, msj: string = 'Edición de Operación'): Promise<Resultado<void>> {
     const guarda = await this.guardaDisponibilidadEdicion(op);
-    if (guarda) return guarda;
-
-    const escrituras: EscrituraBatch[] = [
-      { coleccion: 'operaciones', id: op.idOperacion, data: this.opToFirestore(op), modo: 'reemplazar' },
-    ];
-    await this.logRegistro.agregarAlBatch(escrituras, 'EDITAR', 'operaciones', op.idOperacion, msj);
-    await this.asignacionService.agregarEscrituraActualizarItem(
-      escrituras, op.fecha, op.idOperacion, op.observaciones ?? '', op.hojaRuta ?? '',
-    );
+    if (guarda) {
+      // Registrado acá y no en la guarda: ningún rechazo queda sin rastro en el Registro.
+      await this.logRegistro.registrarError(
+        'EDITAR', 'operaciones', op.idOperacion, `Error al editar operación ${op.idOperacion}: ${guarda.mensaje}`,
+      );
+      return guarda;
+    }
 
     try {
-      await this.db.commitBatch(escrituras);
+      await this.db.commitEnTransaccion<void>(async (tx) => {
+        const escrituras: EscrituraBatch[] = [];
+
+        const actual = await this.leerOperacionEnTransaccion(tx, op.idOperacion);
+        if (actual.estado?.ciclo !== op.estado?.ciclo) {
+          throw new Error(
+            `La operación ${etiquetaOp(actual)} cambió de estado mientras la editabas ` +
+            `(estaba '${op.estado?.ciclo}', ahora '${actual.estado?.ciclo}'). Volvé a abrirla para ver los cambios.`,
+          );
+        }
+        const distintos = camposQueDifieren(base, actual, CAMPOS_DE_LA_EDICION);
+        if (distintos.length > 0) {
+          throw new Error(mensajeOperacionCambio(actual, distintos));
+        }
+        const tablero = await this.asignacionService.leerTableroEnTransaccion(tx, op.fecha);
+        if (!tablero) {
+          throw new Error(
+            `Inconsistencia: no existe tablero de asignaciones para la fecha ${op.fecha} ` +
+            `de la operación ${etiquetaOp(actual)}. Edición abortada.`,
+          );
+        }
+        // — fin de lecturas —
+
+        const editada = tomarDelDocumento(op, actual);
+        escrituras.push(
+          { coleccion: 'operaciones', id: editada.idOperacion, data: this.opToFirestore(editada), modo: 'reemplazar' },
+        );
+        await this.logRegistro.agregarAlBatch(escrituras, 'EDITAR', 'operaciones', editada.idOperacion, msj);
+
+        const items = this.asignacionService.actualizarItemEnLista(
+          tablero.items, editada.idOperacion, editada.observaciones ?? '', editada.hojaRuta ?? '',
+        );
+        escrituras.push({
+          coleccion: 'asignaciones', id: tablero.idAsignacion,
+          data: this.asignacionService.asignacionToFirestore({ ...tablero, items, timestamp: Date.now() }),
+          modo: 'reemplazar',
+        });
+        await this.logRegistro.agregarAlBatch(
+          escrituras, 'EDITAR', 'asignaciones', tablero.idAsignacion,
+          `Item actualizado (op ${editada.idOperacion}) en tablero ${tablero.idAsignacion}`,
+        );
+
+        return { escrituras, resultado: undefined };
+      });
     } catch (e: any) {
       await this.logRegistro.registrarError(
         'EDITAR', 'operaciones', op.idOperacion, `Error al editar operación ${op.idOperacion}: ${e?.message ?? e}`,

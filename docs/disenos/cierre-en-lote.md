@@ -402,7 +402,9 @@ antes de escribir en demo**.
 ### Bloque 2 — `editarOperacion` transaccional
 
 Archivos: `servicios/operaciones/operacion.service.ts`,
-`servicios/operaciones/asignacion.service.ts`.
+`servicios/operaciones/asignacion.service.ts`, `shared/utils/cierre-op.util.ts` y su spec, y el
+caller `raiz/operaciones/modal-detalle-op/modal-detalle-op.component.ts` (por la base, ver
+"Edición contra edición").
 
 `editarOperacion` pasa a `commitEnTransaccion`, molde `bajaOperacion` y `restaurarOperacion`:
 
@@ -411,24 +413,56 @@ Archivos: `servicios/operaciones/operacion.service.ts`,
 - **Guarda de estado:** rechaza si `actual.estado.ciclo` difiere del `estado.ciclo` de la copia
   editada. Mensaje que diga que la operación cambió de estado mientras se editaba.
 - **Lo que la edición no administra sale del documento releído, no de la copia:** `estado`,
-  `informeOpCliente`, `informeOpChofer` y `resumenProcesado`. La guarda de ciclo sola no
-  alcanza para no pisar las banderas (D2, último punto): pasar de cerrada a proforma no cambia
-  el ciclo. Ningún gesto de edición cambia esos cuatro campos, así que tomarlos del releído no
-  le quita nada al usuario.
+  `informeOpCliente`, `informeOpChofer` y `resumenProcesado` (`CAMPOS_TOMADOS_DEL_DOCUMENTO`,
+  aplicados con `tomarDelDocumento`; un campo ausente en el documento queda ausente, porque
+  Firestore rechaza `undefined`). La guarda de ciclo sola no alcanza para no pisar las banderas
+  (D2, último punto): pasar de cerrada a proforma no cambia el ciclo. Ningún gesto de edición
+  cambia esos cuatro campos, así que tomarlos del releído no le quita nada al usuario.
 - **Tablero:** la escritura del item pasa a armarse con el tablero releído. Se reemplaza
   `AsignacionService.agregarEscrituraActualizarItem` (caller único: `editarOperacion`) por una
   función pura `actualizarItemEnLista(items, idOperacion, observacion, hojaDeRuta)` —molde
   `anularItemEnLista` / `reactivarItemEnLista`— y la escritura `'reemplazar'` + log EDITAR que
-  hoy agrega ese método. Sin tablero para la fecha: `Resultado` con `exito: false`, con el
-  mensaje de inconsistencia de las bajas. **Salda la deuda "`editarOperacion` puede fallar sin
-  devolver `Resultado`".**
+  hacía ese método pasan al coordinador (el `timestamp` del tablero se sigue actualizando, como
+  antes). Sin tablero para la fecha: `Resultado` con `exito: false`, con el mensaje de
+  inconsistencia de las bajas. **Salda la deuda "`editarOperacion` puede fallar sin devolver
+  `Resultado`".**
 - **Log:** los dos EDITAR que deja hoy (operación y tablero) se conservan. `agregarAlBatch`
   con EDITAR hace un `getById` para el diff fuera de la transacción: es informativo y queda así.
 - **Guarda de disponibilidad:** `guardaDisponibilidadEdicion` queda antes de la transacción (lee
-  memoria y, si hace falta, un `getById`), como hoy.
+  memoria y, si hace falta, un `getById`), como hoy. Su rechazo pasa por `registrarError` en
+  el call site, dentro de `editarOperacion` (la guarda no cambia), por la misma razón que el
+  pre-chequeo de InformeOp en 1.4: ningún rechazo queda sin rastro en el Registro. Eso incluye
+  su "ya no existe" cuando la operación ya salió de la memoria del listener, que es lo que ve
+  primero quien edita una operación dada de baja en otra pestaña.
 - **`Resultado` en todos los caminos** y `registrarError` en el `catch`.
 
-**Por qué la edición no usa la comparación de 1.5.** Son dos problemas y dos respuestas:
+**Edición contra edición (agregado al alcance del bloque).** Lo anterior protege los campos que
+la edición **no** posee, pero sobre los que sí posee escribe la copia entera: dos usuarios sobre
+la misma operación y el segundo en guardar pisaba al primero, sin aviso. Es la mitad simétrica
+de D-1, y se resuelve con la misma forma que 1.5:
+
+- `editarOperacion(op, base, msj)`: `base` es la operación desde la que el caller armó su copia,
+  **obligatoria** por el mismo motivo que en 1.5. El caller es
+  `ModalDetalleOpComponent.guardarEdicion`, que pasa `this.opOriginal` (la misma base que le pasa
+  a `cerrarOperacion`).
+- En la transacción, `camposQueDifieren(base, actual, CAMPOS_DE_LA_EDICION)`; si alguno difiere,
+  rechazo con `mensajeOperacionCambio` (el mismo texto que 1.5: "La operación N cambió desde que
+  la abriste (…). Volvé a abrirla para ver los cambios.").
+- `CAMPOS_DE_LA_EDICION` (`cierre-op.util.ts`) son los campos que la edición escribe desde la
+  copia: todos los de `Operacion` menos `idOperacion` (no se persiste) y
+  `CAMPOS_TOMADOS_DEL_DOCUMENTO`. No son sólo los del form: la edición reemplaza el documento
+  entero, así que también reescribe `fecha`, el snapshot `cliente`, `chofer`, `vehiculo`,
+  `proveedor` y las tarifas base manuales, que otros escritores sí tocan
+  (`InformeOpService.armarEscriturasEdicion`, `RecalculoComisionesService` sobre
+  `cliente.comisiones`). Un campo nuevo en `Operacion` tiene que decidir de qué lado cae, y un
+  chequeo de tipos (`CamposSinClasificar`) hace que no compile si no está en ninguna de las dos
+  listas.
+- **Orden de las guardas en la transacción:** existencia → ciclo → campos → tablero. La de ciclo
+  va antes de la comparación para que una edición vieja contra una operación ya cerrada vea "cambió
+  de estado", que dice qué pasó, y no la lista de campos que el cierre reescribió.
+
+**Por qué la guarda de ciclo y tomar campos del documento conviven, y ninguna reemplaza a la
+otra:**
 
 - Para la edición, **no tocar los campos que no le pertenecen es mejor que rechazar**: una
   operación que pasó a proforma no tiene por qué hacer fallar una edición de documentación.
@@ -436,14 +470,17 @@ Archivos: `servicios/operaciones/operacion.service.ts`,
 - La guarda de **existencia y ciclo** sigue haciendo falta: con la operación dada de baja, o ya
   cerrada cuando el form se armó para una abierta, editar sí tiene que fallar.
 
-El cierre no puede hacer lo primero todavía (ver el final de 1.5); por eso usa la base.
+El cierre no puede hacer lo primero todavía (ver el final de 1.5); por eso compara todo lo que
+no posee contra la base.
 
-Queda afuera: el modal (la firma de `editarOperacion` no cambia).
-
-Verificación del bloque: a mano en demo, editar una abierta y una cerrada (sólo
-documentación); con dos pestañas, cerrar en una y guardar una edición vieja en la otra →
-rechazo por ciclo, la operación sigue cerrada; dar de baja en una y editar en la otra → "no
-existe", sin recrearla.
+Verificación del bloque: tests de `CAMPOS_DE_LA_EDICION` (cada campo se detecta, las dos listas
+no se pisan y cubren una operación completa, los campos tomados del documento no cuentan, el
+camino del modal no dispara) y de `tomarDelDocumento`. A mano en demo: editar una abierta y una
+cerrada (sólo documentación); con dos pestañas, cerrar en una y guardar una edición vieja en la
+otra → rechazo por ciclo, la operación sigue cerrada; dar de baja en una y editar en la otra →
+"no existe", sin recrearla; poner en proforma en una y editar documentación en la otra → se
+guarda y las banderas quedan; editar en las dos → la segunda se rechaza; editar una operación
+cuya fecha no tiene tablero → `Resultado` con el mensaje de inconsistencia y entrada ERROR.
 
 ### Bloque 3 — La marca: modelo y reglas de escritura
 
@@ -706,14 +743,15 @@ tres operaciones seguidas del grupo marcadas que el lote todavía no alcanzó �
 ### Bloque 8 — Cierre documental
 
 - Skill `modulo-operaciones`: la marca (modelo, reglas, criterio de la alerta futura),
-  `editarOperacion` transaccional, el lote (servicio, modal, límites), la fila de E1 → E2 de la
+  ~~`editarOperacion` transaccional~~ (hecho en el bloque 2), el lote (servicio, modal, límites), la fila de E1 → E2 de la
   máquina de estados (la transición sigue siendo `cerrarOperacion`; el lote es otro caller), el
   contrato de `restaurarOperacion` con cuatro resets si no se hizo en el bloque 3.
 - ~~Skill `modulo-tarifas`, "Motor": `calcularCierre` también lo usa el coordinador del cierre
   para comparar (contradicción 1 de la auditoría).~~ Hecho en el bloque 1, junto con la fila
   E1 → E2 de `modulo-operaciones` y el paso del generador en `herramientas-demo`.
-- CLAUDE.md: la deuda saldada por el bloque 2; la línea de "Coordinadores" que describe
-  `editarOperacion`.
+- ~~CLAUDE.md: la deuda saldada por el bloque 2; la línea de "Coordinadores" que describe
+  `editarOperacion`.~~ Hecho en el bloque 2, junto con el contrato de `editarOperacion` en la
+  skill `modulo-operaciones` y la fila de Asignaciones de la skill `subsistema-log`.
 - Nota "Superada" en `docs/auditorias/cierre-de-operacion.md`, en la forma de `docs/README.md`.
 
 ## Puntos de consumo
@@ -722,7 +760,7 @@ tres operaciones seguidas del grupo marcadas que el lote todavía no alcanzó �
 |---|---|
 | `TableroOpComponent` | `puedeCerrar` por ciclo, toggle de la marca (`marcarListaParaCerrar`), modo selección, `CierreLoteService.validar`, abre el modal del lote |
 | `ModalCierreLoteComponent` (nuevo) | Los cuatro grupos de `ValidacionLote`; `CierreLoteService.ejecutar` con progreso, Detener y `beforeunload` |
-| `ModalDetalleOpComponent` | Checkbox de la marca en `editar`; lectura de la marca en `vista`; `editarOperacion` sin cambios de firma; `cerrarOperacion(this.op, this.opOriginal)` (1.5) |
+| `ModalDetalleOpComponent` | Checkbox de la marca en `editar`; lectura de la marca en `vista`; `editarOperacion(this.op, this.opOriginal)` (bloque 2) y `cerrarOperacion(this.op, this.opOriginal)` (1.5) |
 | `GeneradorOperacionesService.cerrar` | `cerrarOperacion(op, base)` con un `structuredClone` tomado antes de mutar km y `adExtra` (1.5); pasa 1.1 porque recalcula antes |
 | `CierreLoteService` | `OperacionService.validarCierre`, `armarCierre` (en seco), `getOperacionesActuales`, `cerrarOperacion`; `InformeOpService.idsOperacionConInforme` |
 

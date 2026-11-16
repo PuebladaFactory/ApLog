@@ -243,7 +243,10 @@ export class ModalDetalleOpComponent implements OnInit, OnDestroy {
       return;
     }
 
-    const resultado = await this.operacionServ.editarOperacion(this.op);
+    // Base = la fila tal como estaba al abrir el modal (this.op es su clon):
+    // si alguien cambió la operación mientras tanto, la edición se rechaza en
+    // vez de pisar ese cambio (cierre en lote, bloque 2).
+    const resultado = await this.operacionServ.editarOperacion(this.op, this.opOriginal);
     this.isLoading = false;
     if (resultado.exito) {
       this.limpiarStorageEliminado(urlsAEliminar);

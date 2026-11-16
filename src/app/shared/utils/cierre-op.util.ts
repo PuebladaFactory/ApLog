@@ -2,9 +2,9 @@ import { Operacion, Valores } from 'src/app/interfaces/operacion';
 import { ResultadoCalculoTarifa } from 'src/app/servicios/tarifario/valores-tarifa.service';
 import { igualesPorContenido } from './igualdad.util';
 
-/** Reglas puras del cierre de una operación (frente cierre en lote, bloque 1;
- *  diseño: docs/disenos/cierre-en-lote.md). Las usa
- *  OperacionService.validarCierre / cerrarOperacion. */
+/** Reglas puras del cierre y de la edición de una operación (frente cierre
+ *  en lote, bloques 1 y 2; diseño: docs/disenos/cierre-en-lote.md). Las usa
+ *  OperacionService.validarCierre / cerrarOperacion / editarOperacion. */
 
 /** Campos que cerrarOperacion sobrescribe y no le pertenecen: se comparan
  *  contra la base (concurrencia optimista, 1.5). Los que el cierre posee
@@ -33,8 +33,76 @@ export const CAMPOS_AJENOS_AL_CIERRE = [
 
 export type CampoAjenoAlCierre = typeof CAMPOS_AJENOS_AL_CIERRE[number];
 
-/** Nombre legible de cada campo, para el mensaje de rechazo de 1.5. */
-const ETIQUETA_CAMPO: Record<CampoAjenoAlCierre, string> = {
+/** Campos que editarOperacion NO administra: no los toma de la copia del
+ *  caller sino del documento releído en la transacción (bloque 2). Ningún
+ *  gesto de edición los cambia, así que tomarlos del documento no le quita
+ *  nada al usuario, y una operación que pasó a proforma (o a liquidada de un
+ *  lado) mientras se editaba conserva sus banderas. */
+export const CAMPOS_TOMADOS_DEL_DOCUMENTO = [
+  'estado',
+  'informeOpCliente',
+  'informeOpChofer',
+  'resumenProcesado',
+] as const satisfies readonly (keyof Operacion)[];
+
+export type CampoTomadoDelDocumento = typeof CAMPOS_TOMADOS_DEL_DOCUMENTO[number];
+
+/** Campos que editarOperacion escribe desde la copia del caller (reemplaza el
+ *  documento entero: son todos los de Operacion menos idOperacion, que no se
+ *  persiste, y CAMPOS_TOMADOS_DEL_DOCUMENTO). Se comparan contra la base
+ *  (concurrencia optimista, bloque 2: edición contra edición): si otro gesto
+ *  cambió alguno desde que el caller armó su copia, la edición se rechaza en
+ *  vez de pisarlo. Incluye los que el form no muestra (fecha, chofer,
+ *  tarifas base manuales, etc.): la edición los reescribe igual, y otros
+ *  escritores los tocan (InformeOpService.armarEscriturasEdicion,
+ *  RecalculoComisionesService sobre cliente.comisiones).
+ *  Un campo nuevo en Operacion tiene que decidir de qué lado cae: acá si la
+ *  edición lo escribe desde la copia, en CAMPOS_TOMADOS_DEL_DOCUMENTO si lo
+ *  toma del documento releído. Si no está en ninguna de las dos, no compila
+ *  (ver CamposSinClasificar). */
+export const CAMPOS_DE_LA_EDICION = [
+  'numeroOperacion',
+  'fecha',
+  'km',
+  'documentacion',
+  'hojaRuta',
+  'observaciones',
+  'cliente',
+  'chofer',
+  'vehiculo',
+  'proveedor',
+  'acompaniante',
+  'acompanianteCant',
+  'datosTarifaEventual',
+  'tarifaAplicadaCliente',
+  'tarifaAplicadaChofer',
+  'valoresNuevos',
+  'multiplicadorCliente',
+  'multiplicadorChofer',
+  'adExtra',
+  'tarifaBaseManualCliente',
+  'tarifaBaseManualChofer',
+  'lockLiquidacion',           // campo muerto (deuda en CLAUDE.md); la copia lo reescribe igual
+] as const satisfies readonly (keyof Operacion)[];
+
+export type CampoDeLaEdicion = typeof CAMPOS_DE_LA_EDICION[number];
+
+/** Chequeo de compilación: todo campo de Operacion está clasificado para la
+ *  edición. Si se agrega uno sin ubicarlo en una de las dos listas, este tipo
+ *  deja de ser never y la asignación de abajo no compila, nombrando el campo. */
+type CamposSinClasificar = Exclude<keyof Operacion, CampoDeLaEdicion | CampoTomadoDelDocumento | 'idOperacion'>;
+const _todosClasificados: [CamposSinClasificar] extends [never] ? true : CamposSinClasificar = true;
+void _todosClasificados;
+
+/** Nombre legible de cada campo, para el mensaje de rechazo por cambio
+ *  concurrente (1.5 del cierre y su par de la edición). */
+const ETIQUETA_CAMPO: Record<CampoAjenoAlCierre | CampoDeLaEdicion, string> = {
+  numeroOperacion: 'número de operación',
+  fecha: 'fecha',
+  chofer: 'chofer',
+  vehiculo: 'vehículo',
+  proveedor: 'proveedor',
+  lockLiquidacion: 'bloqueo de liquidación',
   km: 'km',
   multiplicadorCliente: 'multiplicador del cliente',
   multiplicadorChofer: 'multiplicador del chofer',
@@ -53,16 +121,41 @@ const ETIQUETA_CAMPO: Record<CampoAjenoAlCierre, string> = {
   cliente: 'datos del cliente',
 };
 
-/** Los campos de CAMPOS_AJENOS_AL_CIERRE que difieren entre a y b
- *  (igualesPorContenido: un campo ausente es igual a uno undefined, y el
- *  orden de las claves de un map no importa). */
-export function camposQueDifieren(a: Operacion, b: Operacion): CampoAjenoAlCierre[] {
-  return CAMPOS_AJENOS_AL_CIERRE.filter(campo => !igualesPorContenido(a[campo], b[campo]));
+/** Los campos de la lista que difieren entre a y b (igualesPorContenido:
+ *  un campo ausente es igual a uno undefined, y el orden de las claves de un
+ *  map no importa). Sin lista: CAMPOS_AJENOS_AL_CIERRE (1.5); la edición
+ *  pasa CAMPOS_DE_LA_EDICION. */
+export function camposQueDifieren(a: Operacion, b: Operacion): CampoAjenoAlCierre[];
+export function camposQueDifieren<C extends CampoAjenoAlCierre | CampoDeLaEdicion>(
+  a: Operacion, b: Operacion, campos: readonly C[],
+): C[];
+export function camposQueDifieren(
+  a: Operacion, b: Operacion,
+  campos: readonly (CampoAjenoAlCierre | CampoDeLaEdicion)[] = CAMPOS_AJENOS_AL_CIERRE,
+): (CampoAjenoAlCierre | CampoDeLaEdicion)[] {
+  return campos.filter(campo => !igualesPorContenido(a[campo], b[campo]));
 }
 
-/** Mensaje de rechazo de 1.5: la operación cambió entre que el caller tomó
- *  su copia (la base) y el cierre. */
-export function mensajeOperacionCambio(op: Operacion, campos: CampoAjenoAlCierre[]): string {
+/** La copia editada con CAMPOS_TOMADOS_DEL_DOCUMENTO reemplazados por los del
+ *  documento releído (bloque 2). Un campo ausente (o undefined) en el
+ *  documento queda ausente en el resultado: Firestore rechaza undefined. No
+ *  muta ninguno de los dos. */
+export function tomarDelDocumento<T extends Operacion>(copia: T, documento: Operacion): T {
+  const resultado: T = { ...copia };
+  CAMPOS_TOMADOS_DEL_DOCUMENTO.forEach(campo => {
+    if (documento[campo] === undefined) {
+      delete (resultado as Partial<Operacion>)[campo];
+    } else {
+      (resultado as Operacion)[campo] = documento[campo] as never;
+    }
+  });
+  return resultado;
+}
+
+/** Mensaje de rechazo por cambio concurrente: la operación cambió entre que
+ *  el caller tomó su copia (la base) y el cierre (1.5) o la edición
+ *  (bloque 2). */
+export function mensajeOperacionCambio(op: Operacion, campos: (CampoAjenoAlCierre | CampoDeLaEdicion)[]): string {
   return `La operación ${etiquetaOp(op)} cambió desde que la abriste (${campos.map(c => ETIQUETA_CAMPO[c]).join(', ')}). ` +
     'Volvé a abrirla para ver los cambios.';
 }

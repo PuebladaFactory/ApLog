@@ -175,27 +175,15 @@ export class AsignacionService implements OnDestroy {
     );
   }
 
-  /** Arma (sin comitear) la escritura de actualización de observacion/hojaDeRuta
-   *  de un item por idOperacion + su propio log EDITAR, y los agrega a
-   *  `escrituras`, para que un caller externo (ej.
-   *  OperacionService.editarOperacion) pueda incluir esta escritura en SU PROPIO
-   *  batch atómico. */
-  async agregarEscrituraActualizarItem(
-    escrituras: EscrituraBatch[], fecha: string, idOperacion: string,
-    observacion: string, hojaDeRuta: string,
-  ): Promise<void> {
-    const actual = await this.getTableroPorFecha(fecha);
-    if (!actual) throw new Error(`No existe tablero para la fecha ${fecha}`);
-
-    const items = actual.items.map(it =>
+  /** Puro: devuelve items con observacion/hojaDeRuta del item del idOperacion
+   *  dado actualizados. Sin efectos de red. Caller: OperacionService.
+   *  editarOperacion, que arma con esto la escritura del tablero releído en
+   *  su transacción (y su log EDITAR). */
+  actualizarItemEnLista(
+    items: AsignacionItem[], idOperacion: string, observacion: string, hojaDeRuta: string,
+  ): AsignacionItem[] {
+    return items.map(it =>
       it.idOperacion === idOperacion ? { ...it, observacion, hojaDeRuta } : it
-    );
-    const asignacion: Asignacion = { ...actual, items, timestamp: Date.now() };
-    escrituras.push(
-      { coleccion: this.COLECCION, id: fecha, data: this.toFirestore(asignacion), modo: 'reemplazar' },
-    );
-    await this.logRegistro.agregarAlBatch(
-      escrituras, 'EDITAR', this.COLECCION, fecha, `Item actualizado (op ${idOperacion}) en tablero ${fecha}`,
     );
   }
 
