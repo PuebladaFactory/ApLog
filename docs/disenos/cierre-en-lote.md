@@ -177,8 +177,16 @@ export type EstadoCierreEnLote =
   | 'pendiente'
   | 'cerrada'
   | 'fallo'        // cerrarOperacion devolvió exito: false
-  | 'omitida'      // cambió desde la validación (ver bloque 7)
+  | 'desmarcada'   // entró marcada y perdió la marca mientras corría el lote (bloque 7)
+  | 'omitida'      // desapareció o cambió su factibilidad desde la validación (bloque 7)
   | 'sinProcesar'; // Detener o corte por fallas consecutivas
+
+/** Lo que el modal le entrega al lote: los tildados de los grupos 1 y 2 de
+ *  la confirmación, separados por el grupo por el que entraron (bloque 6). */
+export interface SeleccionLote {
+  marcadas: ConId<Operacion>[];
+  sinMarcar: ConId<Operacion>[];
+}
 
 export interface ResultadoCierreEnLote {
   idOperacion: string;
@@ -578,7 +586,10 @@ uno con su encabezado y su cuenta; los cuatro estados se distinguen sin leer las
    operación que se desmarcó no falte en silencio.
 
 El botón "Cerrar N operaciones" (N = tildadas de los grupos 1 y 2) llega con el bloque 7. En
-este bloque el modal sólo muestra la revisión y se cierra con "Volver".
+este bloque el modal sólo muestra la revisión y se cierra con "Volver". Cuando llegue, le
+entrega al lote los tildados **separados por el grupo por el que entraron** (`SeleccionLote`):
+es lo que necesita la guarda de marca del bloque 7, y sale de la misma separación que el modal
+ya hace para mostrarlos, sin registro nuevo.
 
 Queda afuera: ejecución.
 
@@ -592,16 +603,51 @@ motivo, y la sin marca no entra al lote sin confirmar su grupo.
 Archivos: `servicios/operaciones/cierre-lote.service.ts`,
 `raiz/operaciones/modal-cierre-lote/`.
 
-`CierreLoteService.ejecutar(ops: ConId<Operacion>[], opciones: { alAvanzar(i: number, n: number, resultado: ResultadoCierreEnLote): void; detener(): boolean }): Promise<ResumenEjecucionLote>`
+`CierreLoteService.ejecutar(seleccion: SeleccionLote, opciones: { alAvanzar(i: number, n: number, resultado: ResultadoCierreEnLote): void; detener(): boolean }): Promise<ResumenEjecucionLote>`
 
 - **En serie**, `await` por operación, llamando a `OperacionService.cerrarOperacion` con el
   texto de log `'Cierre de Operación — en lote'`. Nada de `Promise.all`, nada de camino
-  paralelo. Si aparece algo que el coordinador no tiene, falta en el coordinador.
+  paralelo. Si aparece algo que el coordinador no tiene, falta en el coordinador. Orden: el de
+  la confirmación (primero `marcadas`, después `sinMarcar`); N es la suma de las dos.
 - **Operación fresca:** antes de cada cierre se toma la operación de
   `OperacionService.getOperacionesActuales()` por id, no la copia de la validación. Si ya no
-  está, o si su marca o su `validarCierre` cambiaron respecto de la validación, queda
-  `'omitida'` con el motivo ("cambió desde la revisión: volvé a revisar el lote") y no se
-  cierra: el usuario confirmó otra cosa. Es lo que cierra la ventana del caso de la foto.
+  está, o si su `validarCierre` cambió respecto de la validación, queda `'omitida'` con el
+  motivo ("cambió desde la revisión: volvé a revisar el lote") y no se cierra: el usuario
+  confirmó otra cosa. Es lo que cierra la ventana del caso de la foto.
+- **Guarda de marca al cerrar.** Depende del grupo por el que entró la operación:
+  - **Entró por `marcadas`:** exige que la copia fresca tenga `listaParaCerrar` puesta **en el
+    momento de cerrarla**, no sólo en el de la confirmación. Si ya no la tiene, queda
+    `'desmarcada'` con el motivo "se desmarcó mientras corría el lote" y no se cierra. Lo que
+    se exige es la presencia de una marca, no que sea la misma: si alguien editó, la marca se
+    borró y otra persona la volvió a poner antes de que el lote llegara, hay una declaración
+    vigente sobre los valores actuales y se cierra.
+  - **Entró por `sinMarcar`:** no exige nada; no hay marca que verificar. Si recibió marca
+    mientras corría el lote, se cierra normalmente.
+
+  *Por qué:* la marca se borra cuando alguien cambia los valores de la operación (bloque 3).
+  Que se haya borrado mientras el lote corría significa que la información cambió después de
+  que el usuario aprobó ésta, y con varios usuarios no hay forma de decidir cuál de las dos
+  versiones vale. Corregir después tiene salida por el InformeOp desde Liquidación, así que
+  omitir no cierra ninguna puerta; cerrar con datos que nadie aprobó, sí.
+
+  *Dónde vive:* en `CierreLoteService.ejecutar`, **no** en `cerrarOperacion`. El coordinador
+  no sabe de grupos ni de lotes, y el cierre individual no exige marca: desde
+  `ModalDetalleOpComponent` se cierra una operación sin marcar, que es el camino manual.
+
+  *`'desmarcada'` no es `'fallo'` ni `'omitida'`:* es un resultado propio. No cuenta para el
+  corte por fallas consecutivas (ese corte detecta un problema del entorno; una operación
+  desmarcada es una condición local y legítima, y tres seguidas no son motivo para abandonar
+  el resto del lote). En el resultado va en su propio grupo, con su motivo, porque no es algo
+  para reintentar a ciegas: el usuario tiene que abrir esa operación y mirar qué cambió.
+
+  *No se solapa con 1.5, y ninguna cubre a la otra:*
+  - **1.5** (comparación contra la base) atrapa "mi copia quedó vieja". Con el lote tomando la
+    operación fresca del listener, base y documento coinciden y 1.5 no dispara.
+  - **La guarda de marca** atrapa "la aprobación se retiró", incluido el caso en que alguien
+    desmarca desde el toggle del tablero sin tocar ningún valor: los valores no cambian y 1.5
+    pasa limpio.
+
+  No sacar una pensando que la otra la cubre.
 - **Base:** la misma operación fresca, como `op` y como `base` de `cerrarOperacion` (1.5). Si
   el listener está mudo, esa copia es vieja, difiere del documento releído y el coordinador la
   rechaza: cuenta como `'fallo'`, con el mensaje de 1.5.
@@ -612,15 +658,15 @@ Archivos: `servicios/operaciones/cierre-lote.service.ts`,
   procesó queda `'sinProcesar'` y `fin: 'detenido'`.
 - **Corte por fallas consecutivas:** tres `'fallo'` seguidos (`FALLAS_CONSECUTIVAS_CORTE`)
   cortan, con `fin: 'fallasConsecutivas'` y la cuenta de las que quedaron sin procesar. Un
-  `'cerrada'` reinicia la cuenta; un `'omitida'` no suma ni reinicia (es validación, no
-  entorno).
+  `'cerrada'` reinicia la cuenta; un `'omitida'` o un `'desmarcada'` no suman ni reinician
+  (son validación, no entorno).
 - **`beforeunload`** mientras corre, molde `GeneradorOperacionesComponent` (`@HostListener`).
 - **Pestaña bloqueada:** el modal no se cierra mientras corre (sin backdrop ni Escape, sin botón
   de cerrar); sólo Detener. **No se construye ningún bloqueo entre pestañas** (D4): la relectura
   de `cerrarOperacion` impide el doble cierre, su comparación contra la base (1.5) impide pisar
   una edición, y la relectura del bloque 2 impide que una edición vieja revierta un cierre.
 - **Resultado por operación** en el mismo modal, con el mensaje de `cerrarOperacion` en los
-  fallos. No sobrevive a cerrar el modal y no hace falta: cada cierre deja su CERRAR en
+  fallos y las `'desmarcada'` en un grupo aparte. No sobrevive a cerrar el modal y no hace falta: cada cierre deja su CERRAR en
   `registroLog` y cada falla su ERROR (1.4).
 - Al terminar: el modal pasa a modo resultado con "Cerrar"; al cerrarlo, `tablero-op` sale del
   modo selección. El tablero se entera solo de los cierres: `operaciones$` es una consulta
@@ -632,7 +678,10 @@ Verificación del bloque: a mano en demo con un día del generador (~20 operacio
 `user`: lote completo; Detener a mitad; un fallo aislado provocado (p. ej. cerrar una de las
 seleccionadas desde otra pestaña mientras el lote corre) → se reporta y sigue; recargar la
 pestaña a mitad → aviso `beforeunload`; lo cerrado antes queda cerrado y el resto sigue
-abierto.
+abierto. Guarda de marca: desmarcar desde otra pestaña, con el toggle y sin tocar valores,
+tres operaciones seguidas del grupo marcadas que el lote todavía no alcanzó → quedan
+`'desmarcada'`, el lote no corta y sigue; marcar desde otra pestaña una del grupo sin marcar
+→ se cierra normalmente.
 
 ### Bloque 8 — Cierre documental
 
