@@ -116,7 +116,11 @@ avance: `claude/diseno-tarifas-cierre.md` (Project).
   (o eventual); si falta alguna, el alta se aborta. No resuelve jerarquía por su cuenta.
 - **Cierre, edición de InformeOp y restaurar (`calcularCierre`):** reusa las
   referencias congeladas (no re-resuelve) con km, multiplicadores, acompañantes,
-  adicional extra y overrides actuales.
+  adicional extra y overrides actuales. En el cierre lo llaman los callers
+  (`ModalDetalleOpComponent.recalcular`, `GeneradorOperacionesService.cerrar`) para
+  calcular, y además `OperacionService.validarCierre` para **comparar**: recalcula
+  sobre un clon de la op recibida y rechaza si no coincide con su `valoresNuevos`
+  (no escribe lo recalculado; frente cierre en lote, 1.1).
 - **Cálculo por lado:** tarifa base de la categoría (modo km: valor × `op.km`);
   adicional por km con P = primer sector y S = intervalo: `km <= P` → 0; si no, primer
   sector + (ceil((km − P) / S) − 1) × intervalo (cada límite cierra su tramo; S = 0 no

@@ -94,8 +94,9 @@ chofer), `requiereSeleccionManual`. Sobre los métodos públicos de
 - Ejecutar: vuelve a planificar con los mismos parámetros (objetos nuevos:
   `altaDesdeAsignacion` les asigna ids y números); por día
   `altaDesdeAsignacion(fecha, creadas, 'bloquear')`; después cierre una por
-  una como el modal de cierre (km; adicional en `op.adExtra` con
-  `armarAdExtra`; `calcularCierre`; `cerrarOperacion`). No es atómico
+  una como el modal de cierre (`structuredClone` de la op como `base` del
+  cierre, ANTES de tocarla; km; adicional en `op.adExtra` con
+  `armarAdExtra`; `calcularCierre`; `cerrarOperacion(op, base)`). No es atómico
   en conjunto: un error se registra y sigue; lo escrito queda en un estado
   válido. Rehacer = Limpieza + generar con la misma semilla.
 - Lote `generacionesPrueba/{id}`: 'en curso' al empezar (usuario,

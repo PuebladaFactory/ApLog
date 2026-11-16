@@ -29,6 +29,9 @@ import { ConsultaSujeto } from 'src/app/interfaces/no-disponibilidad';
 import { DisponibilidadService } from 'src/app/servicios/no-disponibilidad/disponibilidad.service';
 import { SesionInvalidaService } from 'src/app/servicios/usuario-sesion/sesion-invalida.service';
 import { resumirMotivos } from 'src/app/shared/utils/no-disponibilidad.util';
+import {
+  camposNumericosInvalidos, camposQueDifieren, etiquetaOp, mensajeOperacionCambio, motivoRechazoRecalculo,
+} from 'src/app/shared/utils/cierre-op.util';
 
 export interface OperacionCreada {
   item:      AsignacionItem;
@@ -824,49 +827,47 @@ export class OperacionService implements OnDestroy {
    *  Operación eventual: su RegistroOpEventual
    *  (ValoresTarifaService.armarRegistroEventual) se crea en la MISMA
    *  transacción (TarifarioService.agregarEscrituraRegistroEventual) — si
-   *  falla, no se cierra nada. */
-  async cerrarOperacion(op: ConId<Operacion>, msj: string = 'Cierre de Operación'): Promise<Resultado<void>> {
+   *  falla, no se cierra nada.
+   *
+   *  Frente cierre en lote, bloque 1 (docs/disenos/cierre-en-lote.md):
+   *  - `validarCierre` (reglas del objeto recibido, incluido el recálculo
+   *    comparado, 1.1/1.2) y `armarCierre` (las escrituras, sin mutar `op`,
+   *    1.3) son públicos: los reusa la validación del lote.
+   *  - Todo rechazo pasa por registrarError (1.4).
+   *  - `base` (obligatoria, 1.5): la operación tal como estaba cuando el
+   *    caller armó su copia. En la transacción se compara contra el documento
+   *    releído en CAMPOS_AJENOS_AL_CIERRE: si alguien la editó en el medio,
+   *    se rechaza en vez de pisar la edición con la copia. Medida transitoria
+   *    hasta desacoplar guardar de cerrar en ModalDetalleOpComponent: NO
+   *    reemplazarla tomando esos campos de la relectura (descartaría lo que el
+   *    usuario acaba de tipear en el modal). */
+  async cerrarOperacion(op: ConId<Operacion>, base: Operacion, msj: string = 'Cierre de Operación'): Promise<Resultado<void>> {
     try {
-      // — Pre-chequeos (queries, fuera de la transacción) —
+      // — Pre-chequeos (queries, fuera de la transacción) — primero, como
+      // siempre: el cierre individual ve los mismos errores en el mismo orden.
       if (await this.informeOpServ.existeParaOperacion(op.idOperacion)) {
-        return { exito: false, mensaje: `Ya existe un InformeOp para la operación ${op.idOperacion}.` };
+        const mensaje = `Ya existe un InformeOp para la operación ${op.idOperacion}.`;
+        await this.logRegistro.registrarError(
+          'CERRAR', 'operaciones', op.idOperacion, `Error al cerrar operación ${op.idOperacion}: ${mensaje}`,
+        );
+        return { exito: false, mensaje };
       }
 
-      // — Cálculo —
-      const { valoresCliente, valoresOtro, tipoOtro } = this.valoresServ.calcularValoresCierre(op);
-      const { informeCliente, informeOtro } = this.informeOpServ.crearPar(op, valoresCliente, valoresOtro, tipoOtro);
+      // — Reglas del objeto recibido (sin lecturas) —
+      const rechazo = this.validarCierre(op);
+      if (rechazo) throw new Error(rechazo);
 
-      op.estado = {
-        ciclo: 'cerrada',
-        liquidacion: { cliente: false, chofer: false },
-        proforma: { cliente: false, chofer: false },
-      };
-      op.informeOpCliente = informeCliente.idInfOp;
-      op.informeOpChofer = informeOtro.idInfOp;
-
-      // — Escrituras de negocio (se arman una sola vez) —
-      const escriturasNegocio: EscrituraBatch[] = [
-        {
-          coleccion: 'operaciones',
-          id: op.idOperacion,
-          data: { ...this.opToFirestore(op), resumenProcesado: true },
-          modo: 'actualizar',
-        },
-      ];
-      this.informeOpServ.agregarEscriturasCreacionPar(escriturasNegocio, informeCliente, informeOtro);
-      escriturasNegocio.push(...this.comisionVentaFactory.escriturasCierre(op));
-      escriturasNegocio.push(...this.resumenOpFactory.escriturasSuma(op, 1));
-      const registroEventual = this.valoresTarifaServ.armarRegistroEventual(op);
-      const idRegistroEventual = registroEventual
-        ? this.tarifario.agregarEscrituraRegistroEventual(escriturasNegocio, registroEventual)
-        : null;
-      const detalleLog = idRegistroEventual
-        ? `${msj} — registro de operación eventual ${idRegistroEventual}`
-        : msj;
+      // — Cálculo y escrituras de negocio (se arman una sola vez) —
+      const { escrituras: escriturasNegocio, detalleLog } = this.armarCierre(op, msj);
 
       // — Transacción: relectura + validación + log —
       await this.db.commitEnTransaccion<void>(async (tx) => {
         const actual = await this.leerOperacionEnTransaccion(tx, op.idOperacion);
+        // 1.5: antes de las guardas de ciclo — una edición concurrente no se pisa.
+        const distintos = camposQueDifieren(base, actual);
+        if (distintos.length > 0) {
+          throw new Error(mensajeOperacionCambio(actual, distintos));
+        }
         if (actual.estado?.ciclo !== 'abierta') {
           throw new Error(
             `La operación ${actual.numeroOperacion} ya no está abierta (ciclo '${actual.estado?.ciclo}').`,
@@ -889,6 +890,84 @@ export class OperacionService implements OnDestroy {
       );
       return { exito: false, mensaje: `Error al cerrar la operación: ${e?.message ?? e}.` };
     }
+  }
+
+  /** Reglas del cierre sobre el objeto recibido — molde validarBaja. Devuelve
+   *  el motivo del rechazo o null. Sin lecturas: la verdad del ciclo sigue
+   *  siendo la relectura de cerrarOperacion; esto sirve para rechazar antes de
+   *  armar y para la validación previa del lote. En orden:
+   *   - ciclo 'abierta', sin liquidación ni proforma, sin resumenProcesado;
+   *   - 1.2: km y multiplicadores son números finitos (0 vale);
+   *   - 1.1: calcularCierre sobre un clon (muta su argumento) da valores
+   *     finitos e iguales a los que trae el objeto. No escribe lo recalculado.
+   *  Los mensajes de ciclo y resumenProcesado son los mismos que los de la
+   *  transacción. */
+  validarCierre(op: Operacion): string | null {
+    const num = etiquetaOp(op);
+    if (op.estado?.ciclo !== 'abierta') {
+      return `La operación ${num} ya no está abierta (ciclo '${op.estado?.ciclo}').`;
+    }
+    if (op.estado.liquidacion.cliente || op.estado.liquidacion.chofer
+      || op.estado.proforma.cliente || op.estado.proforma.chofer) {
+      return `La operación ${num} está en una liquidación o en un borrador de liquidación: no se puede cerrar.`;
+    }
+    if (op.resumenProcesado) {
+      return `La operación ${num} ya fue procesada en resúmenes.`;
+    }
+    const invalidos = camposNumericosInvalidos(op);
+    if (invalidos.length > 0) {
+      return `La operación ${num} no tiene un número válido en: ${invalidos.join(', ')}. ` +
+        'Abrila, completalo y guardala antes de cerrar.';
+    }
+    const recalculo = this.valoresTarifaServ.calcularCierre(structuredClone(op));
+    return motivoRechazoRecalculo(op, recalculo);
+  }
+
+  /** Armado del cierre, sin commit ni lecturas (sólo generarId, que no hace
+   *  red): cálculo de valores, par de InformeOp, comisiones, resúmenes,
+   *  registro eventual y texto del log. NO muta `op` (1.3): devuelve la
+   *  operación cerrada como objeto nuevo. Lanza lo mismo que lanzan los
+   *  factories (la validación del lote lo llama en seco y toma el mensaje
+   *  como motivo). */
+  armarCierre(op: ConId<Operacion>, msj: string): {
+    escrituras: EscrituraBatch[];
+    detalleLog: string;
+    opCerrada: ConId<Operacion>;
+  } {
+    const { valoresCliente, valoresOtro, tipoOtro } = this.valoresServ.calcularValoresCierre(op);
+    const { informeCliente, informeOtro } = this.informeOpServ.crearPar(op, valoresCliente, valoresOtro, tipoOtro);
+
+    const opCerrada: ConId<Operacion> = {
+      ...op,
+      estado: {
+        ciclo: 'cerrada',
+        liquidacion: { cliente: false, chofer: false },
+        proforma: { cliente: false, chofer: false },
+      },
+      informeOpCliente: informeCliente.idInfOp,
+      informeOpChofer: informeOtro.idInfOp,
+    };
+
+    const escrituras: EscrituraBatch[] = [
+      {
+        coleccion: 'operaciones',
+        id: opCerrada.idOperacion,
+        data: { ...this.opToFirestore(opCerrada), resumenProcesado: true },
+        modo: 'actualizar',
+      },
+    ];
+    this.informeOpServ.agregarEscriturasCreacionPar(escrituras, informeCliente, informeOtro);
+    escrituras.push(...this.comisionVentaFactory.escriturasCierre(opCerrada));
+    escrituras.push(...this.resumenOpFactory.escriturasSuma(opCerrada, 1));
+    const registroEventual = this.valoresTarifaServ.armarRegistroEventual(opCerrada);
+    const idRegistroEventual = registroEventual
+      ? this.tarifario.agregarEscrituraRegistroEventual(escrituras, registroEventual)
+      : null;
+    const detalleLog = idRegistroEventual
+      ? `${msj} — registro de operación eventual ${idRegistroEventual}`
+      : msj;
+
+    return { escrituras, detalleLog, opCerrada };
   }
 
   /** Delegado a OperacionFactoryService.opToFirestore — misma lógica exacta,

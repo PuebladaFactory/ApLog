@@ -371,6 +371,12 @@ export class GeneradorOperacionesService {
     const op = o.creada.operacion;
     const decision = o.cierre!;
 
+    // Base del cierre (1.5): la operación tal como la escribió el alta
+    // (altaDesdeAsignacion le asigna calcularAlta en el lugar, así que este
+    // objeto ES el documento). Se clona ANTES de pisar km y adExtra: tomada
+    // después, difiere del documento y el cierre se rechaza.
+    const base = structuredClone(op);
+
     op.km = decision.km;
     op.adExtra = decision.adicional
       ? armarAdExtra(decision.adicional.concepto, decision.adicional.valorCliente, decision.adicional.valorChofer)
@@ -378,7 +384,7 @@ export class GeneradorOperacionesService {
 
     this.valoresTarifa.calcularCierre(op);
 
-    return this.operacionService.cerrarOperacion({ ...op, id: op.idOperacion });
+    return this.operacionService.cerrarOperacion({ ...op, id: op.idOperacion }, base);
   }
 
   // ---------------------------------------------------------------------------

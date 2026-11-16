@@ -257,9 +257,12 @@ validación del lote (bloque 5), para que las reglas vivan en un solo lugar:
   como objeto nuevo** (1.3). Lanza lo mismo que hoy lanzan los factories. Es puro respecto de
   Firestore: sólo `generarId`, que no hace red (lo dice el JSDoc de `InformeOpService.crearPar`).
 
-`cerrarOperacion` queda: `validarCierre` → pre-chequeo de InformeOp → `armarCierre` →
+`cerrarOperacion` queda: pre-chequeo de InformeOp → `validarCierre` → `armarCierre` →
 transacción (relectura, comparación contra la base de 1.5, guardas de ciclo y
-`resumenProcesado`, log), igual que hoy en todo lo demás.
+`resumenProcesado`, log), igual que hoy en todo lo demás. *(Implementado así: el pre-chequeo
+quedó primero, donde estaba, para que el cierre individual vea los mismos errores en el mismo
+orden que antes del frente. El lote no lo necesita al revés: valida antes con su consulta
+agrupada, bloque 5.)*
 
 **1.1 Recálculo con comparación.** Dentro de `validarCierre`: se recalcula sobre un
 `structuredClone` del objeto recibido con `ValoresTarifaService.calcularCierre` **— que muta
@@ -283,6 +286,14 @@ desde el tablero, revisala y guardala antes de cerrar."). **No escribe lo recalc
   El caso "las dos `tarifaAplicada*` nulas sin ser eventual" (`calcularCierre` sale sin tocar
   nada, A6) se rechaza explícito acá, con su motivo, en vez de esperar al `throw` de
   `ResumenOpFactoryService`.
+
+  *Implementado distinto, pendiente de decisión:* los dos mensajes de este punto cambiarían lo
+  que hoy ve el cierre individual en esos dos casos de falla, así que no se aplicaron. Sin
+  valores calculables, `validarCierre` rechaza con el texto de siempre
+  (`MENSAJE_SIN_VALORES`, el de `ValoresOpService.calcularValoresCierre`), sin los
+  `errores`. Las dos `tarifaAplicada*` nulas siguen saliendo por el `throw` de
+  `ResumenOpFactoryService` dentro de `armarCierre`, como hoy; el lote lo toma como motivo al
+  armar en seco (bloque 5), así que no se pierde factibilidad, sólo la redacción.
 - **Igualdad:** `igualesPorContenido` (`shared/utils/igualdad.util.ts`), que ya trata igual un
   campo ausente y uno `undefined` (`adExtraValor?`). Exacta: mismo código y mismas entradas dan
   los mismos doubles, y Firestore los conserva.
@@ -621,6 +632,15 @@ Archivos: `servicios/operaciones/cierre-lote.service.ts`,
     se exige es la presencia de una marca, no que sea la misma: si alguien editó, la marca se
     borró y otra persona la volvió a poner antes de que el lote llegara, hay una declaración
     vigente sobre los valores actuales y se cierra.
+
+    *Por qué presencia y no identidad:* la marca es una afirmación sobre los valores actuales,
+    no un recibo de una versión. Se borra cada vez que los valores cambian, justamente para que
+    una marca vigente siempre se refiera a los valores como están ahora; entonces una marca
+    presente al momento de cerrar significa siempre "alguien dice que estos valores exactos
+    están listos", sin importar quién la puso. Comparar `usuario` e `instante` sería otra
+    noción —aprobación por tal persona— que no está definida en ningún lado, y rechazaría el
+    caso más probable de los dos: el usuario que confirma el lote, se da cuenta de que una
+    operación está mal, la edita y la vuelve a marcar antes de que el lote llegue.
   - **Entró por `sinMarcar`:** no exige nada; no hay marca que verificar. Si recibió marca
     mientras corría el lote, se cierra normalmente.
 
@@ -689,8 +709,9 @@ tres operaciones seguidas del grupo marcadas que el lote todavía no alcanzó �
   `editarOperacion` transaccional, el lote (servicio, modal, límites), la fila de E1 → E2 de la
   máquina de estados (la transición sigue siendo `cerrarOperacion`; el lote es otro caller), el
   contrato de `restaurarOperacion` con cuatro resets si no se hizo en el bloque 3.
-- Skill `modulo-tarifas`, "Motor": `calcularCierre` también lo usa el coordinador del cierre
-  para comparar (contradicción 1 de la auditoría).
+- ~~Skill `modulo-tarifas`, "Motor": `calcularCierre` también lo usa el coordinador del cierre
+  para comparar (contradicción 1 de la auditoría).~~ Hecho en el bloque 1, junto con la fila
+  E1 → E2 de `modulo-operaciones` y el paso del generador en `herramientas-demo`.
 - CLAUDE.md: la deuda saldada por el bloque 2; la línea de "Coordinadores" que describe
   `editarOperacion`.
 - Nota "Superada" en `docs/auditorias/cierre-de-operacion.md`, en la forma de `docs/README.md`.
