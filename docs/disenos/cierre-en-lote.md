@@ -103,15 +103,33 @@ La regla, escrita para que no haya dos lecturas:
 
 | La escritura trae… | Resultado |
 |---|---|
-| `listaParaCerrar` `null` (el usuario la quitó) | `null` |
-| Una marca **nueva** (distinta de la del documento releído: el usuario la puso en este mismo gesto) | La marca nueva, cambie lo que cambie |
-| La **misma** marca que el documento (heredada) y `valoresNuevos` no cambió | Se conserva |
-| La misma marca, `valoresNuevos` cambió, y el único campo de datos distinto es `documentacion` | Se conserva |
-| La misma marca y `valoresNuevos` cambió por cualquier otra cosa | `null` |
+| Una marca **distinta de la de la base** y `null` (el usuario la quitó en este gesto) | `null` |
+| Una marca **distinta de la de la base** y no nula (el usuario la puso en este gesto) | La marca nueva, cambie lo que cambie |
+| La **misma** marca que la base (no la tocó: la marca es la **heredada**, la del documento releído), y el documento no tiene marca | `null` |
+| Heredada y `valoresNuevos` igual al del documento releído | Se conserva la del documento |
+| Heredada, `valoresNuevos` cambió, y el único campo de datos distinto del documento es `documentacion` | Se conserva la del documento |
+| Heredada y `valoresNuevos` cambió por cualquier otra cosa (incluido un recálculo sin ningún dato distinto) | `null` |
 
-"Campo de datos" = cualquier campo de primer nivel salvo `valoresNuevos` y `listaParaCerrar`.
-La comparación es contra el documento **releído en la transacción** (bloque 2), no contra la
-caché. Va en una función pura (`marcaResultante`, ver bloque 3), con tests.
+"Campo de datos" = los de `CAMPOS_DE_LA_EDICION` salvo `valoresNuevos` (bloque 2): los demás
+campos de primer nivel son los tomados del documento, iguales por construcción, y la marca
+misma. Va en una función pura, `marcaResultante(base, actual, nueva)` (bloque 3), con tests.
+
+**Contra qué se compara, y por qué no siempre contra lo mismo.** Es la tercera vez que aparece
+una comparación en el frente, y va a volver en los bloques 5 y 7. Depende de qué se pregunta:
+
+- 1.1 compara el recálculo contra el objeto recibido: *¿este objeto es coherente consigo
+  mismo?*
+- 1.5 y el bloque 2 comparan la base contra el documento releído: *¿cambió el mundo abajo
+  mío?*
+- `marcaResultante` compara la copia contra la base: *¿lo cambió este gesto?* Después, para la
+  marca heredada, mira el documento releído (el valor vigente y si `valoresNuevos` cambió).
+
+La comparación contra el documento releído no sirve para decidir si el usuario tocó la marca
+porque no distingue "lo cambió el usuario" de "lo cambió otro": si otra pestaña marcó en el
+medio, la copia vieja trae `null` y se leería como "la quitó"; si otra pestaña desmarcó, la
+copia vieja trae la marca y se leería como "la puso", resucitando una marca retirada —lo que la
+guarda `'desmarcada'` del bloque 7 busca evitar—. `listaParaCerrar` no entra en la comparación
+del bloque 2 (es un campo calculado, ver bloque 3), así que nada más lo atajaría.
 
 > **Por qué "heredada" y no "cualquier escritura":** leído al pie de la letra, "cualquier
 > escritura que cambie `valoresNuevos` borra la marca" hace imposible el primer caso de uso
@@ -489,10 +507,21 @@ Archivos: `interfaces/operacion.ts`, `servicios/operaciones/operacion-factory.se
 
 - `MarcaListaParaCerrar` y `listaParaCerrar?` en `Operacion` (ver "Modelo de datos").
 - `crearOperacionBase` escribe `listaParaCerrar: null`.
-- `marcaResultante(actual: Operacion, nueva: Operacion): MarcaListaParaCerrar | null`, pura,
-  con la tabla de "Quién pone y quién borra". Tests por fila de la tabla.
-- `editarOperacion` escribe `listaParaCerrar: marcaResultante(actual, op)` con el `actual`
-  releído del bloque 2.
+- `marcaResultante(base: Operacion, actual: Operacion, nueva: Operacion): MarcaListaParaCerrar | null`,
+  pura, con la tabla de "Quién pone y quién borra" (el gesto se lee contra la base, ver "Contra
+  qué se compara"). Tests por fila de la tabla, más los dos casos de dos pestañas.
+- `editarOperacion` escribe `listaParaCerrar: marcaResultante(base, actual, editada)`, con el
+  `actual` releído del bloque 2 y `editada` ya con los campos tomados del documento. La marca
+  que viaja dentro de una edición **no** agrega entrada de log propia: va en el EDITAR de esa
+  edición (su diff la muestra).
+- **Tercera categoría de campos para la edición:** `CAMPOS_CALCULADOS_EN_LA_EDICION`
+  (`cierre-op.util.ts`), hoy sólo `listaParaCerrar`. No se toma del documento tal cual (el
+  usuario puede marcar en el mismo gesto en que edita) ni se escribe desde la copia (una
+  edición que cambia valores la borra): se calcula. Queda fuera de `camposQueDifieren` y de
+  `tomarDelDocumento`, y el chequeo de tipos del bloque 2 (`CamposSinClasificar`) exige que
+  todo campo de `Operacion` esté en una de las tres listas. Meterla en cualquiera de las otras
+  dos para que compile rompe una regla del diseño. `lockLiquidacion` (campo muerto) queda en
+  `CAMPOS_DE_LA_EDICION` por lo que hace hoy, con un comentario que apunta a su deuda.
 - `restaurarOperacion`: **cuarto reset**, `op.listaParaCerrar = null`, con el mismo tipo de
   comentario que los otros tres ("una operación restaurada no puede llegar pre-aprobada"). La
   copia archivada puede no tener el campo: se asigna igual. Actualiza en la skill
@@ -500,12 +529,22 @@ Archivos: `interfaces/operacion.ts`, `servicios/operaciones/operacion-factory.se
   cosas" pasa a cuatro, con su fila) y la frase equivalente de CLAUDE.md.
 - `OperacionService.marcarListaParaCerrar(idOperacion: string, marcar: boolean): Promise<Resultado<void>>`
   — el gesto del toggle. Transaccional: relee, exige ciclo `'abierta'`, escribe sólo el campo
-  (`'actualizar'`, parcial: no reescribe el cuerpo, así que no pisa nada) y un log EDITAR
-  ("Operación N marcada / desmarcada como lista para cerrar"). `Resultado` y `registrarError`.
+  (`OperacionFactoryService.agregarEscrituraOperacionParcial`, `'actualizar'`: nunca el
+  documento entero, que reintroduciría por una tercera vía la pérdida de una edición que
+  cierran los bloques 1 y 2) y un log EDITAR propio ("Operación N marcada / desmarcada como
+  lista para cerrar"): quién marcó vive en el campo, pero quién desmarcó no viviría en ningún
+  lado, y la guarda `'desmarcada'` del bloque 7 se apoya en que la marca se retiró. Si la
+  operación ya está en el estado pedido, no escribe ni loguea y devuelve éxito ("ya estaba
+  marcada / desmarcada"). `Resultado` y `registrarError`. Marca: `usuario` = email de la sesión,
+  `instante` = `new Date().toISOString()`.
+- **Sin migración.** Las operaciones existentes no tienen el campo: ausente se lee como no
+  marcada (`marcaResultante` y `igualesPorContenido` tratan igual ausente, `undefined` y
+  `null`). La primera edición o restauración escribe `null`.
 
 Queda afuera: toda UI.
 
-Verificación del bloque: tests de `marcaResultante`; hook.
+Verificación del bloque: tests de `marcaResultante` (una por fila, más los dos casos de dos
+pestañas) y de que las tres categorías no se pisan y cubren una operación completa; hook.
 
 ### Bloque 4 — La marca en la UI, y el predicado de `tablero-op`
 
@@ -742,10 +781,11 @@ tres operaciones seguidas del grupo marcadas que el lote todavía no alcanzó �
 
 ### Bloque 8 — Cierre documental
 
-- Skill `modulo-operaciones`: la marca (modelo, reglas, criterio de la alerta futura),
-  ~~`editarOperacion` transaccional~~ (hecho en el bloque 2), el lote (servicio, modal, límites), la fila de E1 → E2 de la
-  máquina de estados (la transición sigue siendo `cerrarOperacion`; el lote es otro caller), el
-  contrato de `restaurarOperacion` con cuatro resets si no se hizo en el bloque 3.
+- Skill `modulo-operaciones`: ~~la marca (modelo, reglas)~~ (hecho en el bloque 3; queda el
+  criterio de la alerta futura), ~~`editarOperacion` transaccional~~ (hecho en el bloque 2), el
+  lote (servicio, modal, límites), la fila de E1 → E2 de la máquina de estados (la transición
+  sigue siendo `cerrarOperacion`; el lote es otro caller), ~~el contrato de
+  `restaurarOperacion` con cuatro resets~~ (hecho en el bloque 3).
 - ~~Skill `modulo-tarifas`, "Motor": `calcularCierre` también lo usa el coordinador del cierre
   para comparar (contradicción 1 de la auditoría).~~ Hecho en el bloque 1, junto con la fila
   E1 → E2 de `modulo-operaciones` y el paso del generador en `herramientas-demo`.
@@ -771,6 +811,14 @@ Reusa `operaciones.cerrar` (`PermisosService.mapaAccionCrud.cerrar` → `editar`
 toggle de la marca, el modo selección y el lote. La marca es una escritura sobre `operaciones`
 (`update` = `editar` en las reglas), igual que el cierre, y es preparación del cierre: se gatea
 igual.
+
+**Brecha aceptada entre la UI y las reglas.** El permiso de marcar es `operaciones.cerrar`,
+pero `firestore.rules` evalúa por colección y acción, no por campo: para las reglas, escribir
+la marca es `update` sobre `operaciones`, o sea `editar`. Un rol con editar y sin cerrar podría
+escribirla salteando la UI. Hoy no existe ese rol (`mapaAccionCrud.cerrar` → `editar`, así que
+los dos coinciden para cada rol); aparecería si un override los separara. Se acepta: marcar no
+cierra nada (el lote valida y cierra con sus propios permisos, operación por operación), y
+expresar un permiso por campo en las reglas no vale lo que cuesta.
 
 **Sin acción nueva y sin tocar `firestore.rules`, `matriz-esperada.json` ni
 `PermisosService.matrizBase`.** El lote no es otra autoridad: es la misma aplicada N veces, y

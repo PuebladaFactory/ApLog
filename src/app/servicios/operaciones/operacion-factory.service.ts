@@ -92,6 +92,9 @@ export class OperacionFactoryService {
       adExtra:              null,
 
       estado: this.estadoInicial(),
+
+      // Nace sin marca de "lista para cerrar" (cierre en lote, bloque 3).
+      listaParaCerrar: null,
     };
   }
 

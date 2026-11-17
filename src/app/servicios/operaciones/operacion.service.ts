@@ -2,7 +2,7 @@ import { Injectable, OnDestroy } from '@angular/core';
 import { BehaviorSubject, Observable, Subject, merge } from 'rxjs';
 import { takeUntil } from 'rxjs/operators';
 import { Transaction } from '@angular/fire/firestore';
-import { Operacion } from 'src/app/interfaces/operacion';
+import { MarcaListaParaCerrar, Operacion } from 'src/app/interfaces/operacion';
 import { ConId } from 'src/app/interfaces/conId';
 import { Chofer, Vehiculo } from 'src/app/interfaces/chofer';
 import { Proveedor } from 'src/app/interfaces/proveedor';
@@ -31,7 +31,7 @@ import { SesionInvalidaService } from 'src/app/servicios/usuario-sesion/sesion-i
 import { resumirMotivos } from 'src/app/shared/utils/no-disponibilidad.util';
 import {
   CAMPOS_DE_LA_EDICION, camposNumericosInvalidos, camposQueDifieren, etiquetaOp, mensajeOperacionCambio,
-  motivoRechazoRecalculo, tomarDelDocumento,
+  marcaResultante, motivoRechazoRecalculo, tomarDelDocumento,
 } from 'src/app/shared/utils/cierre-op.util';
 
 export interface OperacionCreada {
@@ -684,7 +684,7 @@ export class OperacionService implements OnDestroy {
         // Resets que son CONSECUENCIA del cambio de estado, no datos del
         // usuario. No sacarlos: el resto de los campos (km, acompañantes,
         // multiplicadores, tarifa base manual, adExtra) se conservan a
-        // propósito, y estos tres se quedan a propósito.
+        // propósito, y estos cuatro se quedan a propósito.
         // 1) El propósito de la restauración: la op vuelve a 'abierta'.
         op.estado = this.operacionFactory.estadoInicial();
         // 2) Imprescindible: cerrarOperacion rechaza toda op con
@@ -697,6 +697,10 @@ export class OperacionService implements OnDestroy {
         //    referencias muertas.
         op.informeOpCliente = '';
         op.informeOpChofer = '';
+        // 4) Una operación restaurada no puede llegar pre-aprobada al cierre
+        //    en lote: la marca de "lista para cerrar" se quita siempre. La
+        //    copia archivada puede no tener el campo: se asigna igual.
+        op.listaParaCerrar = null;
 
         const recalculo = this.valoresTarifaServ.calcularCierre(op);
         const items = this.asignacionService.reactivarItemEnLista(tablero.items, op.idOperacion);
@@ -750,6 +754,10 @@ export class OperacionService implements OnDestroy {
    *    resumenProcesado) salen del documento releído, no de la copia: una
    *    operación que pasó a proforma mientras se editaba conserva sus banderas.
    *    La guarda de ciclo y esto conviven: ninguna reemplaza a la otra.
+   *  - listaParaCerrar se calcula con marcaResultante(base, actual, copia)
+   *    (bloque 3): el gesto del usuario sobre la marca se lee contra la base;
+   *    la marca heredada se borra si valoresNuevos cambió por algo que no sea
+   *    documentación. Sin log propio: va dentro del EDITAR de la edición.
    *  - Resultado en todos los caminos; todo rechazo pasa por registrarError. */
   async editarOperacion(op: ConId<Operacion>, base: Operacion, msj: string = 'Edición de Operación'): Promise<Resultado<void>> {
     const guarda = await this.guardaDisponibilidadEdicion(op);
@@ -786,6 +794,7 @@ export class OperacionService implements OnDestroy {
         // — fin de lecturas —
 
         const editada = tomarDelDocumento(op, actual);
+        editada.listaParaCerrar = marcaResultante(base, actual, editada);
         escrituras.push(
           { coleccion: 'operaciones', id: editada.idOperacion, data: this.opToFirestore(editada), modo: 'reemplazar' },
         );
@@ -814,6 +823,65 @@ export class OperacionService implements OnDestroy {
     }
 
     return { exito: true, mensaje: `Operación ${op.idOperacion} editada correctamente.` };
+  }
+
+  /** Pone o saca la marca de "lista para cerrar" como gesto suelto, sin
+   *  edición de por medio (frente cierre en lote, bloque 3; caller futuro: el
+   *  toggle de la fila de tablero-op, bloque 4). Transacción: relee la
+   *  operación y exige ciclo 'abierta'. Escribe SÓLO el campo, con una
+   *  escritura parcial: reescribir el documento entero reintroduciría la
+   *  pérdida de una edición concurrente que cierran los bloques 1 y 2.
+   *  Deja su propio EDITAR sobre operaciones ("marcada" / "desmarcada"): quién
+   *  marcó vive en el campo, pero quién desmarcó no viviría en ningún lado.
+   *  Si la operación ya está en el estado pedido no escribe ni loguea y
+   *  devuelve éxito. Resultado en todos los caminos y registrarError. */
+  async marcarListaParaCerrar(idOperacion: string, marcar: boolean): Promise<Resultado<void>> {
+    const verbo = marcar ? 'marcar' : 'desmarcar';
+    const participio = marcar ? 'marcada' : 'desmarcada';
+    try {
+      const { escribio, etiqueta } = await this.db.commitEnTransaccion<{ escribio: boolean; etiqueta: string | number }>(async (tx) => {
+        const escrituras: EscrituraBatch[] = [];
+
+        const actual = await this.leerOperacionEnTransaccion(tx, idOperacion);
+        const etiqueta = etiquetaOp(actual);
+        if (actual.estado?.ciclo !== 'abierta') {
+          throw new Error(
+            `La operación ${etiqueta} ya no está abierta (ciclo '${actual.estado?.ciclo}'): ` +
+            `no se puede ${verbo} como lista para cerrar.`,
+          );
+        }
+        // — fin de lecturas —
+
+        if ((actual.listaParaCerrar != null) === marcar) {
+          return { escrituras, resultado: { escribio: false, etiqueta } };
+        }
+        const marca: MarcaListaParaCerrar | null = marcar
+          ? {
+              usuario: this.usuarioSesion.getUsuarioActual()?.email ?? 'Desconocido',
+              instante: new Date().toISOString(),
+            }
+          : null;
+        this.operacionFactory.agregarEscrituraOperacionParcial(escrituras, idOperacion, { listaParaCerrar: marca });
+        await this.logRegistro.agregarAlBatch(
+          escrituras, 'EDITAR', 'operaciones', idOperacion,
+          `Operación ${etiqueta} ${participio} como lista para cerrar`,
+        );
+        return { escrituras, resultado: { escribio: true, etiqueta } };
+      });
+
+      return {
+        exito: true,
+        mensaje: escribio
+          ? `Operación ${etiqueta} ${participio} como lista para cerrar.`
+          : `La operación ${etiqueta} ya estaba ${participio} como lista para cerrar.`,
+      };
+    } catch (e: any) {
+      await this.logRegistro.registrarError(
+        'EDITAR', 'operaciones', idOperacion,
+        `Error al ${verbo} la operación ${idOperacion} como lista para cerrar: ${e?.message ?? e}`,
+      );
+      return { exito: false, mensaje: e?.message ?? String(e) };
+    }
   }
 
   /** GUARDA DE DISPONIBILIDAD de editarOperacion (bloque 6). Bloquea sólo

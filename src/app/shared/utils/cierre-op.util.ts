@@ -1,4 +1,4 @@
-import { Operacion, Valores } from 'src/app/interfaces/operacion';
+import { MarcaListaParaCerrar, Operacion, Valores } from 'src/app/interfaces/operacion';
 import { ResultadoCalculoTarifa } from 'src/app/servicios/tarifario/valores-tarifa.service';
 import { igualesPorContenido } from './igualdad.util';
 
@@ -58,8 +58,9 @@ export type CampoTomadoDelDocumento = typeof CAMPOS_TOMADOS_DEL_DOCUMENTO[number
  *  RecalculoComisionesService sobre cliente.comisiones).
  *  Un campo nuevo en Operacion tiene que decidir de qué lado cae: acá si la
  *  edición lo escribe desde la copia, en CAMPOS_TOMADOS_DEL_DOCUMENTO si lo
- *  toma del documento releído. Si no está en ninguna de las dos, no compila
- *  (ver CamposSinClasificar). */
+ *  toma del documento releído, en CAMPOS_CALCULADOS_EN_LA_EDICION si lo
+ *  calcula. Si no está en ninguna de las tres, no compila (ver
+ *  CamposSinClasificar). */
 export const CAMPOS_DE_LA_EDICION = [
   'numeroOperacion',
   'fecha',
@@ -82,15 +83,34 @@ export const CAMPOS_DE_LA_EDICION = [
   'adExtra',
   'tarifaBaseManualCliente',
   'tarifaBaseManualChofer',
-  'lockLiquidacion',           // campo muerto (deuda en CLAUDE.md); la copia lo reescribe igual
+  // Campo muerto, sin escritores ni lectores (deuda "Cierre de operación — deuda
+  // menor" en CLAUDE.md). Va acá por lo que hace hoy: si un documento lo
+  // tuviera, la edición lo reescribe desde la copia. No reusarlo.
+  'lockLiquidacion',
 ] as const satisfies readonly (keyof Operacion)[];
 
 export type CampoDeLaEdicion = typeof CAMPOS_DE_LA_EDICION[number];
 
+/** Campos CALCULADOS por la edición (bloque 3): no se toman del documento tal
+ *  cual (el usuario puede cambiarlos en el mismo gesto en que edita) ni se
+ *  escriben desde la copia (una edición que cambia valores puede borrarlos).
+ *  Se calculan a partir de la base, el documento releído y la copia: la marca
+ *  con marcaResultante. Quedan fuera de camposQueDifieren y de
+ *  tomarDelDocumento. No meterlos en una de las otras dos listas para que
+ *  compile: cualquiera de las dos rompe una regla del diseño. */
+export const CAMPOS_CALCULADOS_EN_LA_EDICION = [
+  'listaParaCerrar',
+] as const satisfies readonly (keyof Operacion)[];
+
+export type CampoCalculadoEnLaEdicion = typeof CAMPOS_CALCULADOS_EN_LA_EDICION[number];
+
 /** Chequeo de compilación: todo campo de Operacion está clasificado para la
- *  edición. Si se agrega uno sin ubicarlo en una de las dos listas, este tipo
+ *  edición. Si se agrega uno sin ubicarlo en una de las tres listas, este tipo
  *  deja de ser never y la asignación de abajo no compila, nombrando el campo. */
-type CamposSinClasificar = Exclude<keyof Operacion, CampoDeLaEdicion | CampoTomadoDelDocumento | 'idOperacion'>;
+type CamposSinClasificar = Exclude<
+  keyof Operacion,
+  CampoDeLaEdicion | CampoTomadoDelDocumento | CampoCalculadoEnLaEdicion | 'idOperacion'
+>;
 const _todosClasificados: [CamposSinClasificar] extends [never] ? true : CamposSinClasificar = true;
 void _todosClasificados;
 
@@ -150,6 +170,44 @@ export function tomarDelDocumento<T extends Operacion>(copia: T, documento: Oper
     }
   });
   return resultado;
+}
+
+/** La marca de una operación; ausente y undefined se leen como null. */
+function marcaDe(op: Operacion): MarcaListaParaCerrar | null {
+  return op.listaParaCerrar ?? null;
+}
+
+/** Marca que escribe una edición (bloque 3; tabla "Quién pone y quién borra
+ *  la marca" de docs/disenos/cierre-en-lote.md).
+ *  - `base`: la operación desde la que el caller armó su copia.
+ *  - `actual`: el documento releído en la transacción.
+ *  - `nueva`: la copia que se va a escribir (con los campos del documento ya
+ *    tomados, tomarDelDocumento).
+ *  Si este gesto tocó la marca se decide comparando la COPIA contra la BASE,
+ *  no contra el documento: el documento no distingue "lo cambió el usuario" de
+ *  "lo cambió otro" (otra pestaña que marcó o desmarcó en el medio).
+ *   1. La marca de la copia difiere de la de la base → es el gesto del usuario:
+ *      null si la quitó, la nueva si la puso, cambie lo que cambie.
+ *   2. Si no, la marca es heredada: la del documento releído. Sin marca → null.
+ *   3. valoresNuevos igual que el documento → se conserva.
+ *   4. valoresNuevos cambió y el único campo de datos distinto del documento
+ *      es documentacion → se conserva (documentacion no entra en el cálculo).
+ *   5. valoresNuevos cambió por cualquier otra cosa → null.
+ *  "Campo de datos": CAMPOS_DE_LA_EDICION salvo valoresNuevos. Los demás
+ *  campos de primer nivel no cuentan: los tomados del documento son iguales
+ *  por construcción y la marca es la que se calcula. */
+export function marcaResultante(base: Operacion, actual: Operacion, nueva: Operacion): MarcaListaParaCerrar | null {
+  const deLaCopia = marcaDe(nueva);
+  if (!igualesPorContenido(deLaCopia, marcaDe(base))) return deLaCopia;
+
+  const heredada = marcaDe(actual);
+  if (heredada === null) return null;
+  if (igualesPorContenido(nueva.valoresNuevos, actual.valoresNuevos)) return heredada;
+
+  const datosDistintos = CAMPOS_DE_LA_EDICION
+    .filter(campo => campo !== 'valoresNuevos')
+    .filter(campo => !igualesPorContenido(nueva[campo], actual[campo]));
+  return datosDistintos.length === 1 && datosDistintos[0] === 'documentacion' ? heredada : null;
 }
 
 /** Mensaje de rechazo por cambio concurrente: la operación cambió entre que

@@ -232,13 +232,14 @@ como estaban al momento de la baja (`km`, acompañantes, multiplicadores, tarifa
 ajusta en el nuevo cierre. `valoresNuevos` se recalcula con `ValoresTarifaService.calcularCierre`
 sobre esos datos y la tarifa congelada; sus errores van al texto del log `RESTAURAR`, no abortan.
 
-**Resetea exactamente tres cosas, y ninguna se puede sacar:**
+**Resetea exactamente cuatro cosas, y ninguna se puede sacar:**
 
 | Campo | Valor | Por qué no se puede sacar |
 |---|---|---|
 | `estado` | `estadoInicial()` | Es el propósito de la restauración. |
 | `resumenProcesado` | `false` | `cerrarOperacion` rechaza cualquier op que llegue con `true`: conservarlo deja la op restaurada **sin poder volver a cerrarse nunca**. Además es correcto: la baja ya restó su aporte de `resumenesOp`. |
 | `informeOpCliente` / `informeOpChofer` | `''` | Los InformeOp quedaron `'anulado'` en la baja y el próximo cierre crea un par nuevo: conservarlos dejaría referencias muertas. |
+| `listaParaCerrar` | `null` | Una operación restaurada no puede llegar pre-aprobada al cierre en lote. La copia archivada puede no tener el campo: se asigna igual. |
 
 El código tiene el mismo comentario al lado de cada reset. Agregar un reset (volver `km` a 0,
 los multiplicadores a 1, etc.) es descartar datos del usuario, no "terminar la limpieza".
@@ -576,8 +577,30 @@ abrir el modal). No es una transición de la máquina de estados: no escribe `es
   proforma mientras se editaba conserva sus banderas. Más el tablero con
   `AsignacionService.actualizarItemEnLista` (observación y hoja de ruta del item) y dos EDITAR,
   operación y tablero.
+- **La marca** (`listaParaCerrar`) no se copia ni se toma del documento: se calcula con
+  `marcaResultante(base, actual, editada)`. Ver "La marca de lista para cerrar".
 - **`Resultado` en todos los caminos**; todo rechazo dentro del `try` pasa por `registrarError`
   y vuelve como "Error al guardar la edición: <motivo>.".
+
+## La marca de lista para cerrar
+
+`Operacion.listaParaCerrar?: MarcaListaParaCerrar | null` (`{ usuario: email, instante: ISO }`,
+`interfaces/operacion.ts`): declaración de que una operación abierta está lista para el cierre
+en lote. Ausente o `null` = no marcada; nunca `undefined`. Diseño completo:
+`docs/disenos/cierre-en-lote.md`, "La marca" y bloque 3. Sin UI hasta el bloque 4.
+
+| Escritor | Qué hace con la marca |
+|---|---|
+| `OperacionFactoryService.crearOperacionBase` (alta) | Nace `null` |
+| `OperacionService.marcarListaParaCerrar(idOperacion, marcar)` | Gesto suelto: transacción, exige ciclo `'abierta'`, escritura **parcial** del campo solo (nunca el documento entero) y EDITAR propio ("marcada" / "desmarcada"). Ya en el estado pedido → no escribe y devuelve éxito |
+| `OperacionService.editarOperacion` | `marcaResultante(base, actual, editada)`: el gesto se lee contra la base; la heredada se borra si `valoresNuevos` cambió por algo que no sea `documentacion`. Sin log propio (va en el EDITAR de la edición) |
+| `OperacionService.restaurarOperacion` | `null` siempre (cuarto reset) |
+| `OperacionService.cerrarOperacion` | La escribe como viene en la copia: una cerrada con marca es inofensiva |
+
+Clasificación frente al chequeo de tipos del bloque 2: `CAMPOS_CALCULADOS_EN_LA_EDICION`
+(`shared/utils/cierre-op.util.ts`), la tercera categoría junto a `CAMPOS_DE_LA_EDICION` y
+`CAMPOS_TOMADOS_DEL_DOCUMENTO`. Sin migración: los documentos viejos la tienen ausente, que se
+lee como no marcada.
 
 ## Deuda abierta — renombre de `modalCargaMultiple()` (cosmética)
 

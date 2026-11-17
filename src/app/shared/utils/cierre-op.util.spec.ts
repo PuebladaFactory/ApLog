@@ -3,9 +3,10 @@ import { ValoresTarifaService } from 'src/app/servicios/tarifario/valores-tarifa
 import { TarifarioService } from 'src/app/servicios/tarifario/tarifario.service';
 import { ChoferService } from 'src/app/servicios/choferes/chofer.service';
 import {
-  CAMPOS_AJENOS_AL_CIERRE, CAMPOS_DE_LA_EDICION, CAMPOS_TOMADOS_DEL_DOCUMENTO, MENSAJE_SIN_VALORES,
-  camposNumericosInvalidos, camposQueDifieren, mensajeOperacionCambio, motivoRechazoRecalculo,
-  tomarDelDocumento, valoresNoFinitos,
+  CAMPOS_AJENOS_AL_CIERRE, CAMPOS_CALCULADOS_EN_LA_EDICION, CAMPOS_DE_LA_EDICION,
+  CAMPOS_TOMADOS_DEL_DOCUMENTO, MENSAJE_SIN_VALORES, camposNumericosInvalidos, camposQueDifieren,
+  marcaResultante, mensajeOperacionCambio, motivoRechazoRecalculo, tomarDelDocumento,
+  valoresNoFinitos,
 } from './cierre-op.util';
 
 const REF = {
@@ -327,18 +328,26 @@ describe('cierre-op.util', () => {
       });
     });
 
-    it('las dos listas de la edición no se pisan y cubren todos los campos de una operación', () => {
+    it('las tres categorías de la edición no se pisan y cubren todos los campos de una operación', () => {
       const tomados: string[] = [...CAMPOS_TOMADOS_DEL_DOCUMENTO];
       const escritos: string[] = [...CAMPOS_DE_LA_EDICION];
-      expect(escritos.filter(c => tomados.includes(c))).toEqual([]);
+      const calculados: string[] = [...CAMPOS_CALCULADOS_EN_LA_EDICION];
+      const todos = [...tomados, ...escritos, ...calculados];
+      expect(new Set(todos).size).withContext('un campo en dos categorías').toBe(todos.length);
 
       const completa = op({
         resumenProcesado: false, tarifaBaseManualCliente: null, tarifaBaseManualChofer: null,
         lockLiquidacion: { usuario: 'a@b', timestamp: 1 },
+        listaParaCerrar: { usuario: 'a@b', instante: '2026-11-16T12:00:00.000Z' },
       });
-      const sinClasificar = Object.keys(completa)
-        .filter(c => c !== 'idOperacion' && !tomados.includes(c) && !escritos.includes(c));
+      const sinClasificar = Object.keys(completa).filter(c => c !== 'idOperacion' && !todos.includes(c));
       expect(sinClasificar).toEqual([]);
+    });
+
+    it('la marca es calculada: no cuenta en la comparación ni se toma del documento', () => {
+      const marcada = op({ listaParaCerrar: { usuario: 'a@b', instante: '2026-11-16T12:00:00.000Z' } });
+      expect(camposQueDifieren(op(), marcada, CAMPOS_DE_LA_EDICION)).toEqual([]);
+      expect(tomarDelDocumento(op({ listaParaCerrar: null }), marcada).listaParaCerrar).toBeNull();
     });
 
     it('ignora los campos que toma del documento: una operación puesta en proforma no difiere', () => {
@@ -407,6 +416,85 @@ describe('cierre-op.util', () => {
       tomarDelDocumento(copia, documento);
       expect(copia.informeOpCliente).toBe('copia');
       expect(documento.informeOpCliente).toBe('doc');
+    });
+  });
+
+  describe('marcaResultante (bloque 3: tabla "Quién pone y quién borra la marca")', () => {
+    const M = { usuario: 'a@b', instante: '2026-11-16T12:00:00.000Z' };
+    const N = { usuario: 'c@d', instante: '2026-11-16T15:00:00.000Z' };
+    const V1: Valores = {
+      cliente: { acompValor: 0, kmAdicional: 0, tarifaBase: 1000, aCobrar: 1000 },
+      chofer: { acompValor: 0, kmAdicional: 0, tarifaBase: 800, aPagar: 800 },
+    };
+    const V2: Valores = {
+      cliente: { acompValor: 0, kmAdicional: 200, tarifaBase: 1000, aCobrar: 1200 },
+      chofer: { acompValor: 0, kmAdicional: 150, tarifaBase: 800, aPagar: 950 },
+    };
+    const FOTO = [{ nombre: 'foto', url: 'u', fechaCarga: '2026-11-16T18:00:00.000Z', usuario: 'a@b' }];
+
+    it('fila 1 — el usuario la quitó: null', () => {
+      const doc = op({ listaParaCerrar: M, valoresNuevos: V1 });
+      const nueva = op({ listaParaCerrar: null, valoresNuevos: V1 });
+      expect(marcaResultante(doc, doc, nueva)).toBeNull();
+    });
+
+    it('fila 2 — cargar datos y marcar en el mismo gesto conserva la marca nueva', () => {
+      const doc = op({ listaParaCerrar: null, valoresNuevos: V1 });
+      const nueva = op({ km: 140, valoresNuevos: V2, listaParaCerrar: N });
+      expect(marcaResultante(doc, doc, nueva)).toEqual(N);
+    });
+
+    it('fila 2 — re-marcar sobre una marca existente deja la nueva', () => {
+      const doc = op({ listaParaCerrar: M, valoresNuevos: V1 });
+      const nueva = op({ km: 140, valoresNuevos: V2, listaParaCerrar: N });
+      expect(marcaResultante(doc, doc, nueva)).toEqual(N);
+    });
+
+    it('fila 3 — heredada y valoresNuevos sin cambios: se conserva (aunque cambien otros datos)', () => {
+      const doc = op({ listaParaCerrar: M, valoresNuevos: V1 });
+      const nueva = op({ listaParaCerrar: M, valoresNuevos: V1, observaciones: 'editada' });
+      expect(marcaResultante(doc, doc, nueva)).toEqual(M);
+    });
+
+    it('fila 4 — una edición que sólo toca documentacion sobre una marcada la conserva, aunque valoresNuevos cambie', () => {
+      const doc = op({ listaParaCerrar: M, valoresNuevos: V1 });
+      const nueva = op({ listaParaCerrar: M, valoresNuevos: V2, documentacion: FOTO });
+      expect(marcaResultante(doc, doc, nueva)).toEqual(M);
+    });
+
+    it('fila 5 — heredada y valoresNuevos cambió por otro dato: null', () => {
+      const doc = op({ listaParaCerrar: M, valoresNuevos: V1 });
+      const nueva = op({ listaParaCerrar: M, valoresNuevos: V2, km: 140 });
+      expect(marcaResultante(doc, doc, nueva)).toBeNull();
+      const conFoto = op({ listaParaCerrar: M, valoresNuevos: V2, km: 140, documentacion: FOTO });
+      expect(marcaResultante(doc, doc, conFoto)).withContext('documentación + km').toBeNull();
+    });
+
+    it('fila 5 — heredada y valoresNuevos cambió sin ningún dato distinto (recálculo solo): null', () => {
+      const doc = op({ listaParaCerrar: M, valoresNuevos: V1 });
+      const nueva = op({ listaParaCerrar: M, valoresNuevos: V2 });
+      expect(marcaResultante(doc, doc, nueva)).toBeNull();
+    });
+
+    it('sin marca en ningún lado: null (ausente se lee como null)', () => {
+      const sinCampo = op({ valoresNuevos: V1 });
+      expect('listaParaCerrar' in sinCampo).toBeFalse();
+      expect(marcaResultante(sinCampo, sinCampo, op({ valoresNuevos: V1, listaParaCerrar: null }))).toBeNull();
+      expect(marcaResultante(sinCampo, sinCampo, op({ valoresNuevos: V2, km: 9 }))).toBeNull();
+    });
+
+    it('dos pestañas — otra marcó en el medio y esta edición no tocó la marca: se hereda la del documento', () => {
+      const base = op({ listaParaCerrar: null, valoresNuevos: V1 });
+      const doc = op({ listaParaCerrar: N, valoresNuevos: V1 });
+      const nueva = op({ listaParaCerrar: null, valoresNuevos: V1, observaciones: 'editada' });
+      expect(marcaResultante(base, doc, nueva)).toEqual(N);
+    });
+
+    it('dos pestañas — otra desmarcó en el medio: la copia vieja no la resucita', () => {
+      const base = op({ listaParaCerrar: M, valoresNuevos: V1 });
+      const doc = op({ listaParaCerrar: null, valoresNuevos: V1 });
+      const nueva = op({ listaParaCerrar: M, valoresNuevos: V1, observaciones: 'editada' });
+      expect(marcaResultante(base, doc, nueva)).toBeNull();
     });
   });
 });

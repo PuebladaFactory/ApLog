@@ -11,6 +11,14 @@ export interface DocumentoOperacion {
   usuario: string;    // email de quien lo cargó
 }
 
+/** Declaración de que una operación abierta está lista para cerrar (frente
+ *  cierre en lote, bloque 3). Molde: Anulacion (interfaces/anulacion.ts).
+ *  `usuario`: email. `instante`: ISO 8601 UTC completo. */
+export interface MarcaListaParaCerrar {
+  usuario: string;
+  instante: string;
+}
+
 export interface Operacion {
   idOperacion: string;              // document ID de Firestore. NO se persiste; se reconstruye al leer.
   numeroOperacion: number;          // correlativo visible para el usuario (generado por servicio contador)
@@ -75,6 +83,12 @@ export interface Operacion {
     timestamp: number;
   };
   resumenProcesado?: boolean;
+
+  /** Ausente o null = no marcada. La pone sólo un gesto explícito del
+   *  usuario (OperacionService.marcarListaParaCerrar, o la edición con el
+   *  checkbox del modal). Nunca undefined: Firestore lo rechaza. Reglas de
+   *  escritura: marcaResultante (shared/utils/cierre-op.util.ts). */
+  listaParaCerrar?: MarcaListaParaCerrar | null;
 }
 
 export interface RefCliente {

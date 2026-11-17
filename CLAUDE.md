@@ -823,10 +823,11 @@ dispara ni por las entidades secundarias que toca.
   existía, el merge lo crea en negativo y el Recálculo lo detecta (antes se
   omitía en silencio).
 - **restaurarOperacion** (transaccional) deja la op en 'abierta' y NO descarta
-  datos cargados por el usuario. Resetea exactamente tres cosas, ninguna
+  datos cargados por el usuario. Resetea exactamente cuatro cosas, ninguna
   removible: `estado` (`estadoInicial()`), `resumenProcesado: false` (si no,
-  `cerrarOperacion` la rechaza para siempre) e `informeOpCliente/Chofer: ''`
-  (los InformeOp quedaron anulados). Aborta si ya existe la op o si el tablero
+  `cerrarOperacion` la rechaza para siempre), `informeOpCliente/Chofer: ''`
+  (los InformeOp quedaron anulados) y `listaParaCerrar: null` (una operación
+  restaurada no puede llegar pre-aprobada al cierre en lote). Aborta si ya existe la op o si el tablero
   no tiene su item. Los InformeOp no se reconstruyen. Contrato completo y
   máquina de estados: skill `modulo-operaciones`.
 - **Item de asignación:** nunca se borra, se anula/reactiva
