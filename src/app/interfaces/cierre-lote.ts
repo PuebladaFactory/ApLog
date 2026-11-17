@@ -2,9 +2,9 @@ import { ConId } from './conId';
 import { Operacion } from './operacion';
 import type { MotivoRechazoCierre } from 'src/app/shared/utils/cierre-op.util';
 
-/** Tipos de la validación previa del cierre en lote (frente cierre en lote,
- *  bloque 5; diseño: docs/disenos/cierre-en-lote.md, "Tipos del lote").
- *  Los tipos de la ejecución (bloque 7) se agregan con ese bloque. */
+/** Tipos del cierre en lote (frente cierre en lote; diseño:
+ *  docs/disenos/cierre-en-lote.md, "Tipos del lote"): la validación previa
+ *  y la selección (bloques 5 y 6) y la ejecución (bloque 7). */
 
 /** Avisos informativos (juicio): nunca bloquean. Son los "calcula cero" de
  *  la auditoría (B2) más la falta de documentación. Estar sin marcar no es
@@ -53,4 +53,49 @@ export interface ValidacionLote {
 export interface SeleccionLote {
   marcadas: ConId<Operacion>[];
   sinMarcar: ConId<Operacion>[];
+}
+
+// ── Ejecución (bloque 7) ─────────────────────────────────────────────
+
+/** Por cuál de los dos grupos de la revisión entró una operación al lote:
+ *  decide la guarda de marca vigente. */
+export type GrupoLote = 'marcadas' | 'sinMarcar';
+
+/** Resultado de una operación del lote:
+ *  - 'cerrada';
+ *  - 'fallo': se intentó y cerrarOperacion devolvió exito: false (red,
+ *    permisos, contención, un rechazo del coordinador). Cuenta para el corte;
+ *  - 'omitida': no se intentó, porque el estado cambió entre la revisión y su
+ *    turno (motivo en MotivoOmision). No cuenta para el corte;
+ *  - 'sinProcesar': Detener o corte por fallas consecutivas. */
+export type EstadoCierreEnLote = 'cerrada' | 'fallo' | 'omitida' | 'sinProcesar';
+
+/** Por qué se omitió una operación:
+ *  - 'noEsta': ya no está en memoria (se dio de baja o cambió de fecha);
+ *  - 'cambio': la regla del cierre (OperacionService.rechazoCierre) ya no la
+ *    deja pasar, p. ej. porque otra pestaña la cerró;
+ *  - 'desmarcada': entró por el grupo de marcadas y perdió la marca mientras
+ *    corría el lote (guarda de marca vigente). */
+export type MotivoOmision = 'noEsta' | 'cambio' | 'desmarcada';
+
+export interface ResultadoCierreEnLote {
+  op: ConId<Operacion>;
+  grupo: GrupoLote;
+  estado: EstadoCierreEnLote;
+  motivoOmision?: MotivoOmision;
+  /** Texto para el usuario: el de cerrarOperacion en un fallo, el de la
+   *  omisión en una omitida. */
+  mensaje?: string;
+}
+
+export interface ResumenEjecucionLote {
+  resultados: ResultadoCierreEnLote[];
+  fin: 'completo' | 'detenido' | 'fallasConsecutivas';
+}
+
+export interface OpcionesEjecucionLote {
+  /** Después de cada operación procesada: i de n (1 a n). */
+  alAvanzar(i: number, n: number, resultado: ResultadoCierreEnLote): void;
+  /** Se consulta antes de cada operación: true corta ahí. */
+  detener(): boolean;
 }

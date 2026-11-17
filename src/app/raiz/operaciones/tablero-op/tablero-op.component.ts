@@ -3,7 +3,7 @@ import { filter, Subject, takeUntil } from 'rxjs';
 import { ConId } from 'src/app/interfaces/conId';
 import { EstadoOp, Operacion } from 'src/app/interfaces/operacion';
 import { DateRange, DateRangeService, toISODateString } from 'src/app/servicios/fechas/date-range.service';
-import { NgbModal } from '@ng-bootstrap/ng-bootstrap';
+import { NgbModal, NgbModalRef } from '@ng-bootstrap/ng-bootstrap';
 import { ModalDetalleOpComponent } from '../modal-detalle-op/modal-detalle-op.component';
 import { BajaObjetoComponent } from 'src/app/shared/modales/baja-objeto/baja-objeto.component';
 import { OperacionService } from 'src/app/servicios/operaciones/operacion.service';
@@ -970,13 +970,20 @@ onResizeEnd = () => {
     }
     this.isLoading = false;
 
-    const modalRef = this.modalService.open(ModalCierreLoteComponent, {
+    // Mientras el lote corre, el modal no se cierra por backdrop ni Escape
+    // (bloque 7): sólo Detener. beforeDismiss lee el estado del componente.
+    const modalRef: NgbModalRef = this.modalService.open(ModalCierreLoteComponent, {
       centered: true,
       size: 'xl',
       scrollable: true,
+      beforeDismiss: () => !(modalRef.componentInstance as ModalCierreLoteComponent).ejecutando,
     });
     modalRef.componentInstance.validacion = validacion;
-    modalRef.result.then(() => {}, () => {});
+    // Después de ejecutar, se sale del modo selección; con "Volver" se sigue en él.
+    modalRef.result.then(
+      (resultado) => { if (resultado === 'ejecutado') this.salirModoSeleccion(); },
+      () => {},
+    );
   }
 
   // ===================== MARCA "LISTA PARA CERRAR" =====================

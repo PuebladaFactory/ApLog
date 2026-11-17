@@ -1,9 +1,21 @@
 <div class="modal-header">
-    <h4 class="modal-title">Revisión del cierre en lote</h4>
-    <button type="button" class="btn-close" aria-label="Cerrar" (click)="volver()"></button>
+    <h4 class="modal-title">
+        @switch (fase) {
+            @case ('revision') { Revisión del cierre en lote }
+            @case ('ejecutando') { Cerrando operaciones… }
+            @case ('resultado') { Resultado del cierre en lote }
+        }
+    </h4>
+    <!-- Mientras corre no hay forma de cerrar el modal: sólo Detener. -->
+    @if (fase === 'revision') {
+        <button type="button" class="btn-close" aria-label="Cerrar" (click)="volver()"></button>
+    } @else if (fase === 'resultado') {
+        <button type="button" class="btn-close" aria-label="Cerrar" (click)="terminar()"></button>
+    }
 </div>
 
 <div class="modal-body">
+@if (fase === 'revision') {
 
     <!-- 1. SE CIERRAN — MARCADAS -->
     <section class="grupo grupo-marcadas">
@@ -133,15 +145,113 @@
             </div>
         }
     </section>
+} @else {
+    <!-- EJECUCIÓN Y RESULTADO (bloque 7) -->
+    <div class="progreso mb-3">
+        <div class="d-flex justify-content-between mb-1">
+            <span>
+                @if (ejecutando) {
+                    Procesando {{ procesadas }} de {{ total }}
+                    @if (detenerPedido) { — deteniendo después de la operación en curso }
+                } @else {
+                    Procesadas {{ procesadas }} de {{ total }}
+                }
+            </span>
+            <span>{{ delEstado('cerrada').length }} cerradas · {{ delEstado('fallo').length }} con falla · {{ delEstado('omitida').length }} omitidas</span>
+        </div>
+        <div class="progress" role="progressbar" [attr.aria-valuenow]="procesadas" aria-valuemin="0" [attr.aria-valuemax]="total">
+            <div class="progress-bar" [class.progress-bar-striped]="ejecutando" [class.progress-bar-animated]="ejecutando"
+                 [style.width.%]="porcentaje"></div>
+        </div>
+    </div>
+
+    @if (resumen) {
+        @switch (resumen.fin) {
+            @case ('completo') {
+                <div class="alert alert-success py-2">El lote terminó.</div>
+            }
+            @case ('detenido') {
+                <div class="alert alert-warning py-2">
+                    Detenido: {{ delEstado('sinProcesar').length }} {{ delEstado('sinProcesar').length === 1 ? 'operación quedó' : 'operaciones quedaron' }} sin procesar, abiertas y sin cambios.
+                </div>
+            }
+            @case ('fallasConsecutivas') {
+                <div class="alert alert-danger py-2">
+                    Se cortó después de tres fallas seguidas (un problema del entorno: red, permisos o contención).
+                    {{ delEstado('sinProcesar').length }} {{ delEstado('sinProcesar').length === 1 ? 'operación quedó' : 'operaciones quedaron' }} sin procesar, abiertas y sin cambios.
+                </div>
+            }
+        }
+    }
+
+    <ng-container *ngTemplateOutlet="tablaResultados; context: { $implicit: delEstado('cerrada'), titulo: 'Cerradas', clase: 'grupo-marcadas', conMotivo: false }"></ng-container>
+    <ng-container *ngTemplateOutlet="tablaResultados; context: { $implicit: delEstado('fallo'), titulo: 'Con falla (se intentó y no salió)', clase: 'grupo-rechazadas', conMotivo: true }"></ng-container>
+    <ng-container *ngTemplateOutlet="tablaResultados; context: { $implicit: delEstado('omitida'), titulo: 'Omitidas (cambiaron desde la revisión: no se intentaron)', clase: 'grupo-sin-marcar', conMotivo: true }"></ng-container>
+    @if (resumen) {
+        <ng-container *ngTemplateOutlet="tablaResultados; context: { $implicit: delEstado('sinProcesar'), titulo: 'Sin procesar', clase: 'grupo-informativo', conMotivo: false }"></ng-container>
+    }
+
+    @if (fase === 'resultado') {
+        <p class="text-muted mb-0">
+            Este resumen no se guarda: cada cierre quedó registrado como CERRAR en el Registro de actividad, y cada falla como error.
+        </p>
+    }
+}
 </div>
 
 <div class="modal-footer">
-    <span class="me-auto">
-        Entrarían al lote: <b>{{ seleccionLote.marcadas.length + seleccionLote.sinMarcar.length }}</b>
-        ({{ seleccionLote.marcadas.length }} marcadas · {{ seleccionLote.sinMarcar.length }} sin marcar)
-    </span>
-    <button type="button" class="btn btn-secondary" (click)="volver()">Volver</button>
+    @switch (fase) {
+        @case ('revision') {
+            <span class="me-auto">
+                Entrarían al lote: <b>{{ cantidadACerrar }}</b>
+                ({{ seleccionLote.marcadas.length }} marcadas · {{ seleccionLote.sinMarcar.length }} sin marcar)
+            </span>
+            <button type="button" class="btn btn-secondary" (click)="volver()">Volver</button>
+            <button type="button" class="btn btn-primary" [disabled]="cantidadACerrar === 0" (click)="cerrarLote()">
+                Cerrar {{ cantidadACerrar }} {{ cantidadACerrar === 1 ? 'operación' : 'operaciones' }}
+            </button>
+        }
+        @case ('ejecutando') {
+            <button type="button" class="btn btn-outline-danger" [disabled]="detenerPedido" (click)="detener()">
+                {{ detenerPedido ? 'Deteniendo…' : 'Detener' }}
+            </button>
+        }
+        @case ('resultado') {
+            <button type="button" class="btn btn-primary" (click)="terminar()">Cerrar</button>
+        }
+    }
 </div>
+
+<!-- Resultados de un estado (bloque 7). -->
+<ng-template #tablaResultados let-filas let-titulo="titulo" let-clase="clase" let-conMotivo="conMotivo">
+    @if (filas.length > 0) {
+        <section class="grupo {{ clase }}">
+            <h5 class="grupo-titulo">{{ titulo }} <span class="badge bg-secondary ms-1">{{ filas.length }}</span></h5>
+            <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>N°</th><th>Fecha</th><th>Cliente</th><th>Chofer</th><th>Grupo</th>
+                            @if (conMotivo) { <th>Motivo</th> }
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @for (r of filas; track r.op.idOperacion) {
+                            <tr>
+                                <td>{{ numero(r.op) }}</td>
+                                <td class="text-nowrap">{{ fecha(r.op) }}</td>
+                                <td>{{ r.op.cliente.razonSocial }}</td>
+                                <td>{{ chofer(r.op) }}</td>
+                                <td class="text-nowrap">{{ r.grupo === 'marcadas' ? 'Marcada' : 'Sin marcar' }}</td>
+                                @if (conMotivo) { <td>{{ r.mensaje }}</td> }
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    }
+</ng-template>
 
 <!-- Tabla de cerrables (grupos 1 y 2): checkbox por fila, avisos como badges. -->
 <ng-template #tablaCerrables let-cerrables let-habilitadas="habilitadas">

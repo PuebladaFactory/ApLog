@@ -191,14 +191,6 @@ export interface ValidacionLote {
   abiertasSinMarcar: ConId<Operacion>[]; // del filtro, sin marca y no seleccionadas
 }
 
-export type EstadoCierreEnLote =
-  | 'pendiente'
-  | 'cerrada'
-  | 'fallo'        // cerrarOperacion devolvió exito: false
-  | 'desmarcada'   // entró marcada y perdió la marca mientras corría el lote (bloque 7)
-  | 'omitida'      // desapareció o cambió su factibilidad desde la validación (bloque 7)
-  | 'sinProcesar'; // Detener o corte por fallas consecutivas
-
 /** Lo que el modal le entrega al lote: los tildados de los grupos 1 y 2 de
  *  la confirmación, separados por el grupo por el que entraron (bloque 6). */
 export interface SeleccionLote {
@@ -206,9 +198,24 @@ export interface SeleccionLote {
   sinMarcar: ConId<Operacion>[];
 }
 
+export type GrupoLote = 'marcadas' | 'sinMarcar';
+
+export type EstadoCierreEnLote =
+  | 'cerrada'
+  | 'fallo'        // se intentó y cerrarOperacion devolvió exito: false (cuenta para el corte)
+  | 'omitida'      // no se intentó: cambió entre la revisión y su turno (motivo en MotivoOmision)
+  | 'sinProcesar'; // Detener o corte por fallas consecutivas
+
+export type MotivoOmision =
+  | 'noEsta'       // ya no está en memoria (baja, cambio de fecha)
+  | 'cambio'       // rechazoCierre sobre la copia fresca ya no la deja pasar
+  | 'desmarcada';  // entró por marcadas y perdió la marca mientras corría el lote (bloque 7)
+
 export interface ResultadoCierreEnLote {
-  idOperacion: string;
+  op: ConId<Operacion>;
+  grupo: GrupoLote;
   estado: EstadoCierreEnLote;
+  motivoOmision?: MotivoOmision;
   mensaje?: string;
 }
 
@@ -228,8 +235,8 @@ En `CierreLoteService`:
 ```ts
 /** Tope de operaciones por lote. Baranda contra un gesto inusual (cerrar
  *  un mes entero), no restricción del uso normal: un día de trabajo en demo
- *  son ~20 operaciones (agosto 2026: 508 en el mes). Valor provisorio: se
- *  revisa después de la medición de contención en demo (ver Verificación). */
+ *  son ~20 operaciones (agosto 2026: 508 en el mes). Confirmado por la
+ *  medición de contención en demo (bloque 7, "Medición de contención"). */
 static readonly MAX_OPERACIONES_LOTE = 100;
 
 /** Fallas seguidas que cortan la ejecución: una es un accidente, tres son
@@ -824,7 +831,8 @@ Archivos: `servicios/operaciones/cierre-lote.service.ts`,
 - **Guarda de marca al cerrar.** Depende del grupo por el que entró la operación:
   - **Entró por `marcadas`:** exige que la copia fresca tenga `listaParaCerrar` puesta **en el
     momento de cerrarla**, no sólo en el de la confirmación. Si ya no la tiene, queda
-    `'desmarcada'` con el motivo "se desmarcó mientras corría el lote" y no se cierra. Lo que
+    `'omitida'` con motivo `'desmarcada'` ("se desmarcó mientras corría el lote") y no se
+    cierra. Lo que
     se exige es la presencia de una marca, no que sea la misma: si alguien editó, la marca se
     borró y otra persona la volvió a poner antes de que el lote llegara, hay una declaración
     vigente sobre los valores actuales y se cierra.
@@ -850,11 +858,13 @@ Archivos: `servicios/operaciones/cierre-lote.service.ts`,
   no sabe de grupos ni de lotes, y el cierre individual no exige marca: desde
   `ModalDetalleOpComponent` se cierra una operación sin marcar, que es el camino manual.
 
-  *`'desmarcada'` no es `'fallo'` ni `'omitida'`:* es un resultado propio. No cuenta para el
-  corte por fallas consecutivas (ese corte detecta un problema del entorno; una operación
-  desmarcada es una condición local y legítima, y tres seguidas no son motivo para abandonar
-  el resto del lote). En el resultado va en su propio grupo, con su motivo, porque no es algo
-  para reintentar a ciegas: el usuario tiene que abrir esa operación y mirar qué cambió.
+  *`'desmarcada'` no es `'fallo'`:* es una omisión, `'omitida'` con motivo `'desmarcada'`
+  (`MotivoOmision`), no un estado propio. No se intenta y no cuenta para el corte por fallas
+  consecutivas (ese corte detecta un problema del entorno; una operación desmarcada es una
+  condición local y legítima, y tres seguidas no son motivo para abandonar el resto del lote).
+  En el resultado va entre las omitidas con su motivo propio ("Se desmarcó mientras corría el
+  lote: abrila y revisá qué cambió"), porque no es algo para reintentar a ciegas: el usuario
+  tiene que abrir esa operación y mirar qué cambió.
 
   *No se solapa con 1.5, y ninguna cubre a la otra:*
   - **1.5** (comparación contra la base) atrapa "mi copia quedó vieja". Con el lote tomando la
@@ -874,15 +884,16 @@ Archivos: `servicios/operaciones/cierre-lote.service.ts`,
   procesó queda `'sinProcesar'` y `fin: 'detenido'`.
 - **Corte por fallas consecutivas:** tres `'fallo'` seguidos (`FALLAS_CONSECUTIVAS_CORTE`)
   cortan, con `fin: 'fallasConsecutivas'` y la cuenta de las que quedaron sin procesar. Un
-  `'cerrada'` reinicia la cuenta; un `'omitida'` o un `'desmarcada'` no suman ni reinician
-  (son validación, no entorno).
+  `'cerrada'` reinicia la cuenta; un `'omitida'` (con cualquier motivo, `'desmarcada'`
+  incluido) no suma ni reinicia (es validación, no entorno).
 - **`beforeunload`** mientras corre, molde `GeneradorOperacionesComponent` (`@HostListener`).
 - **Pestaña bloqueada:** el modal no se cierra mientras corre (sin backdrop ni Escape, sin botón
   de cerrar); sólo Detener. **No se construye ningún bloqueo entre pestañas** (D4): la relectura
   de `cerrarOperacion` impide el doble cierre, su comparación contra la base (1.5) impide pisar
   una edición, y la relectura del bloque 2 impide que una edición vieja revierta un cierre.
-- **Resultado por operación** en el mismo modal, con el mensaje de `cerrarOperacion` en los
-  fallos y las `'desmarcada'` en un grupo aparte. No sobrevive a cerrar el modal y no hace falta: cada cierre deja su CERRAR en
+- **Resultado por operación** en el mismo modal, en grupos por estado (cerradas, con falla,
+  omitidas, sin procesar), con el mensaje de `cerrarOperacion` en los fallos y el motivo de la
+  omisión en las omitidas (`'desmarcada'` con el suyo). No sobrevive a cerrar el modal y no hace falta: cada cierre deja su CERRAR en
   `registroLog` y cada falla su ERROR (1.4).
 - Al terminar: el modal pasa a modo resultado con "Cerrar"; al cerrarlo, `tablero-op` sale del
   modo selección. El tablero se entera solo de los cierres: `operaciones$` es una consulta
@@ -890,13 +901,91 @@ Archivos: `servicios/operaciones/cierre-lote.service.ts`,
 
 Queda afuera: emitir un evento "se cerraron N operaciones" (ver "Fuera de alcance").
 
+**Implementado (2026-11-17).** Notas donde la implementación precisa lo de arriba:
+
+- **`'desmarcada'` es un motivo de `'omitida'`, no un estado propio.** La spec de este bloque
+  la definía como estado y quedó corregida (tipos en "Tipos del lote" y el texto de arriba)
+  para decir lo que hace el código: el pedido del bloque definió tres resultados (cerrada,
+  fallida, omitida) y puso "perdió la marca" entre las omisiones. Lo que la spec quería se
+  conserva igual: no se intenta, no suma ni reinicia el corte y lleva su motivo. En el modal
+  se ve en el grupo "Omitidas", con el texto "Se desmarcó mientras corría el lote".
+- **Orden de los chequeos por operación:** está en memoria → `rechazoCierre` sobre la copia
+  fresca (`'cambio'`) → guarda de marca, sólo para `marcadas` → `cerrarOperacion(fresca,
+  fresca, 'Cierre de Operación — en lote')`.
+- **Una operación cerrada desde otra pestaña sale `'omitida'` sólo si el listener ya trajo el
+  cierre.** Si todavía no lo trajo, la copia fresca sigue abierta, pasa los chequeos del lote
+  y la rechaza el coordinador (el pre-chequeo de `cerrarOperacion` encuentra el InformeOp
+  que dejó el otro cierre, o la relectura de la transacción la ve cerrada): cuenta como
+  `'fallo'`.
+
+  *Consecuencia:* **dos lotes sobre selecciones superpuestas** (dos pestañas o dos usuarios
+  con las mismas operaciones) pueden cortar por tres fallas seguidas, con el texto de "red,
+  permisos o contención", que ahí es un diagnóstico equivocado: las fallas son operaciones
+  que el otro lote ya cerró. No se pierde nada (cada fallo es una transacción que no escribió;
+  lo cerrado, cerrado; lo sin procesar, abierto y sin cambios) y un segundo intento lo
+  resuelve: la nueva revisión ya las ve cerradas y no las ofrece.
+
+  *Si alguna vez molesta,* el arreglo es tipar ese rechazo en el coordinador (que
+  `cerrarOperacion` devuelva un motivo distinguible cuando la encuentra ya cerrada, por el
+  InformeOp existente o por la relectura), para que el lote lo cuente como omisión y no como fallo. **No se
+  hace ahora:** el lote no replica ni interpreta reglas del coordinador.
+- **El corte se evalúa antes de cada operación**, igual que Detener. Si el tercer fallo es el
+  último del lote, el lote termina `'completo'`.
+- **Confirmación:** "Cerrar N operaciones" pide un Swal más con la cantidad, porque cerrar no
+  se deshace.
+- **Pestaña bloqueada:** `tablero-op` abre el modal con `beforeDismiss`, que lee
+  `ModalCierreLoteComponent.ejecutando`. Mientras corre no hay botón de cerrar: sólo Detener.
+- **Al cerrar el modal de resultado**, se cierra con `'ejecutado'` y `tablero-op` sale del modo
+  selección. Con "Volver" desde la revisión, el tablero sigue en modo selección.
+- **El botón del tablero** pasó a "Revisar y cerrar (n)".
+
+**Medición de contención en demo (2026-11-17).** Justifica `MAX_OPERACIONES_LOTE = 100`, que
+no haya pausa entre cierres y que no haya bloqueo entre pestañas. Operaciones del generador en
+marzo de 2026, todas marcadas y sin avisos ni rechazos; tiempos tomados del `createTime` de los
+InformeOp (la hora del commit de cada cierre: los dos del par nacen en el mismo commit).
+
+| | Corrida 1: un lote solo | Corrida 2: lote A | Corrida 2: lote B |
+|---|---|---|---|
+| Operaciones | 100 (01/03–08/03) | 50 (09/03–11/03) | 50 (12/03–14/03) |
+| Rol | `dev` (sin log) | `admin` | `user` |
+| Duración | 61,8 s | 35,0 s | 30,7 s |
+| Entre cierres, p50 / p95 | 624 / 773 ms | 433 / 1612 ms | 450 / 2264 ms |
+| Máximo | 843 ms | 8049 ms | 3332 ms |
+| Resultado | 100 cerradas, 0 fallas | 50 cerradas, 0 fallas | 50 cerradas, 0 fallas |
+
+- **Corrida 1 — un lote de 100 sobre un mes (todos escriben el mismo `general_2026_03`).**
+  1,62 cierres/s, sin esperas (ningún intervalo de más de 2 s) y sin degradación a lo largo
+  del lote: la media entre cierres por cuarto bajó (714, 654, 601, 541 ms). **Decide:** 100 es
+  un tope razonable (un minuto de espera para el gesto inusual que el tope existe para frenar)
+  y no hace falta pausa entre cierres: la serie con `await` ya es el ritmo que el documento
+  aguanta.
+- **Corrida 2 — dos lotes de 50 del mismo mes en paralelo, desde dos navegadores** (B arrancó
+  3,2 s después que A; 30,7 s corriendo juntos). 3,06 cierres/s combinados sobre el mismo
+  `general_2026_03` durante el solapamiento. `registroLog` con 100 CERRAR, uno por operación,
+  cada lote con su usuario, y ningún ERROR; 100 pares de InformeOp `activo`. **Decide:** no
+  hace falta bloqueo entre pestañas, ni por correctitud (la relectura de `cerrarOperacion` y
+  1.5 alcanzan) ni por rendimiento. Además confirma que el log del CERRAR no cuesta tiempo
+  medible: con `admin` y `user` el p50 fue menor que con `dev` (CERRAR no hace la lectura del
+  diff de `ACCIONES_CON_DIFF`; la entrada viaja en el mismo commit).
+- **Dos lotes sobre el mismo mes funcionan, pero pueden tener esperas de algunos segundos al
+  principio.** En la corrida 2 hubo siete intervalos de más de 1,5 s, todos en los primeros
+  15 s (el mayor, 8 s en el lote A); del commit 16 en adelante los dos lotes corrieron parejos
+  (~400 ms). Las absorbieron los reintentos de transacción del SDK: ninguna operación llegó a
+  `'fallo'` y el corte no se acercó. La lectura más probable es contención de escritura sobre
+  los documentos de `resumenesOp` del mes (la transacción del cierre sólo relee la propia
+  operación, y A y B no compartían ninguna); los reintentos no dejan rastro en los datos, así
+  que no está probado. Si alguna vez se agotaran los reintentos, la operación sale `'fallo'`
+  sin escribir nada y queda abierta: es el caso para el que existen el corte y su texto.
+- **Sin medir:** un lote mientras otro usuario cierra a mano. No se espera nada distinto de la
+  corrida 2 (un cierre a mano es una transacción más sobre el mismo `general_`).
+
 Verificación del bloque: a mano en demo con un día del generador (~20 operaciones) con rol
 `user`: lote completo; Detener a mitad; un fallo aislado provocado (p. ej. cerrar una de las
 seleccionadas desde otra pestaña mientras el lote corre) → se reporta y sigue; recargar la
 pestaña a mitad → aviso `beforeunload`; lo cerrado antes queda cerrado y el resto sigue
 abierto. Guarda de marca: desmarcar desde otra pestaña, con el toggle y sin tocar valores,
 tres operaciones seguidas del grupo marcadas que el lote todavía no alcanzó → quedan
-`'desmarcada'`, el lote no corta y sigue; marcar desde otra pestaña una del grupo sin marcar
+`'omitida'` con motivo `'desmarcada'`, el lote no corta y sigue; marcar desde otra pestaña una del grupo sin marcar
 → se cierra normalmente.
 
 ### Bloque 8 — Cierre documental
@@ -986,9 +1075,10 @@ antes; un lote de un día del generador cierra todo lo marcado con un CERRAR por
 `registroLog`; los cuatro grupos muestran lo que tienen que mostrar; Detener y el corte por
 tres fallas dejan el tablero coherente (lo cerrado, cerrado; el resto, abierto y sin cambios).
 
-**Pendiente, posterior al frente — medición de contención en demo.** Todo cierre del mes
-escribe `general_<AAAA>_<MM>` con `increment()` (C1–C3), y el lote los hace en serie, uno por
-transacción. No se resuelve acá; queda para después, con el generador de operaciones:
+**Medición de contención en demo — hecha (2026-11-17), resultados en el bloque 7.** Lote solo
+de 100 y dos lotes de 50 en paralelo sobre el mismo mes; queda sin medir "un lote mientras otro
+usuario cierra a mano". Todo cierre del mes escribe `general_<AAAA>_<MM>` con `increment()`
+(C1–C3), y el lote los hace en serie, uno por transacción. Lo planificado:
 
 - **Qué medir:** tiempo por cierre (p50, p95) a lo largo de lotes de 20, 50 y 100; reintentos
   de transacción y errores `aborted` / `resource-exhausted` / `deadline-exceeded`; si el

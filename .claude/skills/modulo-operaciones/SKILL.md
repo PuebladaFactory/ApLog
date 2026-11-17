@@ -613,8 +613,25 @@ en lote. Ausente o `null` = no marcada; nunca `undefined`. Diseño completo:
   tildar. Un filtro no toca la selección (la acción vale sobre selección ∩ visible ∩ abierta);
   un cambio de rango la limpia. "Revisar" corre `CierreLoteService.validar` y abre
   `ModalCierreLoteComponent` con los cuatro grupos; si la validación falla, no se abre. La
-  revisión es sólo de lectura hasta el bloque 7. Reglas puras en
+  revisión confirma con "Cerrar N operaciones". Reglas puras en
   `shared/utils/cierre-lote.util.ts`.
+- **Ejecución del lote (bloque 7):** `CierreLoteService.ejecutar` va en serie y llama a
+  `cerrarOperacion(fresca, fresca, 'Cierre de Operación — en lote')`. La copia fresca sale de
+  `getOperacionesActuales()` en el turno de cada operación y es también la base de 1.5.
+  - Se omite (no se intenta) si ya no está, si `rechazoCierre` sobre la copia fresca ya no
+    pasa, o si entró por marcadas y perdió la marca.
+  - Tres fallos seguidos cortan; las omitidas no suman ni reinician la cuenta.
+  - Una operación cerrada desde otra pestaña sale omitida sólo si el listener ya trajo el
+    cierre; si no, la rechaza el coordinador y cuenta como fallo. Por eso dos lotes sobre
+    selecciones superpuestas pueden cortar por tres fallas seguidas con el texto de "red,
+    permisos o contención", que ahí es un diagnóstico equivocado. No se pierde nada y un
+    segundo intento lo resuelve. Arreglo si molesta: tipar ese rechazo en el coordinador; no
+    se hizo (`docs/disenos/cierre-en-lote.md`, bloque 7).
+  - Dos lotes sobre el mismo mes funcionan, con posibles esperas de segundos al principio,
+    absorbidas por los reintentos del SDK (medición en el bloque 7 de la spec).
+  - Detener se evalúa entre operaciones.
+  - Mientras corre, el modal tiene progreso i de N y `beforeunload`, y no se puede cerrar.
+  - El resultado no se guarda: cada cierre deja su CERRAR en `registroLog`.
 - **`TableroOpComponent.puedeCerrar`** compara `row._raw.estado.ciclo === 'abierta'`, no la
   etiqueta. El lote depende de él. `puedeEditar` y `puedeEliminar` siguen por etiqueta (deuda en
   CLAUDE.md).
