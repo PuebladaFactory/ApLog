@@ -104,6 +104,16 @@ export class InformeOpService {
     return informes.some(inf => inf.estado !== 'anulado');
   }
 
+  /** Versión agrupada de existeParaOperacion, con el mismo criterio (los
+   *  anulados no cuentan): de los ids recibidos, los que ya tienen algún
+   *  InformeOp no anulado. Una consulta `idOperacion in` por cada 30 ids
+   *  (DbFirestoreService.consultarPorIn): para 100 operaciones, 4 lecturas en
+   *  vez de 100. Frente cierre en lote, bloque 5 (validación previa). */
+  async idsOperacionConInforme(idsOperacion: string[]): Promise<Set<string>> {
+    const informes = await this.db.consultarPorIn<InformeOpNuevo>(this.COLECCION, 'idOperacion', idsOperacion);
+    return new Set(informes.filter(inf => inf.estado !== 'anulado').map(inf => inf.idOperacion));
+  }
+
   async obtenerPorOperacion(idOperacion: string): Promise<ConId<InformeOpNuevo>[]> {
     const informes = await firstValueFrom(
       this.db.getByFieldValue<InformeOpNuevo>(this.COLECCION, 'idOperacion', idOperacion),

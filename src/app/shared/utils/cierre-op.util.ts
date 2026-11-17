@@ -1,4 +1,5 @@
 import { MarcaListaParaCerrar, Operacion, Valores } from 'src/app/interfaces/operacion';
+import { AvisoCierre } from 'src/app/interfaces/cierre-lote';
 import { ResultadoCalculoTarifa } from 'src/app/servicios/tarifario/valores-tarifa.service';
 import { igualesPorContenido } from './igualdad.util';
 
@@ -263,27 +264,105 @@ export function valoresNoFinitos(valores: Valores): string[] {
 export const MENSAJE_SIN_VALORES =
   'La operación no tiene valoresNuevos calculados — no se puede facturar (tarifa no resuelta al alta/cierre)';
 
+/** Por qué una operación no se puede cerrar (factibilidad: la escritura
+ *  fallaría o corrompería algo). El tipo lo poseen las reglas del cierre
+ *  —este util y OperacionService—; la validación del lote (bloque 5) lo
+ *  consume y no define otro. Cada código sale de un solo lugar:
+ *  - de OperacionService.rechazoCierre: 'noAbierta', 'enLiquidacion',
+ *    'resumenProcesado', 'numeroInvalido';
+ *  - de rechazoRecalculo (1.1 y la segunda mitad de 1.2): 'sinValores',
+ *    'valoresNoFinitos', 'valoresDesfasados' (el valoresNuevos guardado no
+ *    coincide con un recálculo fresco);
+ *  - del pre-chequeo de cerrarOperacion: 'informeOpExistente';
+ *  - de armarCierre, cuando lanza (lo que hoy sale por un throw de los
+ *    factories y no por una guarda, p. ej. las dos tarifaAplicada* nulas
+ *    sin ser eventual): 'armadoFallido', con el texto del throw. */
+export type MotivoRechazoCierre =
+  | 'noAbierta'
+  | 'enLiquidacion'
+  | 'resumenProcesado'
+  | 'numeroInvalido'
+  | 'sinValores'
+  | 'valoresNoFinitos'
+  | 'valoresDesfasados'
+  | 'informeOpExistente'
+  | 'armadoFallido';
+
+/** Un rechazo del cierre: el código, para agrupar y contar, y el texto que
+ *  ve el usuario (el mismo que el cierre individual). */
+export interface RechazoCierre {
+  motivo: MotivoRechazoCierre;
+  mensaje: string;
+}
+
 /** 1.1 y la segunda mitad de 1.2. `recibida` es la operación que le llegó
  *  al coordinador; `recalculo`, el resultado de calcularCierre sobre un
  *  structuredClone de ella (calcularCierre muta su argumento). Compara
  *  contra el MISMO objeto, nunca contra el documento: en el modal la
- *  recibida trae km tipeados y no guardados. Devuelve el motivo del rechazo
- *  o null. */
-export function motivoRechazoRecalculo(recibida: Operacion, recalculo: ResultadoCalculoTarifa): string | null {
+ *  recibida trae km tipeados y no guardados. Devuelve el rechazo o null. */
+export function rechazoRecalculo(recibida: Operacion, recalculo: ResultadoCalculoTarifa): RechazoCierre | null {
   const calculados = recalculo.op.valoresNuevos;
   if (!calculados || recalculo.errores.length > 0) {
-    return MENSAJE_SIN_VALORES;
+    return { motivo: 'sinValores', mensaje: MENSAJE_SIN_VALORES };
   }
   const noFinitos = valoresNoFinitos(calculados);
   if (noFinitos.length > 0) {
-    return `Los valores calculados de la operación ${etiquetaOp(recibida)} no son números válidos ` +
-      `(${noFinitos.join(', ')}). Revisá su tarifa antes de cerrarla.`;
+    return {
+      motivo: 'valoresNoFinitos',
+      mensaje: `Los valores calculados de la operación ${etiquetaOp(recibida)} no son números válidos ` +
+        `(${noFinitos.join(', ')}). Revisá su tarifa antes de cerrarla.`,
+    };
   }
   if (!igualesPorContenido(calculados, recibida.valoresNuevos)) {
-    return `Los valores guardados de la operación ${etiquetaOp(recibida)} no coinciden con los de su tarifa. ` +
-      'Abrila desde el tablero, revisala y guardala antes de cerrar.';
+    return {
+      motivo: 'valoresDesfasados',
+      mensaje: `Los valores guardados de la operación ${etiquetaOp(recibida)} no coinciden con los de su tarifa. ` +
+        'Abrila desde el tablero, revisala y guardala antes de cerrar.',
+    };
   }
   return null;
+}
+
+/** Texto del pre-chequeo de cerrarOperacion (ya hay un InformeOp no anulado
+ *  para la operación). Lo comparten el cierre y la validación del lote. */
+export function mensajeInformeOpExistente(idOperacion: string): string {
+  return `Ya existe un InformeOp para la operación ${idOperacion}.`;
+}
+
+/** Cuántos rechazos hay de cada motivo (sólo los motivos presentes). */
+export function contarPorMotivo(
+  rechazos: readonly { motivo: MotivoRechazoCierre }[],
+): Partial<Record<MotivoRechazoCierre, number>> {
+  const cuenta: Partial<Record<MotivoRechazoCierre, number>> = {};
+  for (const { motivo } of rechazos) cuenta[motivo] = (cuenta[motivo] ?? 0) + 1;
+  return cuenta;
+}
+
+/** Avisos informativos de una operación que SE PUEDE cerrar (juicio, no
+ *  factibilidad: nunca bloquean; ver "Factibilidad no es juicio" en
+ *  docs/disenos/cierre-en-lote.md). Son los "calcula cero" de la auditoría,
+ *  B2, más la falta de documentación. Se leen del objeto tal como está:
+ *  para una cerrable, su valoresNuevos es el del recálculo (1.1).
+ *  `generalVigente`: si hay una General vigente a la fecha de la operación
+ *  (TarifarioService.getTarifaGeneralVigente), de donde sale el acompañante
+ *  de una eventual. Estar sin marcar no es un aviso: es un grupo propio. */
+export function avisosDeCierre(op: Operacion, generalVigente: boolean): AvisoCierre[] {
+  const avisos: AvisoCierre[] = [];
+  const esEventual = op.datosTarifaEventual != null;
+  if (op.km === 0) avisos.push('sinKm');
+  if (!Array.isArray(op.documentacion) || op.documentacion.length === 0) avisos.push('sinDocumentacion');
+  if (op.adExtra == null) avisos.push('sinAdicional');
+  if (op.multiplicadorCliente === 0 || op.multiplicadorChofer === 0) avisos.push('multiplicadorCero');
+  if (esEventual && (op.datosTarifaEventual?.cliente.valor === 0 || op.datosTarifaEventual?.chofer.valor === 0)) {
+    avisos.push('eventualValorCero');
+  }
+  // B2: con acompañante, una cantidad undefined cuenta como 1; sólo 0 calcula cero.
+  if (op.acompaniante && op.acompanianteCant === 0) avisos.push('acompanianteSinCantidad');
+  if (esEventual && op.acompaniante && !generalVigente) avisos.push('acompEventualSinGeneral');
+  if (op.valoresNuevos && (op.valoresNuevos.cliente.aCobrar === 0 || op.valoresNuevos.chofer.aPagar === 0)) {
+    avisos.push('totalCero');
+  }
+  return avisos;
 }
 
 /** Mismo criterio que OperacionService.validarBaja. */

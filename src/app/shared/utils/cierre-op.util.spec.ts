@@ -1,83 +1,15 @@
 import { Operacion, Valores, armarAdExtra } from 'src/app/interfaces/operacion';
-import { ValoresTarifaService } from 'src/app/servicios/tarifario/valores-tarifa.service';
-import { TarifarioService } from 'src/app/servicios/tarifario/tarifario.service';
-import { ChoferService } from 'src/app/servicios/choferes/chofer.service';
+import { REF, motor, op } from './cierre-op.fixtures';
 import {
   CAMPOS_AJENOS_AL_CIERRE, CAMPOS_CALCULADOS_EN_LA_EDICION, CAMPOS_DE_LA_EDICION,
   CAMPOS_TOMADOS_DEL_DOCUMENTO, MENSAJE_SIN_VALORES, camposNumericosInvalidos, camposQueDifieren,
-  marcaHeredadaSePierde, marcaResultante, mensajeOperacionCambio, motivoRechazoRecalculo, tomarDelDocumento,
-  valoresNoFinitos,
+  avisosDeCierre, contarPorMotivo, marcaHeredadaSePierde, marcaResultante, mensajeInformeOpExistente,
+  mensajeOperacionCambio, rechazoRecalculo, RechazoCierre, tomarDelDocumento, valoresNoFinitos,
 } from './cierre-op.util';
 
-const REF = {
-  idTarifa: 't1', nivel: 'general' as const, nombreTarifa: 'General',
-  seccion: 1, nombreSeccion: 'Única', categoria: 1, nombreCategoria: 'Chico',
-};
-
-/** Operación abierta de prueba, no eventual, con tarifa General. */
-function op(cambios: Partial<Operacion> = {}): Operacion {
-  return {
-    idOperacion: 'op1',
-    numeroOperacion: 101,
-    fecha: '2026-11-10',
-    km: 0,
-    documentacion: [],
-    hojaRuta: '',
-    observaciones: '',
-    cliente: { id: 'cl1', razonSocial: 'Cliente', cuit: 1, comisiones: [] },
-    chofer: { id: 'ch1', nombre: 'Juan', apellido: 'Pérez', cuit: 2 },
-    vehiculo: { id: 'v1', dominio: 'AB123CD', categoria: { catOrden: 1, nombre: 'Chico' } },
-    proveedor: null,
-    acompaniante: false,
-    acompanianteCant: 0,
-    informeOpCliente: '',
-    informeOpChofer: '',
-    datosTarifaEventual: null,
-    tarifaAplicadaCliente: REF,
-    tarifaAplicadaChofer: REF,
-    valoresNuevos: null,
-    multiplicadorCliente: 1,
-    multiplicadorChofer: 1,
-    adExtra: null,
-    estado: {
-      ciclo: 'abierta',
-      liquidacion: { cliente: false, chofer: false },
-      proforma: { cliente: false, chofer: false },
-    },
-    ...cambios,
-  };
-}
-
-/** Motor real (ValoresTarifaService) con el tarifario y los choferes en
- *  memoria simulados: una General con adicional por km y acompañante. */
-function motor(): ValoresTarifaService {
-  const tarifa = {
-    idTarifa: 't1', nivel: 'general', nombre: 'General', modoTarifacion: 'distancia',
-    kmDistancia: { primerSector: 50, sectoresSiguientes: 10 },
-    acompanianteACobrar: 100, acompanianteAPagar: 80,
-    secciones: [{
-      orden: 1, nombre: 'Única',
-      categorias: [{
-        orden: 1, nombre: 'Chico', aCobrar: 1000.1, aPagar: 800.3,
-        adicionalKmACobrar: { primerSector: 50, sectoresSiguientes: 20.7 },
-        adicionalKmAPagar: { primerSector: 40, sectoresSiguientes: 15.3 },
-      }],
-    }],
-  };
-  const tarifario = {
-    getTarifaPorId: (id: string) => (id === 't1' ? tarifa : undefined),
-    getTarifaEspecialPorId: () => undefined,
-    getTarifaGeneralVigente: () => tarifa,
-  } as unknown as TarifarioService;
-  const choferes = {
-    getChoferPorId: () => ({ contratacion: { tipo: 'directo' } }),
-  } as unknown as ChoferService;
-  return new ValoresTarifaService(tarifario, choferes);
-}
-
-/** Lo que hace validarCierre en 1.1: recalcular sobre un clon y comparar. */
-function rechazoRecalculo(recibida: Operacion, valores = motor()): string | null {
-  return motivoRechazoRecalculo(recibida, valores.calcularCierre(structuredClone(recibida)));
+/** Lo que hace rechazoCierre en 1.1: recalcular sobre un clon y comparar. */
+function recalcularYComparar(recibida: Operacion, valores = motor()): RechazoCierre | null {
+  return rechazoRecalculo(recibida, valores.calcularCierre(structuredClone(recibida)));
 }
 
 describe('cierre-op.util', () => {
@@ -135,7 +67,7 @@ describe('cierre-op.util', () => {
     });
   });
 
-  describe('motivoRechazoRecalculo (1.1)', () => {
+  describe('rechazoRecalculo (1.1)', () => {
 
     it('camino del modal: recalcular() deja la op igual a su recálculo, no dispara', () => {
       // Lo que hace ModalDetalleOpComponent: sincroniza el form hacia this.op
@@ -146,7 +78,7 @@ describe('cierre-op.util', () => {
       valores.calcularCierre(enModal);
 
       expect(enModal.valoresNuevos).not.toBeNull();
-      expect(rechazoRecalculo(enModal, valores)).toBeNull();
+      expect(recalcularYComparar(enModal, valores)).toBeNull();
     });
 
     it('camino del modal, eventual: tampoco dispara', () => {
@@ -157,7 +89,7 @@ describe('cierre-op.util', () => {
         acompaniante: true, acompanianteCant: 1,
       });
       valores.calcularCierre(enModal);
-      expect(rechazoRecalculo(enModal, valores)).toBeNull();
+      expect(recalcularYComparar(enModal, valores)).toBeNull();
     });
 
     it('no muta el objeto recibido', () => {
@@ -165,7 +97,7 @@ describe('cierre-op.util', () => {
       const recibida = op({ km: 90 });
       valores.calcularCierre(recibida);
       const antes = structuredClone(recibida);
-      rechazoRecalculo(recibida, valores);
+      recalcularYComparar(recibida, valores);
       expect(recibida).toEqual(antes);
     });
 
@@ -175,24 +107,27 @@ describe('cierre-op.util', () => {
       valores.calcularCierre(guardada);
       guardada.km = 200; // el documento cambió algo del cálculo sin pasar por el motor
 
-      const motivo = rechazoRecalculo(guardada, valores);
-      expect(motivo).toContain('no coinciden con los de su tarifa');
-      expect(motivo).toContain('101');
+      const rechazo = recalcularYComparar(guardada, valores);
+      expect(rechazo?.motivo).toBe('valoresDesfasados');
+      expect(rechazo?.mensaje).toBe(
+        'Los valores guardados de la operación 101 no coinciden con los de su tarifa. ' +
+        'Abrila desde el tablero, revisala y guardala antes de cerrar.',
+      );
     });
 
     it('sin valores calculables (tarifa ausente en memoria): el mismo mensaje que el cierre de siempre', () => {
       const recibida = op({ tarifaAplicadaCliente: { ...REF, idTarifa: 'no-esta' } });
-      expect(rechazoRecalculo(recibida)).toBe(MENSAJE_SIN_VALORES);
+      expect(recalcularYComparar(recibida)).toEqual({ motivo: 'sinValores', mensaje: MENSAJE_SIN_VALORES });
     });
 
     it('recálculo con errores (un lado sin referencia): el mismo mensaje', () => {
       const recibida = op({ tarifaAplicadaChofer: null });
-      expect(rechazoRecalculo(recibida)).toBe(MENSAJE_SIN_VALORES);
+      expect(recalcularYComparar(recibida)).toEqual({ motivo: 'sinValores', mensaje: MENSAJE_SIN_VALORES });
     });
 
     it('recálculo con un número no finito: rechaza nombrando el campo', () => {
       const recibida = op();
-      const motivo = motivoRechazoRecalculo(recibida, {
+      const rechazo = rechazoRecalculo(recibida, {
         op: {
           ...recibida,
           valoresNuevos: {
@@ -202,7 +137,11 @@ describe('cierre-op.util', () => {
         },
         errores: [],
       });
-      expect(motivo).toContain('cliente.aCobrar');
+      expect(rechazo?.motivo).toBe('valoresNoFinitos');
+      expect(rechazo?.mensaje).toBe(
+        'Los valores calculados de la operación 101 no son números válidos (cliente.aCobrar). ' +
+        'Revisá su tarifa antes de cerrarla.',
+      );
     });
   });
 
@@ -529,6 +468,74 @@ describe('cierre-op.util', () => {
         expect(marcaHeredadaSePierde(base, op({ listaParaCerrar: null, valoresNuevos: V2, km: 140 }))).toBeFalse();
         expect(marcaHeredadaSePierde(op({ valoresNuevos: V1 }), op({ valoresNuevos: V2, km: 140 }))).toBeFalse();
       });
+    });
+  });
+  describe('avisosDeCierre (bloque 5: juicio, nunca bloquean)', () => {
+    const FOTO = [{ nombre: 'foto', url: 'u', fechaCarga: '2026-11-16T18:00:00.000Z', usuario: 'a@b' }];
+    const VALORES: Valores = {
+      cliente: { acompValor: 0, kmAdicional: 0, tarifaBase: 1000, aCobrar: 1000 },
+      chofer: { acompValor: 0, kmAdicional: 0, tarifaBase: 800, aPagar: 800 },
+    };
+    const limpia = (cambios: Partial<Operacion> = {}) => op({
+      km: 120, documentacion: FOTO, adExtra: armarAdExtra('Peaje', 10, 10), valoresNuevos: VALORES, ...cambios,
+    });
+    const EVENTUAL = { cliente: { concepto: 'Viaje', valor: 5000 }, chofer: { concepto: 'Viaje', valor: 4000 } };
+
+    it('una operación completa no tiene avisos', () => {
+      expect(avisosDeCierre(limpia(), true)).toEqual([]);
+    });
+
+    it('cada aviso, de a uno', () => {
+      expect(avisosDeCierre(limpia({ km: 0 }), true)).toEqual(['sinKm']);
+      expect(avisosDeCierre(limpia({ documentacion: [] }), true)).toEqual(['sinDocumentacion']);
+      expect(avisosDeCierre(limpia({ adExtra: null }), true)).toEqual(['sinAdicional']);
+      expect(avisosDeCierre(limpia({ multiplicadorChofer: 0 }), true)).toEqual(['multiplicadorCero']);
+      expect(avisosDeCierre(limpia({
+        tarifaAplicadaCliente: null, tarifaAplicadaChofer: null,
+        datosTarifaEventual: { ...EVENTUAL, chofer: { concepto: 'Viaje', valor: 0 } },
+      }), true)).toEqual(['eventualValorCero']);
+      expect(avisosDeCierre(limpia({ acompaniante: true, acompanianteCant: 0 }), true)).toEqual(['acompanianteSinCantidad']);
+      expect(avisosDeCierre(limpia({
+        tarifaAplicadaCliente: null, tarifaAplicadaChofer: null, datosTarifaEventual: EVENTUAL,
+        acompaniante: true, acompanianteCant: 1,
+      }), false)).toEqual(['acompEventualSinGeneral']);
+      expect(avisosDeCierre(limpia({
+        valoresNuevos: { ...VALORES, cliente: { ...VALORES.cliente, aCobrar: 0 } },
+      }), true)).toEqual(['totalCero']);
+    });
+
+    it('la operación recién dada de alta (0 km, sin documentación, sin adicional) avisa las tres cosas', () => {
+      expect(avisosDeCierre(op({ valoresNuevos: VALORES }), true)).toEqual(['sinKm', 'sinDocumentacion', 'sinAdicional']);
+    });
+
+    it('acompañante con cantidad ausente cuenta como 1 (B2): no avisa', () => {
+      const sinCant = limpia({ acompaniante: true });
+      delete (sinCant as Partial<Operacion>).acompanianteCant;
+      expect(avisosDeCierre(sinCant, true)).toEqual([]);
+    });
+
+    it('sin General vigente sólo avisa en una eventual con acompañante', () => {
+      expect(avisosDeCierre(limpia({ acompaniante: true, acompanianteCant: 1 }), false)).toEqual([]);
+      expect(avisosDeCierre(limpia({
+        tarifaAplicadaCliente: null, tarifaAplicadaChofer: null, datosTarifaEventual: EVENTUAL,
+      }), false)).toEqual([]);
+    });
+
+    it('la marca no es un aviso', () => {
+      expect(avisosDeCierre(limpia({ listaParaCerrar: null }), true)).toEqual([]);
+    });
+  });
+
+  describe('contarPorMotivo y mensajeInformeOpExistente (bloque 5)', () => {
+    it('cuenta sólo los motivos presentes', () => {
+      expect(contarPorMotivo([
+        { motivo: 'valoresDesfasados' }, { motivo: 'noAbierta' }, { motivo: 'valoresDesfasados' },
+      ])).toEqual({ valoresDesfasados: 2, noAbierta: 1 });
+      expect(contarPorMotivo([])).toEqual({});
+    });
+
+    it('el texto del pre-chequeo de InformeOp es el de siempre', () => {
+      expect(mensajeInformeOpExistente('abc')).toBe('Ya existe un InformeOp para la operación abc.');
     });
   });
 });

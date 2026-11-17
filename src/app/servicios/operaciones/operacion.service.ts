@@ -31,7 +31,7 @@ import { SesionInvalidaService } from 'src/app/servicios/usuario-sesion/sesion-i
 import { resumirMotivos } from 'src/app/shared/utils/no-disponibilidad.util';
 import {
   CAMPOS_DE_LA_EDICION, camposNumericosInvalidos, camposQueDifieren, etiquetaOp, mensajeOperacionCambio,
-  marcaResultante, motivoRechazoRecalculo, tomarDelDocumento,
+  marcaResultante, mensajeInformeOpExistente, RechazoCierre, rechazoRecalculo, tomarDelDocumento,
 } from 'src/app/shared/utils/cierre-op.util';
 
 export interface OperacionCreada {
@@ -974,7 +974,7 @@ export class OperacionService implements OnDestroy {
       // — Pre-chequeos (queries, fuera de la transacción) — primero, como
       // siempre: el cierre individual ve los mismos errores en el mismo orden.
       if (await this.informeOpServ.existeParaOperacion(op.idOperacion)) {
-        const mensaje = `Ya existe un InformeOp para la operación ${op.idOperacion}.`;
+        const mensaje = mensajeInformeOpExistente(op.idOperacion);
         await this.logRegistro.registrarError(
           'CERRAR', 'operaciones', op.idOperacion, `Error al cerrar operación ${op.idOperacion}: ${mensaje}`,
         );
@@ -1021,34 +1021,56 @@ export class OperacionService implements OnDestroy {
   }
 
   /** Reglas del cierre sobre el objeto recibido — molde validarBaja. Devuelve
-   *  el motivo del rechazo o null. Sin lecturas: la verdad del ciclo sigue
-   *  siendo la relectura de cerrarOperacion; esto sirve para rechazar antes de
-   *  armar y para la validación previa del lote. En orden:
+   *  el motivo del rechazo como texto, o null. Es exactamente
+   *  rechazoCierre(op)?.mensaje: el cierre individual ve los mismos textos en
+   *  el mismo orden. */
+  validarCierre(op: Operacion): string | null {
+    return this.rechazoCierre(op)?.mensaje ?? null;
+  }
+
+  /** Las reglas de validarCierre con el motivo tipado (frente cierre en lote,
+   *  bloque 5: la validación del lote agrupa y cuenta por motivo). Sin
+   *  lecturas: la verdad del ciclo sigue siendo la relectura de
+   *  cerrarOperacion; esto sirve para rechazar antes de armar y para la
+   *  validación previa del lote. En orden:
    *   - ciclo 'abierta', sin liquidación ni proforma, sin resumenProcesado;
    *   - 1.2: km y multiplicadores son números finitos (0 vale);
    *   - 1.1: calcularCierre sobre un clon (muta su argumento) da valores
-   *     finitos e iguales a los que trae el objeto. No escribe lo recalculado.
+   *     finitos e iguales a los que trae el objeto (rechazoRecalculo). No
+   *     escribe lo recalculado.
    *  Los mensajes de ciclo y resumenProcesado son los mismos que los de la
    *  transacción. */
-  validarCierre(op: Operacion): string | null {
+  rechazoCierre(op: Operacion): RechazoCierre | null {
     const num = etiquetaOp(op);
     if (op.estado?.ciclo !== 'abierta') {
-      return `La operación ${num} ya no está abierta (ciclo '${op.estado?.ciclo}').`;
+      return { motivo: 'noAbierta', mensaje: `La operación ${num} ya no está abierta (ciclo '${op.estado?.ciclo}').` };
     }
     if (op.estado.liquidacion.cliente || op.estado.liquidacion.chofer
       || op.estado.proforma.cliente || op.estado.proforma.chofer) {
-      return `La operación ${num} está en una liquidación o en un borrador de liquidación: no se puede cerrar.`;
+      return {
+        motivo: 'enLiquidacion',
+        mensaje: `La operación ${num} está en una liquidación o en un borrador de liquidación: no se puede cerrar.`,
+      };
     }
     if (op.resumenProcesado) {
-      return `La operación ${num} ya fue procesada en resúmenes.`;
+      return { motivo: 'resumenProcesado', mensaje: `La operación ${num} ya fue procesada en resúmenes.` };
     }
     const invalidos = camposNumericosInvalidos(op);
     if (invalidos.length > 0) {
-      return `La operación ${num} no tiene un número válido en: ${invalidos.join(', ')}. ` +
-        'Abrila, completalo y guardala antes de cerrar.';
+      return {
+        motivo: 'numeroInvalido',
+        mensaje: `La operación ${num} no tiene un número válido en: ${invalidos.join(', ')}. ` +
+          'Abrila, completalo y guardala antes de cerrar.',
+      };
     }
     const recalculo = this.valoresTarifaServ.calcularCierre(structuredClone(op));
-    return motivoRechazoRecalculo(op, recalculo);
+    return rechazoRecalculo(op, recalculo);
+  }
+
+  /** Las operaciones del rango cargado (getter síncrono de la convención de
+   *  servicios por entidad). Frente cierre en lote, bloque 5. */
+  getOperacionesActuales(): ConId<Operacion>[] {
+    return this._operaciones$.getValue();
   }
 
   /** Armado del cierre, sin commit ni lecturas (sólo generarId, que no hace

@@ -548,6 +548,20 @@ export class DbFirestoreService {
     return collectionData(q, { idField: 'id' }) as Observable<ConId<T>[]>;
   }
 
+  /** Consulta one-shot: `campo in valores`, partida internamente en tandas
+   *  de 30 (límite de Firestore para 'in'), una consulta por tanda. Un solo
+   *  campo → índice simple automático, sin índice compuesto. Sin valores →
+   *  [] sin consultar. Agrega `id` (doc id); el caller aplica su propio
+   *  patrón ConId. Primer uso: InformeOp preexistentes de un lote de
+   *  operaciones (InformeOpService.idsOperacionConInforme). */
+  async consultarPorIn<T>(coleccion: string, campo: string, valores: string[]): Promise<ConId<T>[]> {
+    const colRef = collection(this.firestore, `/Vantruck/datos/${coleccion}`);
+    const tandas: string[][] = [];
+    for (let i = 0; i < valores.length; i += 30) tandas.push(valores.slice(i, i + 30));
+    const snaps = await Promise.all(tandas.map(t => getDocs(query(colRef, where(campo, 'in', t)))));
+    return snaps.flatMap(snap => snap.docs.map(d => ({ id: d.id, ...(d.data() as T) })));
+  }
+
   /** Consulta one-shot: `campoIn in valores` + rango inclusivo sobre
    *  `campoRango`, ordenada por `campoRango`. Requiere índice compuesto
    *  (campoIn, campoRango) en firestore.indexes.json. `valores`: 1 a 30

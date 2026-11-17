@@ -669,6 +669,43 @@ Archivos: `interfaces/cierre-lote.ts` (nuevo), `servicios/operaciones/cierre-lot
 
 Queda afuera: UI y ejecución.
 
+**Implementado (2026-11-16).** Notas donde la implementación precisa lo de arriba:
+
+- **Motivos tipados, no texto.** El motivo se agrupa y se cuenta (en el bloque 6, la medición
+  de las abiertas con `valoresNuevos` desfasado), así que `OpRechazada` lleva
+  `motivo: MotivoRechazoCierre` y `mensaje: string`. El tipo lo poseen las reglas, no el lote:
+  `MotivoRechazoCierre` y `RechazoCierre` viven en `cierre-op.util.ts`. Para darlo sin
+  reescribir las reglas se hizo un refactor sin cambio de comportamiento, decidido el
+  2026-11-16:
+  - `OperacionService.rechazoCierre(op): RechazoCierre | null` tiene el cuerpo que tenía
+    `validarCierre`, y `validarCierre` es exactamente `rechazoCierre(op)?.mensaje ?? null`:
+    mismos textos, mismo orden, mismos callers;
+  - en el util, `rechazoRecalculo` (tipado) reemplaza a `motivoRechazoRecalculo`, que se borró
+    porque se quedó sin callers;
+  - el texto del pre-chequeo de InformeOp de `cerrarOperacion` pasó a
+    `mensajeInformeOpExistente`, compartido con el lote.
+
+  El test de equivalencia es `operacion.service.validar-cierre.spec.ts`: una fila por motivo,
+  con el texto literal de antes.
+- **Motivos:** de `rechazoCierre`, `noAbierta`, `enLiquidacion`, `resumenProcesado` y
+  `numeroInvalido`; del recálculo, `sinValores`, `valoresNoFinitos` y `valoresDesfasados`; del
+  pre-chequeo, `informeOpExistente`; y `armadoFallido` cuando `armarCierre` lanza, con el texto
+  del `throw`.
+- **Las dos `tarifaAplicada*` nulas sin ser eventual** (pendiente del bloque 1): salen como
+  `armadoFallido` del armado en seco, no de una guarda nueva en `validarCierre`, para no cambiar
+  el mensaje del cierre individual. El texto es el del `throw` de `ResumenOpFactoryService`
+  ("no tiene tarifa aplicada del lado cliente"). Con una sola nula, el recálculo da errores y
+  sale como `sinValores`, igual que hoy.
+- **Orden por operación**, el de `cerrarOperacion`: InformeOp preexistente → `rechazoCierre` →
+  `armarCierre` en seco. Una operación con InformeOp no llega a armarse.
+- **`rechazosPorMotivo`** en `ValidacionLote` (`contarPorMotivo`): la cuenta viene hecha.
+- **`abiertasSinMarcar`** filtra además por ciclo `'abierta'`, aunque el caller ya pase
+  abiertas.
+- **Si la consulta agrupada falla**, `validar` rechaza la promesa: sin ella no se puede afirmar
+  que nada sea cerrable.
+- **No se agregaron las constantes** (`MAX_OPERACIONES_LOTE`, `FALLAS_CONSECUTIVAS_CORTE`) ni
+  los tipos de la ejecución: los usan los bloques 6 y 7.
+
 Verificación del bloque: tests de `avisosDeCierre`; hook.
 
 ### Bloque 6 — Selección en `tablero-op` y superficie de confirmación
@@ -855,7 +892,7 @@ tres operaciones seguidas del grupo marcadas que el lote todavía no alcanzó �
 | `ModalCierreLoteComponent` (nuevo) | Los cuatro grupos de `ValidacionLote`; `CierreLoteService.ejecutar` con progreso, Detener y `beforeunload` |
 | `ModalDetalleOpComponent` | Checkbox de la marca en `editar`; lectura de la marca en `vista`; `editarOperacion(this.op, this.opOriginal)` (bloque 2) y `cerrarOperacion(this.op, this.opOriginal)` (1.5) |
 | `GeneradorOperacionesService.cerrar` | `cerrarOperacion(op, base)` con un `structuredClone` tomado antes de mutar km y `adExtra` (1.5); pasa 1.1 porque recalcula antes |
-| `CierreLoteService` | `OperacionService.validarCierre`, `armarCierre` (en seco), `getOperacionesActuales`, `cerrarOperacion`; `InformeOpService.idsOperacionConInforme` |
+| `CierreLoteService` | `OperacionService.rechazoCierre` (las reglas de `validarCierre`, con el motivo tipado), `armarCierre` (en seco), `getOperacionesActuales`, `cerrarOperacion`; `InformeOpService.idsOperacionConInforme` |
 
 ## Permisos
 
