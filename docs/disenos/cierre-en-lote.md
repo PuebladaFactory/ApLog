@@ -577,6 +577,59 @@ Archivos: `raiz/operaciones/modal-detalle-op/modal-detalle-op.component.{ts,html
 
 Queda afuera: selección y lote.
 
+**Implementado (2026-11-16).** Notas donde la implementación precisa lo de arriba:
+
+- **El control del modal muestra lo que se va a escribir, no el campo de la copia.**
+  `ModalDetalleOpComponent.actualizarMarca` corre en cada `recalcular`, al tildar y al cambiar
+  los adjuntos, y calcula `marcaResultante(opOriginal, opOriginal, copia)`, con la base como
+  documento porque es lo único que el modal conoce. El tilde es `marcaAlGuardar !== null`.
+  Así, si el usuario cambia el km y lo vuelve a poner como estaba, la marca heredada reaparece
+  sola, igual que la escribiría `editarOperacion`. El aviso sale de
+  `marcaHeredadaSePierde(base, copia)` (`cierre-op.util.ts`, con tests).
+- **Los adjuntos cuentan en la previsión.** Los archivos se aplican a la copia recién al
+  confirmar (`aplicarCambiosDocumentacion`), pero la fila 4 de la tabla depende de
+  `documentacion`. `copiaConDocumentacionPrevista` arma la documentación que va a quedar: sin
+  eso, una marca heredada cuyo `valoresNuevos` difiere por el recálculo se mostraría perdida y
+  se conservaría al guardar con una foto.
+- **Dos textos para el aviso.** Si la marca ya se perdía al abrir el modal, sin que el usuario
+  tocara nada, el `valoresNuevos` guardado no coincide con el recálculo (ver la skill
+  `migracion-vantruck`, "operaciones abiertas al corte con `valoresNuevos` desfasado"). El
+  texto lo dice así, en vez de "cambiaste datos del cálculo", que sería falso.
+- **Permiso en el modal.** El control se muestra en `editar` sobre una abierta **y** con
+  `operaciones.cerrar`. Sin ese permiso se ve la lectura (hoy ningún rol llega a `editar` sin
+  `cerrar`).
+- **Forma: bandera, no checkbox, en el tablero.** El gesto de la fila es un botón con
+  `bi-flag` (contorno = sin marcar) / `bi-flag-fill` (relleno = marcada), en la celda de
+  acciones, antes del botón de cerrar. El estado está guardado en la operación y lo comparten
+  todos los usuarios. La selección del bloque 6 es un checkbox nativo en una columna propia,
+  primera, visible sólo en modo selección y efímera. Las dos se distinguen por la forma, el
+  lugar y la duración. En el modal el control es un interruptor (`form-switch`) con la misma
+  bandera.
+- **El botón de la fila es un `app-btn-agregar`, no un botón propio** (corrige el punto de
+  arriba que pedía un `<button>` suelto). Hay dos variantes, una por estado:
+  `name="ListaParaCerrar"` (contorno) y `name="ListaParaCerrarColor"` (relleno), con el mismo
+  marcado que el resto de la familia (svg de 16 px, `btn … m-0`). El caller elige el `name`
+  según `estaMarcada`. El permiso lo resuelve el componente (`modulo="operaciones"`,
+  `accion="cerrar"`). El bug del `(click)` en el host queda cubierto por el
+  `@HostBinding('style.pointer-events')` de la familia. Como botón suelto, el ícono de fuente
+  salía más grande que los svg de los vecinos.
+- **Celda de acciones:** `width: 19.5rem` (≈ 187 px con la raíz al 60%; antes 135 px, y los
+  cinco botones miden 180) y sin `text-nowrap`, para que si queda angosta los botones bajen de
+  renglón dentro de la celda en vez de escaparse de la tabla. El ancho de esa columna no se
+  guarda en `tablero_op_colwidth_v1`: no tiene manija de resize.
+- **Indicador.** Con permiso, el estado del botón es el indicador. Sin permiso (`demo`), la
+  fila muestra la bandera rellena, sin botón, sólo en las marcadas. Va en la celda de acciones
+  y no en la de estado porque esa columna se puede ocultar y su ancho por defecto ya ocupa el
+  badge.
+- **Sólo abiertas.** El botón está deshabilitado y el indicador oculto en una no abierta: una
+  cerrada con marca no muestra nada en el tablero (la marca no interviene después del cierre),
+  y el modal en `vista` sí dice quién la marcó.
+- **`puedeCerrar` por ciclo no cambia el conjunto.** La etiqueta `'Abierta'` exige ciclo
+  `'abierta'` y ninguna bandera, y el código no produce una abierta con banderas (las pone
+  `InformeLiqService` sobre cerradas, y la restauración las resetea). Relevado en demo el
+  2026-11-16: de 3168 operaciones, 55 abiertas, todas sin banderas, y ninguna difiere entre las
+  dos lecturas. El cambio es de robustez.
+
 Verificación del bloque: a mano en demo con `user` y con `admin`: marcar desde la fila y desde
 el modal; editar km de una marcada → se desmarca; agregar sólo documentación a una marcada →
 sigue marcada; con `demo`, el toggle no se ve.

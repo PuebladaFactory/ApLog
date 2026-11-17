@@ -4,11 +4,15 @@ import { NgbActiveModal } from '@ng-bootstrap/ng-bootstrap';
 import { Subject, takeUntil } from 'rxjs';
 import Swal from 'sweetalert2';
 import { ConId } from 'src/app/interfaces/conId';
-import { DocumentoOperacion, Operacion, armarAdExtra } from 'src/app/interfaces/operacion';
+import { DocumentoOperacion, MarcaListaParaCerrar, Operacion, armarAdExtra } from 'src/app/interfaces/operacion';
 import { ValoresTarifaService, CandidatoTarifa } from 'src/app/servicios/tarifario/valores-tarifa.service';
 import { OperacionService } from 'src/app/servicios/operaciones/operacion.service';
 import { StorageArchivosService } from 'src/app/servicios/storage-archivos/storage-archivos.service';
 import { UsuarioSesionService } from 'src/app/servicios/usuario-sesion/usuario-sesion.service';
+import { PermisosService } from 'src/app/servicios/permisos/permisos.service';
+import { marcaHeredadaSePierde, marcaResultante } from 'src/app/shared/utils/cierre-op.util';
+import { instanteLegible } from 'src/app/shared/utils/fecha.util';
+import { igualesPorContenido } from 'src/app/shared/utils/igualdad.util';
 
 /** Validador de grupo: si acompaniante está activo, la cantidad no puede ser 0.
  *  Misma regla que operaciones-editor.validarOperacion(), reusada acá para
@@ -40,6 +44,22 @@ export class ModalDetalleOpComponent implements OnInit, OnDestroy {
 
   candidatoPersonalizadaCliente: CandidatoTarifa | null = null;
 
+  // Marca "lista para cerrar" (cierre en lote, bloque 4). El control va sólo
+  // en 'editar' sobre una abierta y con operaciones.cerrar: es parte del
+  // gesto de cargar los datos. En 'vista' y en 'editar' sobre una cerrada se
+  // muestra quién la marcó, sin control. En 'cerrar' no aparece: el cierre la
+  // conserva tal como está.
+  mostrarControlMarca = false;
+  mostrarLecturaMarca = false;
+  /** Lo que editarOperacion va a escribir (marcaResultante con la base como
+   *  documento): el control muestra esto, no el campo de la copia. */
+  marcaAlGuardar: MarcaListaParaCerrar | null = null;
+  /** La marca de la base se pierde al guardar (cambió un dato del cálculo). */
+  marcaHeredadaPerdida = false;
+  /** Ya se perdía al abrir, sin que el usuario tocara nada: los valores
+   *  guardados no coinciden con el recálculo. Cambia el texto del aviso. */
+  marcaPerdidaAlAbrir = false;
+
   isLoading = false;
 
   form!: FormGroup;
@@ -62,6 +82,7 @@ export class ModalDetalleOpComponent implements OnInit, OnDestroy {
     private operacionServ: OperacionService,
     private storageArchivosServ: StorageArchivosService,
     private usuarioSesion: UsuarioSesionService,
+    private permisos: PermisosService,
   ) {}
 
   ngOnInit(): void {
@@ -83,6 +104,11 @@ export class ModalDetalleOpComponent implements OnInit, OnDestroy {
     // (para permitir documentación), hay que cerrar esta puerta explícitamente —
     // el concepto del adicional extra no debe quedar editable en una op cerrada.
     this.puedeEditarAdExtraConcepto = this.modo === 'editar' && this.op.estado.ciclo === 'abierta';
+
+    this.mostrarControlMarca = this.modo === 'editar' && this.op.estado.ciclo === 'abierta'
+      && this.permisos.puede('operaciones', 'cerrar');
+    this.mostrarLecturaMarca = !this.mostrarControlMarca && this.modo !== 'cerrar'
+      && this.opOriginal.listaParaCerrar != null;
 
     if (this.op.tarifaAplicadaCliente?.nivel === 'personalizada') {
       this.candidatoPersonalizadaCliente = this.valoresTarifaServ.candidatoDesdeTarifaAplicada(this.op.tarifaAplicadaCliente);
@@ -116,6 +142,7 @@ export class ModalDetalleOpComponent implements OnInit, OnDestroy {
 
     this.form.valueChanges.pipe(takeUntil(this.destroy$)).subscribe(() => this.recalcular());
     this.recalcular();
+    this.marcaPerdidaAlAbrir = this.marcaHeredadaPerdida;
   }
 
   get esPersonalizadaDelCliente(): boolean {
@@ -140,6 +167,62 @@ export class ModalDetalleOpComponent implements OnInit, OnDestroy {
   recalcular(): void {
     this.sincronizarFormHaciaOp();
     this.valoresTarifaServ.calcularCierre(this.op);
+    this.actualizarMarca();
+  }
+
+  /** Tildar arma una marca nueva; destildar deja null. Que el gesto la tocó
+   *  lo decide marcaResultante comparando la copia contra la base. */
+  onMarcaChange(tildada: boolean): void {
+    this.op.listaParaCerrar = tildada
+      ? {
+          usuario: this.usuarioSesion.getUsuarioActual()?.email || 'Desconocido',
+          instante: new Date().toISOString(),
+        }
+      : null;
+    this.actualizarMarca();
+  }
+
+  onArchivosNuevosChange(archivos: File[]): void {
+    this.archivosNuevos = archivos;
+    this.actualizarMarca();
+  }
+
+  onArchivosAEliminarChange(urls: string[]): void {
+    this.archivosAEliminar = urls;
+    this.actualizarMarca();
+  }
+
+  /** La pantalla dice lo mismo que va a escribir editarOperacion: la misma
+   *  función pura, con la base como documento (salvo un cambio concurrente,
+   *  que el coordinador resuelve con el documento releído). */
+  private actualizarMarca(): void {
+    if (!this.mostrarControlMarca) return;
+    const prevista = this.copiaConDocumentacionPrevista();
+    this.marcaAlGuardar = marcaResultante(this.opOriginal, this.opOriginal, prevista);
+    this.marcaHeredadaPerdida = marcaHeredadaSePierde(this.opOriginal, prevista);
+  }
+
+  /** La copia con la documentación que va a quedar al guardar: los archivos
+   *  se aplican recién al confirmar (aplicarCambiosDocumentacion), pero
+   *  cambiar sólo la documentación conserva la marca, así que la previsión
+   *  tiene que contarlos. Los nuevos van sin url: sólo importa que difieran. */
+  private copiaConDocumentacionPrevista(): Operacion {
+    if (this.archivosNuevos.length === 0 && this.archivosAEliminar.length === 0) return this.op;
+    const conservados = this.op.documentacion.filter(d => !this.archivosAEliminar.includes(d.url));
+    const nuevos: DocumentoOperacion[] = this.archivosNuevos.map(f => ({
+      nombre: f.name, url: '', fechaCarga: '', usuario: '',
+    }));
+    return { ...this.op, documentacion: [...conservados, ...nuevos] };
+  }
+
+  /** La marca que se va a escribir es la que la operación ya tenía. */
+  get marcaEsLaDeLaBase(): boolean {
+    const base = this.opOriginal.listaParaCerrar ?? null;
+    return base !== null && igualesPorContenido(this.marcaAlGuardar, base);
+  }
+
+  instante(iso: string): string {
+    return instanteLegible(iso);
   }
 
   private sincronizarFormHaciaOp(): void {

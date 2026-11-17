@@ -587,7 +587,29 @@ abrir el modal). No es una transición de la máquina de estados: no escribe `es
 `Operacion.listaParaCerrar?: MarcaListaParaCerrar | null` (`{ usuario: email, instante: ISO }`,
 `interfaces/operacion.ts`): declaración de que una operación abierta está lista para el cierre
 en lote. Ausente o `null` = no marcada; nunca `undefined`. Diseño completo:
-`docs/disenos/cierre-en-lote.md`, "La marca" y bloque 3. Sin UI hasta el bloque 4.
+`docs/disenos/cierre-en-lote.md`, "La marca", bloque 3 (modelo) y bloque 4 (UI).
+
+**Dónde se ve y dónde se pone (bloque 4)**, siempre con `operaciones.cerrar`:
+
+- **`tablero-op`, celda de acciones:** botón con bandera, antes del de cerrar: `app-btn-agregar`
+  con `name` `ListaParaCerrar` (contorno) o `ListaParaCerrarColor` (relleno) según
+  `estaMarcada`, `modulo="operaciones"` y `accion="cerrar"`. Llama a `marcarListaParaCerrar`. Está
+  deshabilitado si la operación no está abierta, y también mientras el pedido de esa fila está
+  en curso (`marcando`). Sin permiso, la fila marcada muestra la bandera sin botón. **No es un
+  checkbox a propósito:** el checkbox de la tabla es la selección efímera del lote (bloque 6).
+  Una cerrada con marca no muestra nada (`estaMarcada` exige ciclo `'abierta'`).
+- **`ModalDetalleOpComponent`, pie, modo `editar` sobre abierta:** interruptor "Lista para
+  cerrar". El tilde no es el campo de la copia sino lo que `editarOperacion` va a escribir:
+  `marcaResultante(opOriginal, opOriginal, copia)`, recalculado en cada `recalcular`, al tildar
+  y al cambiar los adjuntos (`copiaConDocumentacionPrevista`, porque la fila de "sólo
+  documentación" depende de ellos). Si una marca heredada se pierde, avisa
+  (`marcaHeredadaSePierde`). Hay dos textos: uno si se perdía ya al abrir (`valoresNuevos`
+  guardado desfasado del recálculo, ver la skill `migracion-vantruck`) y otro si se perdió por
+  un dato que cambió el usuario. En `vista` y en `editar` sobre cerrada se lee quién la marcó.
+  En `cerrar` no aparece.
+- **`TableroOpComponent.puedeCerrar`** compara `row._raw.estado.ciclo === 'abierta'`, no la
+  etiqueta. El lote depende de él. `puedeEditar` y `puedeEliminar` siguen por etiqueta (deuda en
+  CLAUDE.md).
 
 | Escritor | Qué hace con la marca |
 |---|---|

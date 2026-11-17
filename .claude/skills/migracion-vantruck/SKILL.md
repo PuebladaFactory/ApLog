@@ -44,6 +44,25 @@ herramienta de `/migracion` que cree esos AJ tiene que pasar por
 Al verificar la migración: ningún AJ vigente puede tener imputado un informe que no esté en
 'facturado'.
 
+## Restricción — operaciones abiertas al corte con `valoresNuevos` desfasado
+
+Frente cierre en lote (`docs/disenos/cierre-en-lote.md`). Las operaciones que lleguen
+**abiertas** al corte pueden tener guardado un `valoresNuevos` que no coincide con un recálculo
+fresco: son operaciones viejas, o las alcanzó una tarifa con vigencia retroactiva. En ese estado:
+
+- el cierre (individual o en lote) las rechaza por la comparación de 1.1 (`validarCierre`:
+  `valoresNuevos` contra `calcularCierre` sobre un clon);
+- una edición desde el modal les borra la marca `listaParaCerrar`, aunque el usuario no toque
+  ningún dato del cálculo, porque el recálculo al abrir ya cambia `valoresNuevos`. El modal lo
+  avisa ("Los valores guardados no coinciden con el recálculo").
+
+Es **una sola condición**, no tres casos sueltos: también es lo que hay detrás del
+`adExtraValor` ausente (1.1, "Igualdad") y del `acompanianteCant` ausente que normaliza el modal
+(bloque 3). El bloque 5 del frente lo mide sobre un mes de demo. Si aparece, se corrige con un
+recálculo de las abiertas **antes de habilitar el lote** en producción. Ese recálculo escribe
+`valoresNuevos` y tiene que dejar la marca en `null` (la misma regla que la herramienta de
+recálculo de tarifas, más abajo).
+
 ## Lo que existe sólo en `main`
 
 `refactor` no se va a fusionar con `main`: el código de `main` está escrito contra campos que

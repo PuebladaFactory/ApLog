@@ -5,7 +5,7 @@ import { ChoferService } from 'src/app/servicios/choferes/chofer.service';
 import {
   CAMPOS_AJENOS_AL_CIERRE, CAMPOS_CALCULADOS_EN_LA_EDICION, CAMPOS_DE_LA_EDICION,
   CAMPOS_TOMADOS_DEL_DOCUMENTO, MENSAJE_SIN_VALORES, camposNumericosInvalidos, camposQueDifieren,
-  marcaResultante, mensajeOperacionCambio, motivoRechazoRecalculo, tomarDelDocumento,
+  marcaHeredadaSePierde, marcaResultante, mensajeOperacionCambio, motivoRechazoRecalculo, tomarDelDocumento,
   valoresNoFinitos,
 } from './cierre-op.util';
 
@@ -495,6 +495,40 @@ describe('cierre-op.util', () => {
       const doc = op({ listaParaCerrar: null, valoresNuevos: V1 });
       const nueva = op({ listaParaCerrar: M, valoresNuevos: V1, observaciones: 'editada' });
       expect(marcaResultante(base, doc, nueva)).toBeNull();
+    });
+
+    describe('marcaHeredadaSePierde (bloque 4: lo que muestra el modal)', () => {
+      it('heredada y un dato del cálculo cambió: se pierde', () => {
+        const base = op({ listaParaCerrar: M, valoresNuevos: V1 });
+        expect(marcaHeredadaSePierde(base, op({ listaParaCerrar: M, valoresNuevos: V2, km: 140 }))).toBeTrue();
+      });
+
+      it('heredada y valoresNuevos difiere sin ningún dato distinto (el recálculo al abrir): se pierde', () => {
+        const base = op({ listaParaCerrar: M, valoresNuevos: V1 });
+        expect(marcaHeredadaSePierde(base, op({ listaParaCerrar: M, valoresNuevos: V2 }))).toBeTrue();
+      });
+
+      it('heredada y sólo documentacion, aunque valoresNuevos difiera: no se pierde', () => {
+        const base = op({ listaParaCerrar: M, valoresNuevos: V1 });
+        expect(marcaHeredadaSePierde(base, op({ listaParaCerrar: M, valoresNuevos: V2, documentacion: FOTO }))).toBeFalse();
+      });
+
+      it('heredada y valoresNuevos sin cambios: no se pierde', () => {
+        const base = op({ listaParaCerrar: M, valoresNuevos: V1 });
+        expect(marcaHeredadaSePierde(base, op({ listaParaCerrar: M, valoresNuevos: V1, observaciones: 'x' }))).toBeFalse();
+      });
+
+      it('el gesto tocó la marca (la quitó o puso otra): no es una pérdida', () => {
+        const base = op({ listaParaCerrar: M, valoresNuevos: V1 });
+        expect(marcaHeredadaSePierde(base, op({ listaParaCerrar: null, valoresNuevos: V2, km: 140 }))).toBeFalse();
+        expect(marcaHeredadaSePierde(base, op({ listaParaCerrar: N, valoresNuevos: V2, km: 140 }))).toBeFalse();
+      });
+
+      it('sin marca en la base: no hay nada que perder', () => {
+        const base = op({ listaParaCerrar: null, valoresNuevos: V1 });
+        expect(marcaHeredadaSePierde(base, op({ listaParaCerrar: null, valoresNuevos: V2, km: 140 }))).toBeFalse();
+        expect(marcaHeredadaSePierde(op({ valoresNuevos: V1 }), op({ valoresNuevos: V2, km: 140 }))).toBeFalse();
+      });
     });
   });
 });

@@ -133,7 +133,11 @@
 
                 }
 
-                <th style="width:135px">Acciones</th>
+                <!-- Ancho para los cinco botones en una línea (19.5rem ≈ 187px con la raíz
+                     al 60%; los botones miden en rem). La celda no lleva text-nowrap: si
+                     queda angosta, los botones bajan de renglón dentro de ella en vez de
+                     escaparse a la derecha de la tabla. -->
+                <th style="width:19.5rem">Acciones</th>
             </tr>
 
             <tr>
@@ -169,7 +173,7 @@
                                 }
                             </td>
                         }
-                        <td class="text-nowrap align-middle" >
+                        <td class="align-middle" >
 
                             <app-btn-leer
                                 name="DetalleColor"
@@ -195,6 +199,25 @@
                                 (click)="eliminar(row.idOperacion)">
                             </app-btn-eliminar>
 
+
+                            <!-- Marca "lista para cerrar" (cierre en lote, bloque 4): un botón
+                                 con bandera, no un checkbox — la columna de checkbox es la
+                                 selección efímera del lote (bloque 6). La marca es un estado
+                                 guardado de la operación. Dos variantes de app-btn-agregar,
+                                 una por estado. -->
+                            <app-btn-agregar
+                                [disabled]="!puedeCerrar(row) || marcando.has(row.idOperacion)"
+                                [name]="estaMarcada(row) ? 'ListaParaCerrarColor' : 'ListaParaCerrar'"
+                                modulo="operaciones"
+                                accion="cerrar"
+                                [attr.title]="tituloMarca(row)"
+                                (click)="alternarMarca(row)">
+                            </app-btn-agregar>
+                            @if (!puedeMarcar && estaMarcada(row)) {
+                                <span class="indicador-marca" [attr.title]="tituloMarca(row)">
+                                    <i class="bi bi-flag-fill"></i>
+                                </span>
+                            }
 
                             <app-btn-agregar
                                 [disabled]="!puedeCerrar(row)"

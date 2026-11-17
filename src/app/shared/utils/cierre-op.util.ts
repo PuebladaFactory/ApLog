@@ -210,6 +210,19 @@ export function marcaResultante(base: Operacion, actual: Operacion, nueva: Opera
   return datosDistintos.length === 1 && datosDistintos[0] === 'documentacion' ? heredada : null;
 }
 
+/** Para la pantalla que edita la copia (bloque 4, ModalDetalleOpComponent):
+ *  la marca que la base traía, que este gesto no tocó, se pierde al guardar
+ *  esta copia. Es marcaResultante con el documento igual a la base —lo único
+ *  que la pantalla conoce—, así que dice lo mismo que va a escribir
+ *  editarOperacion salvo un cambio concurrente, que esa decide con el
+ *  documento releído. */
+export function marcaHeredadaSePierde(base: Operacion, nueva: Operacion): boolean {
+  const deLaBase = marcaDe(base);
+  return deLaBase !== null
+    && igualesPorContenido(marcaDe(nueva), deLaBase)
+    && marcaResultante(base, base, nueva) === null;
+}
+
 /** Mensaje de rechazo por cambio concurrente: la operación cambió entre que
  *  el caller tomó su copia (la base) y el cierre (1.5) o la edición
  *  (bloque 2). */

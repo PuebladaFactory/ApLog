@@ -17,8 +17,10 @@
         [puedeEditarDocumentacion]="puedeEditarDocumentacion"
         [puedeEditarAdExtraConcepto]="puedeEditarAdExtraConcepto"
         [autofocarKm]="modo === 'cerrar'"
-        [(archivosNuevos)]="archivosNuevos"
-        [(archivosAEliminar)]="archivosAEliminar"
+        [archivosNuevos]="archivosNuevos"
+        (archivosNuevosChange)="onArchivosNuevosChange($event)"
+        [archivosAEliminar]="archivosAEliminar"
+        (archivosAEliminarChange)="onArchivosAEliminarChange($event)"
         (kmEnter)="onKmEnter()"
     ></app-operacion-detalle-general>
 
@@ -58,6 +60,41 @@
 </div>
 
 <div class="modal-footer">
+    <!-- Marca "lista para cerrar" (cierre en lote, bloque 4): interruptor con
+         bandera, el mismo lenguaje que el botón de la fila de tablero-op. -->
+    @if (mostrarControlMarca) {
+        <div class="me-auto marca-lista">
+            <div class="form-check form-switch mb-0">
+                <input class="form-check-input" type="checkbox" role="switch" id="marcaListaParaCerrar"
+                       [checked]="marcaAlGuardar !== null"
+                       [disabled]="isLoading"
+                       (change)="onMarcaChange($any($event.target).checked)">
+                <label class="form-check-label" for="marcaListaParaCerrar">
+                    <i class="bi bi-flag-fill text-primary me-1"></i>Lista para cerrar
+                </label>
+            </div>
+            @if (marcaEsLaDeLaBase && marcaAlGuardar) {
+                <div class="small text-muted">
+                    Marcada por {{ marcaAlGuardar.usuario }} el {{ instante(marcaAlGuardar.instante) }}
+                </div>
+            }
+            @if (marcaHeredadaPerdida) {
+                <div class="small text-danger">
+                    @if (marcaPerdidaAlAbrir) {
+                        Los valores guardados no coinciden con el recálculo: al guardar se quita la marca.
+                    } @else {
+                        Cambiaste datos del cálculo: al guardar se quita la marca.
+                    }
+                    Volvé a marcarla si sigue lista.
+                </div>
+            }
+        </div>
+    } @else if (mostrarLecturaMarca && opOriginal.listaParaCerrar) {
+        <div class="me-auto marca-lista small text-muted">
+            <i class="bi bi-flag-fill text-primary me-1"></i>Lista para cerrar: marcada por
+            {{ opOriginal.listaParaCerrar.usuario }} el {{ instante(opOriginal.listaParaCerrar.instante) }}
+        </div>
+    }
     <button type="button" class="btn btn-secondary" (click)="cancelar()">Cancelar</button>
     @if (modo !== 'vista') {
         <button type="button" class="btn btn-primary" [disabled]="isLoading" (click)="guardar()">

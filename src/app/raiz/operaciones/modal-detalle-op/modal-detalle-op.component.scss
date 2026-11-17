@@ -9,3 +9,8 @@
 .btn {
   font-size: 1em;
 }
+
+// Marca "lista para cerrar" en el pie (cierre en lote, bloque 4).
+.marca-lista .form-check-input {
+  cursor: pointer;
+}

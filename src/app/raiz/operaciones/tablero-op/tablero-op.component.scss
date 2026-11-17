@@ -144,3 +144,17 @@ table tbody tr {
     overflow-y: auto;     // Scrolleable si se necesita
   }
 }
+
+/* MARCA "LISTA PARA CERRAR" (cierre en lote, bloque 4)
+   El botón de la fila es una variante de app-btn-agregar (ListaParaCerrar /
+   ListaParaCerrarColor). Acá sólo queda el indicador sin botón, para los roles
+   sin operaciones.cerrar. */
+.indicador-marca i {
+  font-size: 16px;
+  vertical-align: middle;
+}
+
+.indicador-marca {
+  color: var(--bs-primary);
+  padding: 0 0.5rem;
+}

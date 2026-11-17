@@ -16,6 +16,8 @@ import { EtiquetaNivelTarifaPipe } from 'src/app/shared/pipes/etiqueta-nivel-tar
 import { ClaseNivelTarifaPipe } from 'src/app/shared/pipes/clase-nivel-tarifa.pipe';
 import { etiquetaEstadoOp } from 'src/app/shared/utils/estado-op.util';
 import { nivelLadoOp } from 'src/app/shared/utils/nivel-tarifa-op.util';
+import { PermisosService } from 'src/app/servicios/permisos/permisos.service';
+import { instanteLegible } from 'src/app/shared/utils/fecha.util';
 
 // =====================
 // MODELOS
@@ -109,6 +111,13 @@ export class TableroOpComponent implements OnInit, OnDestroy {
 
   isLoading = false;
 
+  // Marca "lista para cerrar" (cierre en lote, bloque 4). El botón de la fila
+  // se gatea con *appPermiso="'operaciones.cerrar'"; sin ese permiso la fila
+  // muestra sólo el indicador, sin gesto. marcando: filas con el pedido en
+  // curso, para no mandarlo dos veces.
+  readonly puedeMarcar: boolean;
+  marcando = new Set<string>();
+
   fechaDesde:any;
   fechaHasta:any;
 
@@ -132,7 +141,10 @@ private resizeStartWidth = 0;
     private operacionService: OperacionService,
     private formatoNum: FormatoNumericoService,
     private operacionesExport: OperacionesExportService,
-  ) {}
+    permisos: PermisosService,
+  ) {
+    this.puedeMarcar = permisos.puede('operaciones', 'cerrar');
+  }
 
   // =====================
   // INIT
@@ -858,8 +870,45 @@ onResizeEnd = () => {
   }
 
 
-  puedeCerrar(op: any): boolean {
-    return op.estado === 'Abierta';
+  /** Por el ciclo del documento, no por la etiqueta (cierre en lote, bloque
+   *  4): el lote y la marca dependen de este predicado. Hoy coinciden — una
+   *  abierta nunca tiene banderas de proforma ni de liquidación —, así que el
+   *  cambio es de robustez, no de conjunto. */
+  puedeCerrar(row: OpRow): boolean {
+    return row._raw.estado.ciclo === 'abierta';
+  }
+
+  // ===================== MARCA "LISTA PARA CERRAR" =====================
+
+  /** Una marca sólo significa algo sobre una abierta: la de una cerrada
+   *  documenta quién la declaró lista y no interviene en nada (ver
+   *  docs/disenos/cierre-en-lote.md, "La marca"), así que no se muestra. */
+  estaMarcada(row: OpRow): boolean {
+    return this.puedeCerrar(row) && row._raw.listaParaCerrar != null;
+  }
+
+  tituloMarca(row: OpRow): string {
+    const marca = row._raw.listaParaCerrar;
+    if (!this.estaMarcada(row) || !marca) return 'Marcar como lista para cerrar';
+    return `Lista para cerrar: marcada por ${marca.usuario} el ${instanteLegible(marca.instante)}`;
+  }
+
+  /** Gesto suelto: escritura parcial del campo, sin abrir el modal. Sin
+   *  confirmación (se deshace con otro clic) y sin aviso de éxito: la fila
+   *  cambia sola con la emisión del listener. */
+  async alternarMarca(row: OpRow): Promise<void> {
+    if (!this.puedeCerrar(row) || this.marcando.has(row.idOperacion)) return;
+    const marcar = !this.estaMarcada(row);
+    this.marcando.add(row.idOperacion);
+    const resultado = await this.operacionService.marcarListaParaCerrar(row.idOperacion, marcar);
+    this.marcando.delete(row.idOperacion);
+    if (!resultado.exito) {
+      Swal.fire({
+        icon: 'error',
+        title: marcar ? 'No se pudo marcar la operación' : 'No se pudo quitar la marca',
+        text: resultado.mensaje,
+      });
+    }
   }
 
 
