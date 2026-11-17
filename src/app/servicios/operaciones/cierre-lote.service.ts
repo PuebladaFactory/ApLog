@@ -27,6 +27,13 @@ import {
 @Injectable({ providedIn: 'root' })
 export class CierreLoteService {
 
+  /** Tope de operaciones por lote. Baranda contra un gesto inusual (cerrar
+   *  un mes entero), no restricción del uso normal: un día de trabajo en demo
+   *  son ~20 operaciones (agosto 2026: 508 en el mes). Valor provisorio: se
+   *  revisa después de la medición de contención en demo. La selección de
+   *  tablero-op lo aplica al tildar (bloque 6). */
+  static readonly MAX_OPERACIONES_LOTE = 100;
+
   constructor(
     private operacionServ: OperacionService,
     private informeOpServ: InformeOpService,

@@ -1,0 +1,178 @@
+<div class="modal-header">
+    <h4 class="modal-title">Revisión del cierre en lote</h4>
+    <button type="button" class="btn-close" aria-label="Cerrar" (click)="volver()"></button>
+</div>
+
+<div class="modal-body">
+
+    <!-- 1. SE CIERRAN — MARCADAS -->
+    <section class="grupo grupo-marcadas">
+        <h5 class="grupo-titulo">
+            <i class="bi bi-flag-fill text-primary me-1"></i>
+            Se cierran — marcadas como listas
+            <span class="badge bg-primary ms-1">{{ validacion.cerrablesMarcadas.length }}</span>
+        </h5>
+        @if (validacion.cerrablesMarcadas.length === 0) {
+            <p class="text-muted mb-0">Ninguna.</p>
+        } @else {
+            @if (resumenAvisosMarcadas.length > 0) {
+                <div class="resumen-avisos mb-2">
+                    <span class="me-1">Avisos (no bloquean):</span>
+                    @for (r of resumenAvisosMarcadas; track r.aviso) {
+                        <button type="button" class="btn btn-sm chip-aviso me-1 mb-1"
+                                [class.activo]="avisoResaltado === r.aviso"
+                                [attr.aria-pressed]="avisoResaltado === r.aviso"
+                                (click)="resaltar(r.aviso)">
+                            {{ r.cantidad }} {{ etiquetaAviso[r.aviso] }}
+                        </button>
+                    }
+                </div>
+            }
+            <ng-container *ngTemplateOutlet="tablaCerrables; context: { $implicit: validacion.cerrablesMarcadas, habilitadas: true }"></ng-container>
+        }
+    </section>
+
+    <!-- 2. SE CIERRAN — SIN MARCAR -->
+    <section class="grupo grupo-sin-marcar">
+        <h5 class="grupo-titulo">
+            Se cierran — sin marcar
+            <span class="badge bg-secondary ms-1">{{ validacion.cerrablesSinMarcar.length }}</span>
+        </h5>
+        @if (validacion.cerrablesSinMarcar.length === 0) {
+            <p class="text-muted mb-0">Ninguna.</p>
+        } @else {
+            <p class="mb-2">
+                <i class="bi bi-exclamation-triangle text-warning me-1"></i>
+                Nadie las declaró listas para cerrar. Pueden no haberse revisado desde el alta.
+            </p>
+            <div class="form-check mb-2">
+                <input class="form-check-input" type="checkbox" id="incluirSinMarcar"
+                       [(ngModel)]="incluirSinMarcar">
+                <label class="form-check-label fw-semibold" for="incluirSinMarcar">
+                    Cerrar también las sin marcar
+                </label>
+            </div>
+            @if (resumenAvisosSinMarcar.length > 0) {
+                <div class="resumen-avisos mb-2">
+                    <span class="me-1">Avisos (no bloquean):</span>
+                    @for (r of resumenAvisosSinMarcar; track r.aviso) {
+                        <button type="button" class="btn btn-sm chip-aviso me-1 mb-1"
+                                [class.activo]="avisoResaltado === r.aviso"
+                                [attr.aria-pressed]="avisoResaltado === r.aviso"
+                                (click)="resaltar(r.aviso)">
+                            {{ r.cantidad }} {{ etiquetaAviso[r.aviso] }}
+                        </button>
+                    }
+                </div>
+            }
+            <div [class.grupo-apagado]="!incluirSinMarcar">
+                <ng-container *ngTemplateOutlet="tablaCerrables; context: { $implicit: validacion.cerrablesSinMarcar, habilitadas: incluirSinMarcar }"></ng-container>
+            </div>
+        }
+    </section>
+
+    <!-- 3. NO SE PUEDEN CERRAR -->
+    <section class="grupo grupo-rechazadas">
+        <h5 class="grupo-titulo">
+            <i class="bi bi-x-circle text-danger me-1"></i>
+            No se pueden cerrar
+            <span class="badge bg-danger ms-1">{{ validacion.rechazadas.length }}</span>
+        </h5>
+        @if (validacion.rechazadas.length === 0) {
+            <p class="text-muted mb-0">Ninguna.</p>
+        } @else {
+            <p class="resumen-motivos mb-2">{{ resumenRechazos }}</p>
+            <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0">
+                    <thead class="table-light">
+                        <tr><th>N°</th><th>Fecha</th><th>Cliente</th><th>Chofer</th><th>Motivo</th></tr>
+                    </thead>
+                    <tbody>
+                        @for (r of validacion.rechazadas; track r.op.idOperacion) {
+                            <tr>
+                                <td>{{ numero(r.op) }}</td>
+                                <td class="text-nowrap">{{ fecha(r.op) }}</td>
+                                <td>{{ r.op.cliente.razonSocial }}</td>
+                                <td>{{ chofer(r.op) }}</td>
+                                <td>{{ r.mensaje }}</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </section>
+
+    <!-- 4. ABIERTAS SIN MARCAR QUE NO SE SELECCIONARON -->
+    <section class="grupo grupo-informativo">
+        <h5 class="grupo-titulo">
+            <i class="bi bi-info-circle text-secondary me-1"></i>
+            Abiertas sin marcar que no seleccionaste
+            <span class="badge bg-light text-secondary border ms-1">{{ validacion.abiertasSinMarcar.length }}</span>
+        </h5>
+        @if (validacion.abiertasSinMarcar.length === 0) {
+            <p class="text-muted mb-0">Ninguna.</p>
+        } @else {
+            <p class="text-muted mb-2">No entran al lote. Están para que no falte ninguna en silencio; se marcan desde el tablero.</p>
+            <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0 text-muted">
+                    <thead class="table-light">
+                        <tr><th>N°</th><th>Fecha</th><th>Cliente</th><th>Chofer</th></tr>
+                    </thead>
+                    <tbody>
+                        @for (op of validacion.abiertasSinMarcar; track op.idOperacion) {
+                            <tr>
+                                <td>{{ numero(op) }}</td>
+                                <td class="text-nowrap">{{ fecha(op) }}</td>
+                                <td>{{ op.cliente.razonSocial }}</td>
+                                <td>{{ chofer(op) }}</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </section>
+</div>
+
+<div class="modal-footer">
+    <span class="me-auto">
+        Entrarían al lote: <b>{{ seleccionLote.marcadas.length + seleccionLote.sinMarcar.length }}</b>
+        ({{ seleccionLote.marcadas.length }} marcadas · {{ seleccionLote.sinMarcar.length }} sin marcar)
+    </span>
+    <button type="button" class="btn btn-secondary" (click)="volver()">Volver</button>
+</div>
+
+<!-- Tabla de cerrables (grupos 1 y 2): checkbox por fila, avisos como badges. -->
+<ng-template #tablaCerrables let-cerrables let-habilitadas="habilitadas">
+    <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0">
+            <thead class="table-light">
+                <tr><th class="col-check"></th><th>N°</th><th>Fecha</th><th>Cliente</th><th>Chofer</th><th>Avisos</th></tr>
+            </thead>
+            <tbody>
+                @for (c of cerrables; track c.op.idOperacion) {
+                    <tr [class.fila-resaltada]="avisoResaltado !== null && c.avisos.includes(avisoResaltado)"
+                        [class.text-muted]="!tildadas.has(c.op.idOperacion)">
+                        <td class="col-check">
+                            <input class="form-check-input" type="checkbox"
+                                   [attr.aria-label]="'Incluir la operación ' + numero(c.op)"
+                                   [checked]="tildadas.has(c.op.idOperacion)"
+                                   [disabled]="!habilitadas"
+                                   (change)="alternar(c)">
+                        </td>
+                        <td>{{ numero(c.op) }}</td>
+                        <td class="text-nowrap">{{ fecha(c.op) }}</td>
+                        <td>{{ c.op.cliente.razonSocial }}</td>
+                        <td>{{ chofer(c.op) }}</td>
+                        <td>
+                            @for (a of c.avisos; track a) {
+                                <span class="badge badge-aviso me-1">{{ etiquetaDeAviso(a) }}</span>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</ng-template>

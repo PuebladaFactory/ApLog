@@ -5,6 +5,21 @@
             <button *appPermiso="'operaciones.agregar'" class="btn btn-primary boton-alta me-2" type="button" id="" (click)="modalCargaMultiple()">
                 Alta de Operacion
             </button>
+            <!-- Cierre en lote (bloque 6): modo selección y revisión. -->
+            @if (!modoSeleccion) {
+                <button *appPermiso="'operaciones.cerrar'" class="btn btn-outline-primary" type="button" (click)="entrarModoSeleccion()">
+                    Cerrar en lote
+                </button>
+            } @else {
+                <button class="btn btn-primary me-2" type="button"
+                        [disabled]="seleccionados.length === 0"
+                        (click)="revisarCierreLote()">
+                    Revisar ({{ seleccionados.length }})
+                </button>
+                <button class="btn btn-outline-secondary" type="button" (click)="salirModoSeleccion()">
+                    Salir de la selección
+                </button>
+            }
 
         </div>
         <div class="d-flex align-items-end">            
@@ -100,6 +115,9 @@
 
         <thead class="table-light" style="position:sticky; top:0; z-index:2">
             <tr>
+                @if (modoSeleccion) {
+                    <th class="col-seleccion" title="Selección del cierre en lote"></th>
+                }
                 @for (c of columnasVisibles; track c) {
 
                     <th
@@ -141,6 +159,9 @@
             </tr>
 
             <tr>
+                @if (modoSeleccion) {
+                    <th class="col-seleccion"></th>
+                }
                 @for (c of columnasVisibles; track c) {
                     <th>
                         <input
@@ -158,6 +179,15 @@
             @if(operacionesVista.length > 0){
                 @for (row of operacionesVista; track row.idOperacion) {
                     <tr>
+                        @if (modoSeleccion) {
+                            <td class="align-middle text-center col-seleccion">
+                                <input class="form-check-input" type="checkbox"
+                                       [attr.aria-label]="'Seleccionar para el cierre en lote'"
+                                       [checked]="seleccion.has(row.idOperacion)"
+                                       [disabled]="!puedeCerrar(row)"
+                                       (change)="alternarSeleccionFila(row, $event)">
+                            </td>
+                        }
                         @for (c of columnasVisibles; track c) {
                             <td class="align-middle" [ngClass]="{'col-moneda': c === 'aCobrar' ||  c === 'aPagar', 'text-truncate': c === 'observaciones' }" title="">
                                 @if (c === 'estado') {
@@ -231,7 +261,7 @@
                     </tr>
                 }
             } @else {
-                <tr><td [colSpan]="columnasVisibles.length + 1" class="align-middle">Sin datos</td></tr>
+                <tr><td [colSpan]="columnasVisibles.length + 1 + (modoSeleccion ? 1 : 0)" class="align-middle">Sin datos</td></tr>
             }
 
         </tbody>
@@ -239,6 +269,19 @@
 
 </div>
 
+@if (modoSeleccion) {
+<!-- Pie de la selección del cierre en lote: siempre a la vista, para que una
+     caída por filtro o por tope se vea. -->
+<div class="pie-seleccion mt-2">
+  Seleccionadas: <b>{{ seleccionados.length }}</b> / {{ abiertasVisibles }} abiertas visibles · tope {{ MAX }}
+  @if (seleccionadasOcultas > 0) {
+    · <span class="text-warning-emphasis">{{ seleccionadasOcultas }} seleccionadas quedan fuera del filtro y no entran</span>
+  }
+</div>
+@if (avisoSeleccion) {
+  <div class="alert alert-warning py-1 mt-1 mb-0">{{ avisoSeleccion }}</div>
+}
+}
 <div class="mt-2 text-muted small">
   Mostrando {{operacionesVista.length}} operaciones
 </div>

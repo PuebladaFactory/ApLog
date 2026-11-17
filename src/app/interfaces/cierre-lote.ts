@@ -46,3 +46,11 @@ export interface ValidacionLote {
    *  guardado no coincide con un recálculo fresco. */
   rechazosPorMotivo: Partial<Record<MotivoRechazoCierre, number>>;
 }
+
+/** Lo que la revisión le entrega al lote (bloque 7): los tildados de los
+ *  grupos 1 y 2, separados por el grupo por el que entraron. La ejecución
+ *  necesita la separación para la guarda de marca vigente. */
+export interface SeleccionLote {
+  marcadas: ConId<Operacion>[];
+  sinMarcar: ConId<Operacion>[];
+}

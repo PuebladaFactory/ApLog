@@ -26,6 +26,7 @@ import { OperacionDetalleGeneralComponent } from './operacion-detalle-general/op
 import { OperacionTotalesComponent } from './operacion-totales/operacion-totales.component';
 import { OperacionValorLadoComponent } from './operacion-valor-lado/operacion-valor-lado.component';
 import { ModalDetalleOpComponent } from './modal-detalle-op/modal-detalle-op.component';
+import { ModalCierreLoteComponent } from './modal-cierre-lote/modal-cierre-lote.component';
 
 
 
@@ -44,6 +45,7 @@ import { ModalDetalleOpComponent } from './modal-detalle-op/modal-detalle-op.com
     OperacionTotalesComponent,
     OperacionValorLadoComponent,
     ModalDetalleOpComponent,
+    ModalCierreLoteComponent,
   ],
   imports: [
     CommonModule,

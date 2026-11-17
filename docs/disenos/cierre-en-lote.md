@@ -770,6 +770,36 @@ ya hace para mostrarlos, sin registro nuevo.
 
 Queda afuera: ejecución.
 
+**Implementado (2026-11-16).** Notas donde la implementación precisa lo de arriba:
+
+- **Reglas puras en `shared/utils/cierre-lote.util.ts`**, con tests: `preseleccionMarcadas`,
+  `alternarSeleccion`, `seleccionVisible`, `podarSeleccion`, `armarSeleccionLote`, y los
+  resúmenes y etiquetas de la revisión (`contarAvisos`, `resumenMotivos`, `ETIQUETA_AVISO`,
+  `ETIQUETA_MOTIVO`).
+- **El tope se aplica al tildar, no al confirmar** (difiere del molde, que deja pasarse y
+  avisa). Se cuenta sobre la selección entera, incluido lo que el filtro esconde, así que lo
+  que llega al lote nunca supera `MAX_OPERACIONES_LOTE`, aunque después se saque un filtro.
+  Tildar de más se rechaza con un aviso en el pie y el checkbox vuelve a su estado. La
+  preselección también se corta en el tope y avisa cuántas marcadas quedaron afuera.
+- **Filtros contra rango.** Un cambio de filtro no toca la selección: la acción vale sobre
+  `seleccionados` (selección ∩ visible ∩ abierta), y el pie muestra cuántas seleccionadas
+  quedaron ocultas por el filtro. Un cambio de **rango** limpia la selección en la
+  suscripción a `range$`, porque `cargarOperaciones` reemplaza el array entero. Otra emisión
+  del mismo rango poda con `podarSeleccion`. En ningún caso se vuelve a preseleccionar.
+- **La validación corre en el tablero, antes de abrir la revisión.** Si `validar` rechaza (la
+  consulta de InformeOp), Swal de error y la revisión no se abre. El modal
+  (`ModalCierreLoteComponent`) recibe la `ValidacionLote` ya hecha.
+- **Revisión sólo de lectura.** Sin botón de cerrar: llega con el bloque 7. El pie informa
+  cuántas entrarían, y `seleccionLote` (getter) arma la `SeleccionLote` para el bloque 7.
+  - Grupo 2: tilde "Cerrar también las sin marcar". Sin él, los checkbox de las filas están
+    deshabilitados y ninguna entra.
+  - Grupo 1: los chips del resumen de avisos resaltan las filas con ese aviso.
+  - Grupo 3: el resumen por motivo va en la cabecera.
+- **Botonera:** "Cerrar en lote" al lado de "Alta de Operacion", con
+  `*appPermiso="'operaciones.cerrar'"`. En modo selección lo reemplazan "Revisar (n)" y "Salir
+  de la selección". Columna de checkbox de 3rem, primera, sólo en modo selección. La bandera
+  de la marca sigue usable dentro del modo.
+
 Verificación del bloque: a mano en demo, con un día del generador: marcar unas, desmarcar
 otras, tildar en la tabla una abierta sin marca, dejar una con 0 km y otra con un rechazo (p.
 ej. una con `valoresNuevos` desfasado, ver bloque 1): cada una cae en su grupo con su aviso o

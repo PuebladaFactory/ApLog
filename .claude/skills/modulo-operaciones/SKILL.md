@@ -607,6 +607,14 @@ en lote. Ausente o `null` = no marcada; nunca `undefined`. Diseño completo:
   guardado desfasado del recálculo, ver la skill `migracion-vantruck`) y otro si se perdió por
   un dato que cambió el usuario. En `vista` y en `editar` sobre cerrada se lee quién la marcó.
   En `cerrar` no aparece.
+- **Cierre en lote en `tablero-op` (bloque 6):** el botón "Cerrar en lote" (`operaciones.cerrar`)
+  entra en modo selección. Aparece una columna de checkbox, primera, y se preseleccionan las
+  abiertas marcadas visibles. El tope `CierreLoteService.MAX_OPERACIONES_LOTE` se aplica al
+  tildar. Un filtro no toca la selección (la acción vale sobre selección ∩ visible ∩ abierta);
+  un cambio de rango la limpia. "Revisar" corre `CierreLoteService.validar` y abre
+  `ModalCierreLoteComponent` con los cuatro grupos; si la validación falla, no se abre. La
+  revisión es sólo de lectura hasta el bloque 7. Reglas puras en
+  `shared/utils/cierre-lote.util.ts`.
 - **`TableroOpComponent.puedeCerrar`** compara `row._raw.estado.ciclo === 'abierta'`, no la
   etiqueta. El lote depende de él. `puedeEditar` y `puedeEliminar` siguen por etiqueta (deuda en
   CLAUDE.md).

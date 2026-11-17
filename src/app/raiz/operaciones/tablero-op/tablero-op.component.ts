@@ -18,6 +18,12 @@ import { etiquetaEstadoOp } from 'src/app/shared/utils/estado-op.util';
 import { nivelLadoOp } from 'src/app/shared/utils/nivel-tarifa-op.util';
 import { PermisosService } from 'src/app/servicios/permisos/permisos.service';
 import { instanteLegible } from 'src/app/shared/utils/fecha.util';
+import { CierreLoteService } from 'src/app/servicios/operaciones/cierre-lote.service';
+import { ValidacionLote } from 'src/app/interfaces/cierre-lote';
+import {
+  alternarSeleccion, podarSeleccion, preseleccionMarcadas, seleccionVisible,
+} from 'src/app/shared/utils/cierre-lote.util';
+import { ModalCierreLoteComponent } from '../modal-cierre-lote/modal-cierre-lote.component';
 
 // =====================
 // MODELOS
@@ -118,6 +124,15 @@ export class TableroOpComponent implements OnInit, OnDestroy {
   readonly puedeMarcar: boolean;
   marcando = new Set<string>();
 
+  // Modo selección del cierre en lote (bloque 6). Molde:
+  // LiquidacionNuevaComponent (Set de ids, toggle, getter que intersecta con
+  // lo visible). Fuera del modo, nada de esto se ve ni cambia el tablero.
+  modoSeleccion = false;
+  seleccion = new Set<string>();
+  readonly MAX = CierreLoteService.MAX_OPERACIONES_LOTE;
+  /** Aviso visible del pie: tope alcanzado o marcadas recortadas. */
+  avisoSeleccion: string | null = null;
+
   fechaDesde:any;
   fechaHasta:any;
 
@@ -142,6 +157,7 @@ private resizeStartWidth = 0;
     private formatoNum: FormatoNumericoService,
     private operacionesExport: OperacionesExportService,
     permisos: PermisosService,
+    private cierreLote: CierreLoteService,
   ) {
     this.puedeMarcar = permisos.puede('operaciones', 'cerrar');
   }
@@ -175,6 +191,11 @@ private resizeStartWidth = 0;
         const hasta = toISODateString(r.hasta);
         this.fechaDesde = desde;
         this.fechaHasta = hasta;
+        // Cierre en lote: el rango nuevo reemplaza las operaciones enteras, así
+        // que la selección anterior ya no se refiere a nada. Se limpia (no se
+        // poda ni se vuelve a preseleccionar).
+        this.seleccion = new Set();
+        this.avisoSeleccion = null;
         
         this.operacionService.cargarOperaciones(desde, hasta, 'desc');
       });
@@ -186,6 +207,8 @@ private resizeStartWidth = 0;
           this.rebuildDropdownsBase();
           this.syncFiltroLabels();
           this.aplicarFiltros();
+          // Misma carga, otra emisión: se podan las que dejaron de estar abiertas.
+          if (this.modoSeleccion) this.seleccion = podarSeleccion(this.seleccion, ops);
           setTimeout(() => { this.isLoading = false; }, 500);
         });
 
@@ -876,6 +899,84 @@ onResizeEnd = () => {
    *  cambio es de robustez, no de conjunto. */
   puedeCerrar(row: OpRow): boolean {
     return row._raw.estado.ciclo === 'abierta';
+  }
+
+  // ===================== CIERRE EN LOTE: SELECCIÓN (bloque 6) =====================
+
+  /** Entra al modo selección y preselecciona las abiertas MARCADAS de lo
+   *  visible (hasta el tope). No toca filtros, orden ni anchos. */
+  entrarModoSeleccion(): void {
+    const { seleccion, recortadas } = preseleccionMarcadas(this.operacionesVista.map(r => r._raw), this.MAX);
+    this.seleccion = seleccion;
+    this.modoSeleccion = true;
+    this.avisoSeleccion = recortadas > 0
+      ? `Hay ${recortadas} operaciones marcadas más que no se preseleccionaron: el lote admite hasta ${this.MAX}.`
+      : null;
+  }
+
+  /** Sale del modo y vacía la selección. */
+  salirModoSeleccion(): void {
+    this.modoSeleccion = false;
+    this.seleccion = new Set();
+    this.avisoSeleccion = null;
+  }
+
+  /** Tilda o destilda una fila. Tildar más que el tope se rechaza con un
+   *  aviso en el pie; el checkbox vuelve a su estado real. */
+  alternarSeleccionFila(row: OpRow, evento: Event): void {
+    const resultado = alternarSeleccion(this.seleccion, row._raw, this.MAX);
+    if (resultado === 'tope') {
+      this.avisoSeleccion = `El lote admite hasta ${this.MAX} operaciones: destildá alguna para sumar otra.`;
+    } else if (resultado !== 'noCerrable') {
+      this.avisoSeleccion = null;
+    }
+    (evento.target as HTMLInputElement).checked = this.seleccion.has(row.idOperacion);
+  }
+
+  /** Sobre lo que vale la acción: selección ∩ visible ∩ abierta. */
+  get seleccionados(): ConId<Operacion>[] {
+    return seleccionVisible(this.seleccion, this.operacionesVista.map(r => r._raw));
+  }
+
+  get abiertasVisibles(): number {
+    return this.operacionesVista.filter(r => this.puedeCerrar(r)).length;
+  }
+
+  /** Seleccionadas que el filtro actual esconde: no entran al lote. */
+  get seleccionadasOcultas(): number {
+    return this.seleccion.size - this.seleccionados.length;
+  }
+
+  /** Valida la selección y abre la revisión. Si la validación falla (la
+   *  consulta de InformeOp), se muestra el error y la revisión NO se abre:
+   *  nunca se trata lo desconocido como cerrable. */
+  async revisarCierreLote(): Promise<void> {
+    const seleccion = this.seleccionados;
+    if (seleccion.length === 0) return;
+    const abiertasDelFiltro = this.operacionesVista.map(r => r._raw).filter(op => op.estado?.ciclo === 'abierta');
+
+    let validacion: ValidacionLote;
+    this.isLoading = true;
+    try {
+      validacion = await this.cierreLote.validar(seleccion, abiertasDelFiltro);
+    } catch (e: unknown) {
+      this.isLoading = false;
+      Swal.fire({
+        icon: 'error',
+        title: 'No se pudo revisar el lote',
+        text: `No se pudo comprobar qué operaciones se pueden cerrar: ${e instanceof Error ? e.message : String(e)}`,
+      });
+      return;
+    }
+    this.isLoading = false;
+
+    const modalRef = this.modalService.open(ModalCierreLoteComponent, {
+      centered: true,
+      size: 'xl',
+      scrollable: true,
+    });
+    modalRef.componentInstance.validacion = validacion;
+    modalRef.result.then(() => {}, () => {});
   }
 
   // ===================== MARCA "LISTA PARA CERRAR" =====================
