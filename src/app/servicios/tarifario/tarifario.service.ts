@@ -2,11 +2,14 @@ import { Injectable, OnDestroy } from '@angular/core';
 import { BehaviorSubject, Subject, merge } from 'rxjs';
 import { takeUntil } from 'rxjs/operators';
 import { Transaction } from '@angular/fire/firestore';
-import { EntidadTipo, Tarifa } from 'src/app/interfaces/tarifa';
+import { EntidadTipo, NivelTarifa, Tarifa } from 'src/app/interfaces/tarifa';
 import { TarifaEspecial } from 'src/app/interfaces/tarifa-especial';
 import { RegistroOpEventual, AnulacionRegistroOpEventual } from 'src/app/interfaces/registro-op-eventual';
 import { ConIdType } from 'src/app/interfaces/conId';
-import { vigentesEnFecha } from 'src/app/shared/utils/vigencia-tarifa.util';
+import {
+  esProgramada, linajeDe, rechazoVigenciaNueva, vigentesEnFecha,
+} from 'src/app/shared/utils/vigencia-tarifa.util';
+import { fechaLegible, hoyNegocio } from 'src/app/shared/utils/fecha.util';
 import { DbFirestoreService, EscrituraBatch } from 'src/app/servicios/database/db-firestore.service';
 import { LogRegistroService } from 'src/app/servicios/log-registro/log-registro.service';
 import { toISODateString } from 'src/app/servicios/fechas/date-range.service';
@@ -112,14 +115,27 @@ export class TarifarioService implements OnDestroy {
 
   /** La tarifa general es singleton — esta es LA forma de resolverla, nunca por id
    *  cacheado en una entidad (RefTarifaHabilitada.general no lleva idTarifa).
-   *  Sin `fecha`: la versión activa hoy (pantallas de Tarifas, categorías de
-   *  vehículo). Con `fecha` ('YYYY-MM-DD'): la que regía en esa fecha
-   *  (vigencia-tarifa.util — operaciones, TC5); si hubiera más de una, la de
-   *  vigenciaDesde más reciente. */
-  getTarifaGeneralVigente(fecha?: string): ConIdType<Tarifa> | undefined {
+   *  Tres conceptos (frente vigencia de tarifas, bloque 1a; ver
+   *  vigencia-tarifa.util): getTarifaGeneralVigente(fecha) es la que regía en
+   *  esa fecha ('YYYY-MM-DD', operaciones, TC5; si hubiera más de una, la de
+   *  vigenciaDesde más reciente); getTarifaGeneralVigenteHoy, la que rige hoy;
+   *  getTarifaGeneralCabeza, la activa, sobre la que se encadena la próxima
+   *  versión. `fecha` es obligatoria a propósito: cada caller elige concepto. */
+  getTarifaGeneralVigente(fecha: string): ConIdType<Tarifa> | undefined {
     const generales = this.getTarifasActuales().filter(t => t.nivel === 'general');
-    if (!fecha) return generales.find(t => t.activo);
     return vigentesEnFecha(generales, fecha)[0];
+  }
+
+  /** La general que rige hoy (hoyNegocio). Difiere de la cabeza sólo cuando
+   *  la cabeza está programada (vigenciaDesde futura). */
+  getTarifaGeneralVigenteHoy(): ConIdType<Tarifa> | undefined {
+    return this.getTarifaGeneralVigente(hoyNegocio());
+  }
+
+  /** La general activa: la cabeza de su linaje, sobre la que se encadena la
+   *  próxima versión (lo que devolvía getTarifaGeneralVigente sin fecha). */
+  getTarifaGeneralCabeza(): ConIdType<Tarifa> | undefined {
+    return this.getTarifasActuales().find(t => t.nivel === 'general' && t.activo);
   }
 
   getTarifasEspecialesActuales(): ConIdType<TarifaEspecial>[] {
@@ -133,26 +149,50 @@ export class TarifarioService implements OnDestroy {
   /** Tarifas personalizadas vigentes de una entidad — puede haber más de una
    *  simultánea (ej. una por categoría y otra por km). Reemplaza el patrón de
    *  idTarifa cacheado en RefTarifaHabilitada, que no podía representar esa
-   *  multiplicidad. Sin `fecha`: las activas hoy; con `fecha`: las que regían
-   *  en esa fecha (ver getTarifaGeneralVigente). */
-  getTarifasPersonalizadasVigentes(idEntidadDueño: string, fecha?: string): ConIdType<Tarifa>[] {
-    const deLaEntidad = this.getTarifasActuales().filter(
+   *  multiplicidad. Las que regían en `fecha` (obligatoria; ver
+   *  getTarifaGeneralVigente). */
+  getTarifasPersonalizadasVigentes(idEntidadDueño: string, fecha: string): ConIdType<Tarifa>[] {
+    return vigentesEnFecha(this.personalizadasDe(idEntidadDueño), fecha);
+  }
+
+  /** Las personalizadas activas de una entidad: una cabeza por linaje (lo que
+   *  devolvía getTarifasPersonalizadasVigentes sin fecha). */
+  getTarifasPersonalizadasCabeza(idEntidadDueño: string): ConIdType<Tarifa>[] {
+    return this.personalizadasDe(idEntidadDueño).filter(t => t.activo);
+  }
+
+  private personalizadasDe(idEntidadDueño: string): ConIdType<Tarifa>[] {
+    return this.getTarifasActuales().filter(
       t => t.nivel === 'personalizada' && t.idEntidadDueño === idEntidadDueño,
     );
-    if (!fecha) return deLaEntidad.filter(t => t.activo);
-    return vigentesEnFecha(deLaEntidad, fecha);
   }
 
   /** Tarifas especiales vigentes de una entidad — misma razón que arriba, con
    *  más motivo: el alcance ('entidad' vs 'entidadCliente') ya habilita
-   *  múltiples activas por diseño. Sin `fecha`: las activas hoy; con `fecha`:
-   *  las que regían en esa fecha (ver getTarifaGeneralVigente). */
-  getTarifasEspecialesVigentes(idEntidadDueño: string, fecha?: string): ConIdType<TarifaEspecial>[] {
-    const deLaEntidad = this.getTarifasEspecialesActuales().filter(
-      t => t.idEntidadDueño === idEntidadDueño,
-    );
-    if (!fecha) return deLaEntidad.filter(t => t.activo);
-    return vigentesEnFecha(deLaEntidad, fecha);
+   *  múltiples activas por diseño. Las que regían en `fecha` (obligatoria;
+   *  ver getTarifaGeneralVigente). */
+  getTarifasEspecialesVigentes(idEntidadDueño: string, fecha: string): ConIdType<TarifaEspecial>[] {
+    return vigentesEnFecha(this.especialesDe(idEntidadDueño), fecha);
+  }
+
+  /** Las especiales activas de una entidad: una cabeza por linaje (lo que
+   *  devolvía getTarifasEspecialesVigentes sin fecha). */
+  getTarifasEspecialesCabeza(idEntidadDueño: string): ConIdType<TarifaEspecial>[] {
+    return this.especialesDe(idEntidadDueño).filter(t => t.activo);
+  }
+
+  private especialesDe(idEntidadDueño: string): ConIdType<TarifaEspecial>[] {
+    return this.getTarifasEspecialesActuales().filter(t => t.idEntidadDueño === idEntidadDueño);
+  }
+
+  /** Todas las versiones (activas e inactivas) del linaje de `idTarifa`, en
+   *  la colección que corresponde a `nivel` ('especial' → tarifasEspeciales;
+   *  'general' / 'personalizada' → tarifas). [] si no está o si es
+   *  'eventual' (no tiene documento de tarifa). Ver linajeDe. */
+  getLinaje(idTarifa: string, nivel: NivelTarifa): (ConIdType<Tarifa> | ConIdType<TarifaEspecial>)[] {
+    if (nivel === 'eventual') return [];
+    if (nivel === 'especial') return linajeDe(this.getTarifasEspecialesActuales(), idTarifa);
+    return linajeDe(this.getTarifasActuales(), idTarifa);
   }
 
   getRegistrosEventualesActuales(): ConIdType<RegistroOpEventual>[] {
@@ -184,7 +224,7 @@ export class TarifarioService implements OnDestroy {
   /** Primera versión. Para 'general', valida que no haya ya una activa — para
    *  reemplazarla usar nuevaVersionTarifa(), nunca crear una segunda. */
   async crearTarifa(tarifa: Omit<Tarifa, 'idTarifa'>): Promise<string> {
-    if (tarifa.nivel === 'general' && this.getTarifaGeneralVigente()) {
+    if (tarifa.nivel === 'general' && this.getTarifaGeneralCabeza()) {
       throw new Error('Ya existe una tarifa general activa — usar nuevaVersionTarifa() para reemplazarla.');
     }
     const id = this.db.generarId('tarifas');
@@ -253,6 +293,15 @@ export class TarifarioService implements OnDestroy {
         if (anterior.activo === false) {
           throw new Error('Esta tarifa ya fue actualizada por otra persona mientras la estabas editando. Recargá la página para ver la versión vigente antes de volver a guardar.');
         }
+        // Guarda de fecha (frente vigencia de tarifas, decisión 3): la nueva
+        // rige desde el día siguiente a la anterior como mínimo. Igual o antes
+        // dejaría a la anterior con intervalo vacío y dos versiones del mismo
+        // linaje vigentes a la vez. Sobre la anterior releída: entre abrir el
+        // form y guardar pudo haber cambiado.
+        const rechazoFecha = rechazoVigenciaNueva(anterior, dataNueva.vigenciaDesde);
+        if (rechazoFecha) {
+          throw new Error(rechazoFecha);
+        }
         // — fin de lecturas —
 
         const escrituras: EscrituraBatch[] = [
@@ -290,6 +339,16 @@ export class TarifarioService implements OnDestroy {
         }
         if (actual.activo === false) {
           throw new Error('Esta tarifa ya no está vigente (fue dada de baja o reemplazada por otra persona). Recargá la página.');
+        }
+        // Frente vigencia de tarifas, 0.8: dar de baja una cabeza PROGRAMADA le
+        // deja el intervalo vacío, pero la anterior sigue terminando en la
+        // vigenciaDesde de ésta (la sucesora manda en finConSucesoras): el
+        // linaje rige hasta esa fecha y después se queda sin versión. Ni baja
+        // desde hoy ni cancelación. Cancelar una programada es deuda.
+        if (esProgramada(actual, hoyNegocio())) {
+          throw new Error(
+            `Tiene una versión programada desde el ${fechaLegible(String(actual.vigenciaDesde).slice(0, 10))}: hay que esperar a que rija.`,
+          );
         }
         // — fin de lecturas —
 

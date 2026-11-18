@@ -7,6 +7,7 @@ import { TarifaFormData } from 'src/app/servicios/tarifario/tarifa-factory.servi
 import { TarifarioService } from 'src/app/servicios/tarifario/tarifario.service';
 import { UsuarioSesionService } from 'src/app/servicios/usuario-sesion/usuario-sesion.service';
 import { PermisosService } from 'src/app/servicios/permisos/permisos.service';
+import { minimaVigenciaNueva, rechazoVigenciaNueva } from 'src/app/shared/utils/vigencia-tarifa.util';
 
 @Component({
   selector: 'app-tarifa-form',
@@ -124,7 +125,7 @@ export class TarifaFormComponent implements OnInit {
       } : {}),
       ...(this.mostrarToggleAdicionalKm ? { usaAdicionalKm: [usaAdicionalKmInicial] } : {}),
       usaValoresProveedor: [usaProveedor],
-      vigenciaDesde: [null],
+      vigenciaDesde: [null, this.validadorVigencia()],
       ...(necesitaControlesKm ? {
         kmPrimerSector: [{ value: base?.kmDistancia?.primerSector ?? 0, disabled: !kmActivoInicial }, [Validators.required, Validators.min(0)]],
         kmSectoresSiguientes: [{ value: base?.kmDistancia?.sectoresSiguientes ?? 0, disabled: !kmActivoInicial }, [Validators.required, Validators.min(1)]],
@@ -155,13 +156,31 @@ export class TarifaFormComponent implements OnInit {
    *  al borde) — evita ambigüedad en el picker manual de
    *  operaciones-editor, que identifica las tarifas por nombre. Excluye la
    *  propia tarifa que se está editando/duplicando de la comparación. */
+  /** Guarda de fecha (frente vigencia de tarifas, decisión 3): con una
+   *  versión anterior (`tarifa`), la nueva rige desde el día siguiente a la
+   *  suya como mínimo. Cortesía del form: la guarda real es la de
+   *  TarifarioService.versionarEnTransaccion, sobre la anterior releída. */
+  private validadorVigencia(): ValidatorFn {
+    return (ctrl: AbstractControl) => {
+      const valor = ctrl.value;
+      if (!valor || !this.tarifa) return null;
+      const rechazo = rechazoVigenciaNueva(this.tarifa, valor);
+      return rechazo ? { vigenciaAnterior: rechazo } : null;
+    };
+  }
+
+  /** `min` del input de vigenciaDesde: el día siguiente a la anterior. */
+  get minVigencia(): string | null {
+    return this.tarifa ? minimaVigenciaNueva(this.tarifa) : null;
+  }
+
   private validadorNombreUnico(): ValidatorFn {
     return (ctrl: AbstractControl) => {
       if (!this.idEntidadDueño) return null;
       const nombre = (ctrl.value ?? '').trim().toLowerCase();
       if (!nombre) return null;
       const propio = (this.tarifa ?? this.tarifaPlantilla)?.idTarifa;
-      const colisiona = this.tarifarioService.getTarifasPersonalizadasVigentes(this.idEntidadDueño)
+      const colisiona = this.tarifarioService.getTarifasPersonalizadasCabeza(this.idEntidadDueño)
         .some(t => t.idTarifa !== propio && t.nombre.trim().toLowerCase() === nombre);
       return colisiona ? { nombreDuplicado: true } : null;
     };

@@ -75,7 +75,7 @@ export class TarifasPersonalizadaComponent implements OnInit, OnDestroy {
     this.tarifarioService.tarifas$
       .pipe(takeUntil(merge(this.destroy$, this.cambioCliente$)))
       .subscribe(() => {
-        this.tarifas = this.tarifarioService.getTarifasPersonalizadasVigentes(cliente.idCliente);
+        this.tarifas = this.tarifarioService.getTarifasPersonalizadasCabeza(cliente.idCliente);
       });
   }
 

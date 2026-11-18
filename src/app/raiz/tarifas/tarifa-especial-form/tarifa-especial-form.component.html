@@ -13,7 +13,11 @@
     @if (esDev) {
       <div class="mb-3 col-md-4">
         <label class="form-label">Vigencia desde (solo dev — migración de datos)</label>
-        <input type="date" class="form-control" formControlName="vigenciaDesde">
+        <input type="date" class="form-control" formControlName="vigenciaDesde" [min]="minVigencia"
+          [class.is-invalid]="form.get('vigenciaDesde')!.hasError('vigenciaAnterior')">
+        @if (form.get('vigenciaDesde')!.hasError('vigenciaAnterior')) {
+          <div class="invalid-feedback d-block">{{ form.get('vigenciaDesde')!.getError('vigenciaAnterior') }}</div>
+        }
         <div class="form-text text-muted">
           Vacío = hoy. Usar solo para migrar tarifas viejas respetando su fecha real.
         </div>

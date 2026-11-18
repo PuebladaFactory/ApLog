@@ -150,7 +150,7 @@ export class TarifasEspecialComponent implements OnInit, OnDestroy {
     this.tarifarioService.tarifasEspeciales$
       .pipe(takeUntil(merge(this.destroy$, this.cambioEntidad$)))
       .subscribe(() => {
-        this.tarifas = this.tarifarioService.getTarifasEspecialesVigentes(idEntidad);
+        this.tarifas = this.tarifarioService.getTarifasEspecialesCabeza(idEntidad);
       });
   }
 

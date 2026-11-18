@@ -1,5 +1,5 @@
 import { Component, EventEmitter, Input, OnInit, Output } from '@angular/core';
-import { AbstractControl, FormArray, FormBuilder, FormGroup, Validators } from '@angular/forms';
+import { AbstractControl, FormArray, FormBuilder, FormGroup, ValidatorFn, Validators } from '@angular/forms';
 import Swal from 'sweetalert2';
 import { ConIdType } from 'src/app/interfaces/conId';
 import { MetadataAumento, Seccion } from 'src/app/interfaces/tarifa';
@@ -7,6 +7,7 @@ import { CategoriaEspecial, TarifaEspecial } from 'src/app/interfaces/tarifa-esp
 import { TarifaEspecialFormData } from 'src/app/servicios/tarifario/tarifa-especial-factory.service';
 import { UsuarioSesionService } from 'src/app/servicios/usuario-sesion/usuario-sesion.service';
 import { PermisosService } from 'src/app/servicios/permisos/permisos.service';
+import { minimaVigenciaNueva, rechazoVigenciaNueva } from 'src/app/shared/utils/vigencia-tarifa.util';
 
 type ModoAumento = 'unico' | 'manual';
 type TipoRedondeo = 'unidad' | 'decena' | 'centena' | 'miles';
@@ -76,7 +77,7 @@ export class TarifaEspecialAumentoComponent implements OnInit {
 
   private construirForm(): void {
     this.form = this.fb.group({
-      vigenciaDesde: [null],
+      vigenciaDesde: [null, this.validadorVigencia()],
       porcentajeUnico: [0, [Validators.min(0)]],
       secciones: this.fb.array(this.tarifa.secciones.map(s => this.crearGrupoSeccion(s))),
       nuevoAdicionalAcompaniante: [{ value: this.tarifa.adicionalAcompaniante, disabled: true }, [Validators.min(0)]],
@@ -198,6 +199,24 @@ export class TarifaEspecialAumentoComponent implements OnInit {
         return false;
       })
     );
+  }
+
+  /** Guarda de fecha (frente vigencia de tarifas, decisión 3): con una
+   *  versión anterior (`tarifa`), la nueva rige desde el día siguiente a la
+   *  suya como mínimo. Cortesía del form: la guarda real es la de
+   *  TarifarioService.versionarEnTransaccion, sobre la anterior releída. */
+  private validadorVigencia(): ValidatorFn {
+    return (ctrl: AbstractControl) => {
+      const valor = ctrl.value;
+      if (!valor || !this.tarifa) return null;
+      const rechazo = rechazoVigenciaNueva(this.tarifa, valor);
+      return rechazo ? { vigenciaAnterior: rechazo } : null;
+    };
+  }
+
+  /** `min` del input de vigenciaDesde: el día siguiente a la anterior. */
+  get minVigencia(): string | null {
+    return this.tarifa ? minimaVigenciaNueva(this.tarifa) : null;
   }
 
   async onSubmit(): Promise<void> {

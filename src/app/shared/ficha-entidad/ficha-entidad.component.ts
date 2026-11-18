@@ -306,15 +306,15 @@ export class FichaEntidadComponent implements OnInit, OnDestroy {
       nombreCliente,
     };
     if (this.tipo === 'cliente') {
-      personalizadas = filasTarifasFicha(this.tarifarioService.getTarifasPersonalizadasVigentes(idDueño), ctx);
+      personalizadas = filasTarifasFicha(this.tarifarioService.getTarifasPersonalizadasCabeza(idDueño), ctx);
     }
-    const general = this.tarifarioService.getTarifaGeneralVigente();
+    const general = this.tarifarioService.getTarifaGeneralCabeza();
     return {
       niveles,
       heredadoDe,
       general: general ? filaTarifaFicha(general, ctx) : null,
       personalizadas,
-      especiales: filasTarifasFicha(this.tarifarioService.getTarifasEspecialesVigentes(idDueño), ctx),
+      especiales: filasTarifasFicha(this.tarifarioService.getTarifasEspecialesCabeza(idDueño), ctx),
     };
   }
 

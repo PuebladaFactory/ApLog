@@ -125,7 +125,7 @@ export class CargaAsignacionComponent implements OnInit, OnDestroy {
   ngOnInit(): void {
     // Categorías desde la tarifa General del sistema nuevo (Tarifario) — la General
     // tiene siempre 1 sola sección (invariante del motor de cálculo, Bloque 6).
-    const tarifaGeneral = this.tarifarioService.getTarifaGeneralVigente();
+    const tarifaGeneral = this.tarifarioService.getTarifaGeneralCabeza();
     if (tarifaGeneral?.secciones?.[0]) {
       this.categoriasOrdenadas = [...tarifaGeneral.secciones[0].categorias]
         .sort((a, b) => a.orden - b.orden)

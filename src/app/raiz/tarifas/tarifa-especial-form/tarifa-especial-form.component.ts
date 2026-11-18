@@ -13,6 +13,7 @@ import { TarifarioService } from 'src/app/servicios/tarifario/tarifario.service'
 import { TarifaEspecialFormData } from 'src/app/servicios/tarifario/tarifa-especial-factory.service';
 import { UsuarioSesionService } from 'src/app/servicios/usuario-sesion/usuario-sesion.service';
 import { PermisosService } from 'src/app/servicios/permisos/permisos.service';
+import { minimaVigenciaNueva, rechazoVigenciaNueva } from 'src/app/shared/utils/vigencia-tarifa.util';
 
 @Component({
   selector: 'app-tarifa-especial-form',
@@ -72,7 +73,7 @@ export class TarifaEspecialFormComponent implements OnInit, OnDestroy {
     // otra y las reglas no pueden distinguirla. No migrar a PermisosService.
     this.esDev = this.usuarioSesion.esRol('dev');
 
-    this.general = this.tarifarioService.getTarifaGeneralVigente() ?? null;
+    this.general = this.tarifarioService.getTarifaGeneralCabeza() ?? null;
 
     this.clienteService.getActivos()
       .pipe(takeUntil(this.destroy$))
@@ -214,7 +215,7 @@ export class TarifaEspecialFormComponent implements OnInit, OnDestroy {
         kmPrimerSector: [fuente?.kmDistancia?.primerSector ?? this.general?.kmDistancia?.primerSector ?? 0, [Validators.required, Validators.min(0)]],
         kmSectoresSiguientes: [fuente?.kmDistancia?.sectoresSiguientes ?? this.general?.kmDistancia?.sectoresSiguientes ?? 0, [Validators.required, Validators.min(1)]],
       } : {}),
-      vigenciaDesde: [null],
+      vigenciaDesde: [null, this.validadorVigencia()],
     });
     this.formOriginal = JSON.stringify(this.form.value);
   }
@@ -233,12 +234,30 @@ export class TarifaEspecialFormComponent implements OnInit, OnDestroy {
    *  compartir `nombre` (comparación sin distinguir mayúsculas ni espacios
    *  al borde) — mismo criterio que TarifaFormComponent.validadorNombreUnico().
    *  Excluye la propia tarifa que se está editando/duplicando. */
+  /** Guarda de fecha (frente vigencia de tarifas, decisión 3): con una
+   *  versión anterior (`tarifa`), la nueva rige desde el día siguiente a la
+   *  suya como mínimo. Cortesía del form: la guarda real es la de
+   *  TarifarioService.versionarEnTransaccion, sobre la anterior releída. */
+  private validadorVigencia(): ValidatorFn {
+    return (ctrl: AbstractControl) => {
+      const valor = ctrl.value;
+      if (!valor || !this.tarifa) return null;
+      const rechazo = rechazoVigenciaNueva(this.tarifa, valor);
+      return rechazo ? { vigenciaAnterior: rechazo } : null;
+    };
+  }
+
+  /** `min` del input de vigenciaDesde: el día siguiente a la anterior. */
+  get minVigencia(): string | null {
+    return this.tarifa ? minimaVigenciaNueva(this.tarifa) : null;
+  }
+
   private validadorNombreUnico(): ValidatorFn {
     return (ctrl: AbstractControl) => {
       const nombre = (ctrl.value ?? '').trim().toLowerCase();
       if (!nombre) return null;
       const propio = (this.tarifa ?? this.tarifaPlantilla)?.idTarifa;
-      const colisiona = this.tarifarioService.getTarifasEspecialesVigentes(this.idEntidadDueño)
+      const colisiona = this.tarifarioService.getTarifasEspecialesCabeza(this.idEntidadDueño)
         .some(t => t.idTarifa !== propio && t.nombre.trim().toLowerCase() === nombre);
       return colisiona ? { nombreDuplicado: true } : null;
     };

@@ -42,7 +42,7 @@ export class TarifasGeneralComponent implements OnInit, OnDestroy {
     this.tarifarioService.tarifas$
       .pipe(takeUntil(this.destroy$))
       .subscribe(() => {
-        this.tarifaVigente = this.tarifarioService.getTarifaGeneralVigente() ?? null;
+        this.tarifaVigente = this.tarifarioService.getTarifaGeneralCabeza() ?? null;
       });
   }
 
