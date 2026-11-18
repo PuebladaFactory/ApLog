@@ -48,7 +48,11 @@ Al verificar la migración: ningún AJ vigente puede tener imputado un informe q
 
 Frente cierre en lote (`docs/disenos/cierre-en-lote.md`). Las operaciones que lleguen
 **abiertas** al corte pueden tener guardado un `valoresNuevos` que no coincide con un recálculo
-fresco: son operaciones viejas, o las alcanzó una tarifa con vigencia retroactiva. En ese estado:
+fresco. Lo producen las operaciones viejas que nunca se recalcularon con el motor actual, una
+General nueva vigente a la fecha de una eventual con acompañante (`getTarifaGeneralVigente`) o
+un chofer que cambió de `contratacion`. **Una tarifa con vigencia retroactiva no lo produce:**
+`calcularCierre` toma la tarifa por la `RefTarifaAplicada` congelada (`idTarifa`), y las
+versiones son append-only (`docs/disenos/cierre-en-lote.md`, 1.1, "Corrección"). En ese estado:
 
 - el cierre (individual o en lote) las rechaza por la comparación de 1.1 (`validarCierre`:
   `valoresNuevos` contra `calcularCierre` sobre un clon);
@@ -58,10 +62,56 @@ fresco: son operaciones viejas, o las alcanzó una tarifa con vigencia retroacti
 
 Es **una sola condición**, no tres casos sueltos: también es lo que hay detrás del
 `adExtraValor` ausente (1.1, "Igualdad") y del `acompanianteCant` ausente que normaliza el modal
-(bloque 3). El bloque 5 del frente lo mide sobre un mes de demo. Si aparece, se corrige con un
+(bloque 3). Medido en demo el 2026-11-16 con la validación del lote: de las 53 abiertas de
+octubre de 2026, ninguna desfasada. Demo no dice nada de los datos de Vantruck: medirlo ahí
+(con la misma validación, sobre una copia o en el corte) antes de habilitar el lote. Si aparece, se corrige con un
 recálculo de las abiertas **antes de habilitar el lote** en producción. Ese recálculo escribe
 `valoresNuevos` y tiene que dejar la marca en `null` (la misma regla que la herramienta de
 recálculo de tarifas, más abajo).
+
+### Chequeo del día del corte — la `contratacion` de los choferes migrados
+
+Una de las causas del desfase la resuelve el motor **en vivo**, así que la propia migración
+puede producirla. `calcularCierre` decide si el lado chofer se paga como proveedor así:
+
+```ts
+const chofer = this.choferServ.getChoferPorId(op.chofer.id);
+const esProveedor = chofer ? chofer.contratacion.tipo === 'proveedor' : op.proveedor !== null;
+```
+
+(`ValoresTarifaService`: `calcularCierre`, y lo mismo `calcularAlta` y `armarRegistroEventual`.)
+Los choferes se migran en el corte, junto con Vehículos, Legajos y Proveedores (ver la deuda
+"Choferes/Vehículos/Legajos (y Proveedores/…) deben migrarse en un mismo proceso", más abajo).
+Si un chofer migrado cambia de tipo de `contratacion`, o si el `op.chofer.id` del snapshot de
+una abierta no resuelve al chofer migrado (y cae al `op.proveedor` del snapshot), las abiertas
+de ese chofer quedan con un `valoresNuevos` que ya no coincide con el recálculo. Pasa sin que
+nadie haya tocado una tarifa ni una operación.
+
+**El día del corte, después de migrar Choferes y Proveedores y antes de cerrar cualquier
+operación** (no sólo antes de habilitar el lote). El riesgo no es del lote sino del motor de
+valores, y el cierre individual está disponible desde el primer minuto.
+
+**Asimetría que hace esto urgente:** si un `op.chofer.id` no encuentra a su chofer migrado, y el
+`op.proveedor` del snapshot da otros valores, **el lote rechaza la operación y el cierre
+individual no.**
+- La comparación de 1.1 (`validarCierre`) contrasta el recálculo contra el objeto que recibe.
+- **Cierre individual:** `ModalDetalleOpComponent` recalcula antes de cerrar
+  (`recalcular`, en `ngOnInit` y en cada cambio del form). Objeto y recálculo coinciden, la
+  comparación pasa, y se escriben los valores equivocados sin aviso.
+- **Lote:** cierra la copia del listener, que trae el `valoresNuevos` guardado antes de la
+  migración. No coincide con el recálculo y la rechaza como `valoresDesfasados`.
+
+El que protege es el que menos se usa. Por eso el chequeo va antes del primer cierre, sea por
+el camino que sea:
+
+1. Verificar que cada chofer migrado conserva su tipo de `contratacion` (`directo` /
+   `proveedor`, y el proveedor si es de proveedor).
+2. Verificar que el `op.chofer.id` de cada operación abierta resuelve a un chofer migrado.
+3. Correr la validación del lote sobre las abiertas (la misma medición de arriba). Un
+   `valoresDesfasados` concentrado en uno o en pocos choferes apunta a esto y no a datos viejos.
+
+No es una predicción de que vaya a pasar: es lo que hay que mirar porque los valores guardados
+de las abiertas dependen de esos dos datos vivos.
 
 ## Lo que existe sólo en `main`
 
@@ -254,6 +304,10 @@ encare, pero el orden de dependencia ya es claro):
    ambigüedad).
 4. `vehiculos` tiene la misma dependencia (se resuelve contra el chofer/proveedor ya
    migrado), y probablemente conviene resolverse en el mismo proceso.
+5. **Las operaciones abiertas dependen en vivo de estos choferes.** El cálculo de sus valores
+   lee la `contratacion` del chofer por `op.chofer.id`. Antes de cerrar cualquier operación
+   (también desde el modal, no sólo con el lote), hacer el chequeo de "Restricción — operaciones abiertas al corte con `valoresNuevos` desfasado" →
+   "Chequeo del día del corte".
 
 **Fechas de vencimiento (FL4, frente Lazy loading + fechas):** `LegajoMigracionService`
 convierte una `fechaVto` vieja en milisegundos con `toISOString()` (fecha UTC). Es correcto

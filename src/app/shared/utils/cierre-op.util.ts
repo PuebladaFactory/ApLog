@@ -4,8 +4,11 @@ import { ResultadoCalculoTarifa } from 'src/app/servicios/tarifario/valores-tari
 import { igualesPorContenido } from './igualdad.util';
 
 /** Reglas puras del cierre y de la edición de una operación (frente cierre
- *  en lote, bloques 1 y 2; diseño: docs/disenos/cierre-en-lote.md). Las usa
- *  OperacionService.validarCierre / cerrarOperacion / editarOperacion. */
+ *  en lote; diseño: docs/disenos/cierre-en-lote.md): las listas de campos y
+ *  su chequeo de tipos, la marca (marcaResultante), los motivos de rechazo y
+ *  los avisos. Las usan OperacionService (rechazoCierre / validarCierre /
+ *  cerrarOperacion / editarOperacion), CierreLoteService y
+ *  ModalDetalleOpComponent. */
 
 /** Campos que cerrarOperacion sobrescribe y no le pertenecen: se comparan
  *  contra la base (concurrencia optimista, 1.5). Los que el cierre posee

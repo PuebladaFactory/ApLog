@@ -2,6 +2,14 @@
 
 Fecha: 2026-11-15 · Rama: `refactor` · Auditoría: `docs/auditorias/cierre-de-operacion.md`
 
+**Estado: terminado (2026-11-17).** Los ocho bloques están implementados: `4c7c672` (1),
+`4f00a41` (2), `2f14527` (3), `1f21f0e` (4), `eeea969` (5), `0a919fd` (6), `ae272f9` (7) y
+el cierre documental (8). Este documento es el registro del diseño y de dónde la
+implementación lo precisó o lo corrigió (las notas "Implementado" de cada bloque). El estado
+vigente del código vive en CLAUDE.md ("Coordinadores cerrarOperacion / editarOperacion y el
+cierre en lote") y en la skill `modulo-operaciones`; lo que el frente dejó abierto, en
+CLAUDE.md → "Deuda abierta".
+
 Las referencias del tipo "A2", "B3" o "D2" son secciones de esa auditoría. El relevamiento del
 cierre individual vive ahí y no se repite acá.
 
@@ -305,6 +313,17 @@ desde el tablero, revisala y guardala antes de cerrar."). **No escribe lo recalc
   guardado que quedó viejo porque cambió algo afuera de la operación (una tarifa con vigencia
   retroactiva, una General nueva para el acompañante de una eventual, la `contratacion` del
   chofer).
+
+  *Corrección (2026-11-16, al relevar cómo provocar cada motivo antes del bloque 6):* el
+  primero de los tres no desfasa nada. `calcularCierre` toma la tarifa por la
+  `RefTarifaAplicada` congelada de la operación (`getTarifaPorId` /
+  `getTarifaEspecialPorId` con su `idTarifa`), no por la vigente del día; las tarifas son
+  append-only y el listener trae también las versiones inactivas, así que una versión nueva
+  con vigencia retroactiva deja el recálculo igual a lo guardado. Los que sí desfasan: una
+  General nueva vigente a la fecha de una eventual con acompañante
+  (`getTarifaGeneralVigente(op.fecha)`) y el cambio de `contratacion` del chofer (`esProveedor`
+  se lee del chofer vivo, y sólo si la categoría tiene `aPagarProveedor` distinto de `aPagar`),
+  más las operaciones viejas que nunca se recalcularon con el motor actual.
 - **Si el recálculo no da valores** (`valoresNuevos` nulo o `errores` no vacío), el motivo es
   otro y se dice distinto: "no se pudieron calcular los valores: <errores>". No mandar a
   "abrir la operación" por algo que abrirla no arregla (p. ej. el tarifario todavía cargando).
@@ -318,7 +337,9 @@ desde el tablero, revisala y guardala antes de cerrar."). **No escribe lo recalc
   (`MENSAJE_SIN_VALORES`, el de `ValoresOpService.calcularValoresCierre`), sin los
   `errores`. Las dos `tarifaAplicada*` nulas siguen saliendo por el `throw` de
   `ResumenOpFactoryService` dentro de `armarCierre`, como hoy; el lote lo toma como motivo al
-  armar en seco (bloque 5), así que no se pierde factibilidad, sólo la redacción.
+  armar en seco (bloque 5), así que no se pierde factibilidad, sólo la redacción. **Quedó así
+  al cerrar el frente:** la decisión no se tomó y está registrada en CLAUDE.md → "Deuda
+  abierta", "Cierre de operación — deuda menor".
 - **Igualdad:** `igualesPorContenido` (`shared/utils/igualdad.util.ts`), que ya trata igual un
   campo ausente y uno `undefined` (`adExtraValor?`). Exacta: mismo código y mismas entradas dan
   los mismos doubles, y Firestore los conserva.
@@ -414,6 +435,10 @@ Queda afuera: tipar los errores con códigos (la validación previa del lote dev
 motivos; los mensajes del coordinador sólo se ven ante una falla real) y desacoplar guardar de
 cerrar en el modal.
 
+**Implementado (2026-11-16, `4c7c672`).** Las precisiones están en el texto de arriba (el orden
+del pre-chequeo y los mensajes de 1.1, "implementado distinto"). La corrección sobre la tarifa
+retroactiva, también arriba, en 1.1.
+
 Verificación del bloque: tests de `cierre-op.util.ts` (`camposNumericosInvalidos`: 0 válido,
 `null`/`undefined`/`''`/`NaN` inválidos; `camposQueDifieren`: cada campo de la lista detectado,
 un campo ausente igual a uno `undefined`, los campos que el cierre posee ignorados). A mano en
@@ -498,6 +523,9 @@ otra:**
 El cierre no puede hacer lo primero todavía (ver el final de 1.5); por eso compara todo lo que
 no posee contra la base.
 
+**Implementado (2026-11-16, `4f00a41`)**, como está escrito. El chequeo de tipos
+`CamposSinClasificar` pasó a tres listas en el bloque 3.
+
 Verificación del bloque: tests de `CAMPOS_DE_LA_EDICION` (cada campo se detecta, las dos listas
 no se pisan y cubren una operación completa, los campos tomados del documento no cuentan, el
 camino del modal no dispara) y de `tomarDelDocumento`. A mano en demo: editar una abierta y una
@@ -549,6 +577,8 @@ Archivos: `interfaces/operacion.ts`, `servicios/operaciones/operacion-factory.se
   `null`). La primera edición o restauración escribe `null`.
 
 Queda afuera: toda UI.
+
+**Implementado (2026-11-16, `2f14527`)**, como está escrito.
 
 Verificación del bloque: tests de `marcaResultante` (una por fila, más los dos casos de dos
 pestañas) y de que las tres categorías no se pisan y cubren una operación completa; hook.
@@ -796,15 +826,15 @@ Queda afuera: ejecución.
 - **La validación corre en el tablero, antes de abrir la revisión.** Si `validar` rechaza (la
   consulta de InformeOp), Swal de error y la revisión no se abre. El modal
   (`ModalCierreLoteComponent`) recibe la `ValidacionLote` ya hecha.
-- **Revisión sólo de lectura.** Sin botón de cerrar: llega con el bloque 7. El pie informa
+- **Revisión sólo de lectura** en este bloque (el botón de cerrar llegó con el bloque 7). El pie informa
   cuántas entrarían, y `seleccionLote` (getter) arma la `SeleccionLote` para el bloque 7.
   - Grupo 2: tilde "Cerrar también las sin marcar". Sin él, los checkbox de las filas están
     deshabilitados y ninguna entra.
   - Grupo 1: los chips del resumen de avisos resaltan las filas con ese aviso.
   - Grupo 3: el resumen por motivo va en la cabecera.
 - **Botonera:** "Cerrar en lote" al lado de "Alta de Operacion", con
-  `*appPermiso="'operaciones.cerrar'"`. En modo selección lo reemplazan "Revisar (n)" y "Salir
-  de la selección". Columna de checkbox de 3rem, primera, sólo en modo selección. La bandera
+  `*appPermiso="'operaciones.cerrar'"`. En modo selección lo reemplazan "Revisar (n)" (desde el
+  bloque 7, "Revisar y cerrar (n)") y "Salir de la selección". Columna de checkbox de 3rem, primera, sólo en modo selección. La bandera
   de la marca sigue usable dentro del modo.
 
 Verificación del bloque: a mano en demo, con un día del generador: marcar unas, desmarcar
@@ -991,9 +1021,10 @@ tres operaciones seguidas del grupo marcadas que el lote todavía no alcanzó �
 ### Bloque 8 — Cierre documental
 
 - Skill `modulo-operaciones`: ~~la marca (modelo, reglas)~~ (hecho en el bloque 3; queda el
-  criterio de la alerta futura), ~~`editarOperacion` transaccional~~ (hecho en el bloque 2), el
-  lote (servicio, modal, límites), la fila de E1 → E2 de la máquina de estados (la transición
-  sigue siendo `cerrarOperacion`; el lote es otro caller), ~~el contrato de
+  criterio de la alerta futura), ~~`editarOperacion` transaccional~~ (hecho en el bloque 2),
+  ~~el lote (servicio, modal, límites)~~ (hecho en los bloques 6 y 7), ~~la fila de E1 → E2 de
+  la máquina de estados (la transición sigue siendo `cerrarOperacion`; el lote es otro
+  caller)~~ (hecho en este bloque: la fila nombra los tres callers), ~~el contrato de
   `restaurarOperacion` con cuatro resets~~ (hecho en el bloque 3).
 - ~~Skill `modulo-tarifas`, "Motor": `calcularCierre` también lo usa el coordinador del cierre
   para comparar (contradicción 1 de la auditoría).~~ Hecho en el bloque 1, junto con la fila
@@ -1001,7 +1032,33 @@ tres operaciones seguidas del grupo marcadas que el lote todavía no alcanzó �
 - ~~CLAUDE.md: la deuda saldada por el bloque 2; la línea de "Coordinadores" que describe
   `editarOperacion`.~~ Hecho en el bloque 2, junto con el contrato de `editarOperacion` en la
   skill `modulo-operaciones` y la fila de Asignaciones de la skill `subsistema-log`.
-- Nota "Superada" en `docs/auditorias/cierre-de-operacion.md`, en la forma de `docs/README.md`.
+- ~~Nota "Superada" en `docs/auditorias/cierre-de-operacion.md`, en la forma de
+  `docs/README.md`.~~ Hecho en este bloque.
+
+**Implementado (2026-11-17).** No es escribir más documentación: es verificar contra el código
+que la que se fue tocando bloque por bloque siga siendo verdad. Lo que quedó:
+
+- **CLAUDE.md:** subsección nueva "Coordinadores cerrarOperacion / editarOperacion y el cierre
+  en lote" (en "Patrones establecidos"): lo que el cierre exige y compara, la edición
+  transaccional, las cuatro listas de campos de `cierre-op.util.ts` y su chequeo de tipos, la
+  marca y el lote. En "Deuda abierta": entra tipar el rechazo del coordinador, el evento "se
+  cerraron N operaciones" para cuando exista la capa de eventos y los mensajes de 1.1 sin
+  decidir; salen dos preguntas que la auditoría contestó (`firestore.rules` según el estado y
+  `lockLiquidacion`).
+- **Skills:** las correcciones de lo que el frente dejó viejo (`modulo-operaciones`,
+  `migracion-vantruck`); el resto se verificó y no cambió.
+- **Auditoría:** nota "Superada" en el encabezado.
+- **CHANGELOG.md:** una entrada para todo el frente.
+- **Esta spec:** estado al principio, marca de implementado en los bloques 1 a 3 y en éste,
+  la corrección de la tarifa retroactiva en 1.1 y la pregunta de la auditoría contestada en
+  "Verificación".
+- **Comentarios de código:** los que decían algo que el frente volvió falso (JSDoc de
+  `OperacionService.marcarListaParaCerrar` y encabezado de `cierre-op.util.ts`).
+
+Quedan en demo 200 operaciones de marzo de 2026 cerradas por la medición de contención (nros
+3202–3401). No se limpiaron: lo decide Nico, y si se limpian hay que correr después el
+Recálculo de resúmenes de `/migracion`, porque borrar operaciones no revierte lo que sumaron
+en `resumenesOp`.
 
 ## Puntos de consumo
 
@@ -1088,8 +1145,9 @@ usuario cierra a mano". Todo cierre del mes escribe `general_<AAAA>_<MM>` con `i
 - **Qué decide:** si `MAX_OPERACIONES_LOTE` se ajusta y si hace falta una pausa entre cierres.
   Hoy no hay ninguna, como en el generador (C5).
 
-**Pendiente, de la auditoría:** cuántas operaciones abiertas de demo tienen hoy un
-`valoresNuevos` que no coincide con el recálculo (pregunta abierta de la auditoría). La
-validación del lote lo responde sola: abrir el lote sobre un mes entero en demo y contar las
-rechazadas por 1.1. Si son muchas, es información para la migración de Vantruck, no un cambio de esta
-spec.
+**Pregunta de la auditoría — contestada (2026-11-16, antes del bloque 6):** cuántas
+operaciones abiertas de demo tienen un `valoresNuevos` que no coincide con el recálculo. Se
+abrió la revisión del lote sobre las 53 operaciones abiertas de octubre de 2026 en demo: 0
+rechazadas (6 marcadas y 47 sin marcar). En demo la condición no aparece; para Vantruck sigue
+en pie la restricción de la skill `migracion-vantruck` ("operaciones abiertas al corte con
+`valoresNuevos` desfasado").

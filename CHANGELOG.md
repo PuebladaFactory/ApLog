@@ -2814,3 +2814,48 @@ Elimina el store central viejo por completo. Auditoría:
   mismo navegador, `/carga` sin propósito claro, la pestaña "Registro" comentada, el criterio
   de acceso de `demo` a Ajustes y tres módulos de `permitido()` sin equivalente en
   `ModuloReglas`.
+
+## Frente cierre de operaciones en lote (Noviembre 2026)
+
+`4c7c672`–`ae272f9` y el cierre documental. Una sola entrada para todo el frente, no una por
+commit (ver la deuda "CHANGELOG con huecos" en CLAUDE.md). Auditoría:
+`docs/auditorias/cierre-de-operacion.md`; diseño y registro por bloque:
+`docs/disenos/cierre-en-lote.md`.
+- **Cierre en lote desde `tablero-op`.** "Cerrar en lote" → selección (preselecciona las
+  marcadas, tope de 100) → revisión en cuatro grupos (se cierran marcadas, se cierran sin
+  marcar con tilde propio, no se pueden cerrar con su motivo, abiertas sin marcar no
+  seleccionadas). La ejecución es en serie, con una llamada a `cerrarOperacion` por operación,
+  progreso, Detener, corte a tres fallas seguidas y resultado por operación. No reimplementa el
+  cierre: cada cierre es el del coordinador, con su CERRAR en el Registro.
+- **La marca `listaParaCerrar`:** el usuario declara que una abierta está lista, con la
+  bandera de la fila o con el interruptor del modal de detalle. Se borra cuando cambian los
+  valores (salvo un cambio sólo de documentación) y al restaurar.
+- **`cerrarOperacion` endurecido** (bloque 1):
+  - recalcula y compara con lo guardado;
+  - rechaza km y multiplicadores que no son números;
+  - no muta el objeto recibido;
+  - registra todo rechazo;
+  - exige una base y rechaza si la operación cambió en el medio, en vez de pisar la edición.
+- **`editarOperacion` transaccional** (bloque 2): relee, rechaza si cambió el ciclo o si otro
+  gesto cambió algún campo, toma del documento lo que no administra y devuelve `Resultado`
+  siempre. Un chequeo de tipos obliga a clasificar todo campo nuevo de `Operacion`.
+- **`puedeCerrar`** del tablero compara contra `estado.ciclo`, no contra la etiqueta.
+- **Medición de contención en demo:**
+  - un lote de 100 sobre un mes tardó 61,8 s, sin esperas ni degradación;
+  - dos lotes de 50 en paralelo sobre el mismo mes cerraron todo, con esperas de segundos al
+    principio que absorbieron los reintentos del SDK.
+  
+  Justifica el tope de 100 y que no haya pausa entre cierres ni bloqueo entre pestañas.
+- **Deuda nueva** (CLAUDE.md → "Deuda abierta"):
+  - tipar el rechazo del coordinador (dos lotes sobre selecciones superpuestas pueden cortar
+    con un diagnóstico equivocado);
+  - el evento "se cerraron N operaciones" para cuando exista la capa de eventos;
+  - los mensajes de 1.1 sin decidir;
+  - que la herramienta de recálculo de tarifas borre la marca;
+  - el cierre todavía escribe campos que no posee (arreglo de fondo: desacoplar guardar de
+    cerrar en el modal).
+
+**Verificación:** por bloque, los cuatro pasos del hook (esRol, `tsc`, `test:ci`, `build:demo`)
+y pruebas manuales en demo con `admin`, `user` y `demo`. Quedan en demo 200 operaciones de
+marzo de 2026 cerradas por la medición. Si se limpian, después hay que correr el Recálculo de
+resúmenes.

@@ -191,7 +191,7 @@ Combinaciones que el código produce, con la etiqueta de la UI (`etiquetaEstadoO
 | De → A | Método (archivo) | Qué la habilita | Qué la impide |
 |---|---|---|---|
 | (nada) → E1 | alta: `OperacionFactoryService.crearOperacionBase` con `estadoInicial()` (`operacion-factory.service.ts`), vía `OperacionService.altaDesdeAsignacion` | — | — |
-| E1 → E2 | `OperacionService.cerrarOperacion`: `ciclo: 'cerrada'`, crea el par de InformeOp `'activo'`, `resumenProcesado: true`, suma `resumenesOp` y `comisionesVenta`, en transacción | — | Antes de la transacción: ya existe un InformeOp no anulado para la op (`InformeOpService.existeParaOperacion`); después, `OperacionService.validarCierre` sobre el objeto recibido (ciclo, banderas, `resumenProcesado`, `km`/multiplicadores no finitos, `valoresNuevos` que no coincide con `calcularCierre` sobre un clon). En la transacción: la op cambió respecto de la `base` que pasa el caller en algún campo de `CAMPOS_AJENOS_AL_CIERRE` (`shared/utils/cierre-op.util.ts`), `ciclo !== 'abierta'` o `resumenProcesado: true`. Todo rechazo pasa por `registrarError` |
+| E1 → E2 | `OperacionService.cerrarOperacion`: `ciclo: 'cerrada'`, crea el par de InformeOp `'activo'`, `resumenProcesado: true`, suma `resumenesOp` y `comisionesVenta`, en transacción. Es la única transición a E2; tres callers: `ModalDetalleOpComponent.cerrarOperacion`, `GeneradorOperacionesService.cerrar` y `CierreLoteService.ejecutar` (el lote, una llamada por operación; ver "La marca de lista para cerrar") | permiso `operaciones.cerrar` (en el modal y en el lote) | Antes de la transacción: ya existe un InformeOp no anulado para la op (`InformeOpService.existeParaOperacion`); después, `OperacionService.validarCierre` sobre el objeto recibido (ciclo, banderas, `resumenProcesado`, `km`/multiplicadores no finitos, `valoresNuevos` que no coincide con `calcularCierre` sobre un clon). En la transacción: la op cambió respecto de la `base` que pasa el caller en algún campo de `CAMPOS_AJENOS_AL_CIERRE` (`shared/utils/cierre-op.util.ts`), `ciclo !== 'abierta'` o `resumenProcesado: true`. Todo rechazo pasa por `registrarError` |
 | E2 → E3 (lado X) | `InformeLiqService.crearBorrador`: `proforma.X = true`; InformeOp X → `'proforma'` + `idInfLiq`; si X ≠ cliente, InformeOp del cliente → `bloqueadoPorContraparte: true` | permiso `liquidaciones.liquidar` | InformeOp no `'activo'`, `bloqueadoPorContraparte`, otro tipo/entidad, fuera del período, op repetida |
 | E3 (lado X) → estado previo de ese lado | `InformeLiqService.eliminarBorrador`: `proforma.X = false`, InformeOp X → `'activo'`, `idInfLiq: null`, borra el InformeLiq | permiso `liquidaciones.eliminar` | InformeLiq no `'borrador'`; InformeOp no `'proforma'` con ese `idInfLiq` |
 | E3 (lado X) → E4 o E5 | `InformeLiqService.emitirBorrador` (`camposLiquidacion`): `proforma.X = false`, `liquidacion.X = true`, `ciclo: 'liquidada'` si el otro lado ya estaba liquidado; InformeOp X → `'liquidado'`; desbloquea al cliente | permiso `liquidaciones.liquidar` | InformeLiq no `'borrador'`; InformeOp no `'proforma'` con ese `idInfLiq` |
@@ -544,15 +544,19 @@ resúmenes de `/migracion` (skill `modulo-reportes`).
 
 De la auditoría `docs/auditorias/baja-y-restauracion-de-operacion.md`, sin investigar:
 
-1. **`firestore.rules`:** ¿alguna regla impide borrar o reescribir `operaciones` o
-   `informesOp` según su estado, o la única guarda de negocio es la del coordinador? No se
-   relevó.
+1. ~~**`firestore.rules`:** ¿alguna regla impide borrar o reescribir `operaciones` o
+   `informesOp` según su estado, o la única guarda de negocio es la del coordinador?~~ —
+   CONTESTADA por la auditoría `docs/auditorias/cierre-de-operacion.md` (E3): ninguna. El
+   archivo no referencia `resource.data` ni `request.resource.data` en ninguna regla; la única
+   guarda de negocio es la del coordinador.
 2. **Coherencia entre `op.estado` y los InformeOp:** el código los mantiene en las mismas
    transacciones, pero no se verificó en datos si hay ops con flags que no coinciden con el
    estado de sus InformeOp. Las dos guardas de `bajaOperacionCerrada` cubren cualquiera de
    las dos divergencias.
-3. **`lockLiquidacion`:** está en la interfaz `Operacion` y la restauración lo conserva. No se
-   sabe si algo lo escribe o lo lee: puede ser un campo muerto.
+3. ~~**`lockLiquidacion`:** ¿algo lo escribe o lo lee?~~ — CONTESTADA por la misma auditoría
+   (B4): es campo muerto, sin escritores ni lectores de dominio. La restauración lo conserva y
+   la edición lo copia (está en `CAMPOS_DE_LA_EDICION`). No reusarlo (deuda en CLAUDE.md,
+   "Cierre de operación — deuda menor").
 4. **Tablero con items sin `idOperacion` coincidente** (ops viejas, o restauradas por el
    camino legado sobre otro tablero): la baja reescribe el tablero sin cambios y sin aviso
    (la restauración ahora aborta, ver arriba). No se sabe si el caso existe en datos.
@@ -611,7 +615,7 @@ en lote. Ausente o `null` = no marcada; nunca `undefined`. Diseño completo:
   entra en modo selección. Aparece una columna de checkbox, primera, y se preseleccionan las
   abiertas marcadas visibles. El tope `CierreLoteService.MAX_OPERACIONES_LOTE` se aplica al
   tildar. Un filtro no toca la selección (la acción vale sobre selección ∩ visible ∩ abierta);
-  un cambio de rango la limpia. "Revisar" corre `CierreLoteService.validar` y abre
+  un cambio de rango la limpia. "Revisar y cerrar (n)" corre `CierreLoteService.validar` y abre
   `ModalCierreLoteComponent` con los cuatro grupos; si la validación falla, no se abre. La
   revisión confirma con "Cerrar N operaciones". Reglas puras en
   `shared/utils/cierre-lote.util.ts`.

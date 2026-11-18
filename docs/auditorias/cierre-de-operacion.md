@@ -1,5 +1,7 @@
 # Auditoría — camino de cierre de una operación y los datos que lo habilitan
 
+> **Superada (2026-11-17, frente cierre en lote, `4c7c672`–`ae272f9`):** ya no valen que `cerrarOperacion` no recalcula (contradicción 1: ahora recalcula con `calcularCierre` sobre un clon y rechaza si no coincide), que muta el objeto recibido, que su pre-chequeo de InformeOp no llama a `registrarError`, que `editarOperacion` es un `set` sin relectura ni transacción (ahora es transaccional, relee, compara contra una base y toma del documento lo que no posee), que las guardas de km y multiplicadores viven sólo en el form, que no existe una marca de "lista para cerrar" (contradicción 3: existe `listaParaCerrar`) ni que `puedeCerrar` compara contra la etiqueta; quedan contestadas las preguntas sobre `valoresNuevos` desfasado en demo y sobre la escritura sostenida en `general_AAAA_MM`; siguen en pie las deudas menores que lista y que el cierre escribe todos los campos de la copia. Estado actual: CLAUDE.md ("Coordinadores cerrarOperacion / editarOperacion y el cierre en lote" y "Deuda abierta"), skill `modulo-operaciones` y `docs/disenos/cierre-en-lote.md`.
+
 Fecha: 2026-11-14 · Rama: refactor
 
 ## Alcance

@@ -796,8 +796,9 @@ Nueve de los diez restringen; el único que amplía es `operaciones.limpiarTable
 1. **Los 4 `app-btn-*`** (`shared/botones/`: agregar, editar, eliminar, leer), con inputs
    `modulo?`/`accion?` y el getter `visible`. Mantienen el fix de
    `@HostBinding('style.pointer-events')`.
-2. **`*appPermiso`** (`shared/directives/permiso.directive.ts`), **35 usos** en templates:
-   sidebar (4), botones Descargar de los tres listados CRUD, Finanzas (cuenta-entidad,
+2. **`*appPermiso`** (`shared/directives/permiso.directive.ts`), **49 usos** en templates
+   (recontado el 2026-11-17: 48 en archivos `.html` más 1 en el template inline de
+   `ControlComponent` de Legajos; antes decía 35): sidebar (13), botones Descargar de los tres listados CRUD, Finanzas (cuenta-entidad,
    cuentas, detalle-movimiento), Legajos (cargar-documentos, gestión de categorías,
    tablero), `informe-op-listado`, y Operaciones (carga-asignación,
    modal-no-disponibilidad, tablero-asignaciones, tablero-op).
@@ -836,6 +837,22 @@ no tiene cards), `vencimientos`, `papelera` y `registro-log` — los dos último
 - **5 `[ngClass]` con rol** (`pointer-events: none`): los tres botones "Visibles", el dropup
   de `tablero-legajos` y la pestaña de `cargarDoc` — más el `svg` de restaurar de
   `papelera`, donde `puedeRestaurar` mezcla regla de negocio y rol.
+
+**Brecha aceptada entre la UI y las reglas — la marca de lista para cerrar** (frente cierre en
+lote, `docs/disenos/cierre-en-lote.md`, "Permisos"):
+
+- **La UI usa `operaciones.cerrar` para marcar.** Pide ese permiso para la bandera de la fila
+  de `tablero-op`, para el interruptor "Lista para cerrar" del modal de detalle, para el modo
+  selección y para el lote.
+- **`firestore.rules` no ve ese permiso.** Evalúa por colección y acción, no por campo. Escribir
+  `listaParaCerrar` es un `update` sobre `operaciones`: para las reglas, `operaciones.editar`.
+  Un rol con editar y sin cerrar podría escribir la marca salteando la UI.
+- **Hoy no existe ese rol.** `mapaAccionCrud.cerrar` → `'editar'` (`PermisosService`), así que
+  ningún rol puede tener uno sin el otro. Aparecería si un override los separara.
+- **Se acepta.** Marcar no cierra nada: el lote valida y cierra con sus propios permisos,
+  operación por operación. Expresar un permiso por campo en las reglas no vale lo que cuesta.
+- **Si se agrega un override que separe `cerrar` de `editar` en `operaciones`, esta brecha
+  deja de ser teórica:** revisarla antes.
 
 ## Nota — `PermisoDirective` y la sesión reconciliada
 

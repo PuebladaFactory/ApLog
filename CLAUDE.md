@@ -756,7 +756,7 @@ Los módulos con operatorias que afectan varias entidades de forma atómica (alt
 
 **Distinción clave (cuántas entradas de log deja un gesto, tal como está en el código):**
 - *CRUD por entidad y sus cascadas* (Choferes/Clientes/Proveedores con vehículos y legajo, y sus bajas/restauraciones con papelera): **una entrada por escritura real** (un `agregarAlBatch` por cada entidad tocada), todas en el mismo batch — atomicidad sin perder granularidad (skill `subsistema-log`, "Granularidad de LOG preservada" y Frente 2).
-- *Operatoria compleja de Operaciones* (`altaDesdeAsignacion`, `bajaOperacion`, `bajaOperacionCerrada`, `cerrarOperacion`, `restaurarOperacion`): **una entrada por gesto** (la acción principal del usuario), puesta por el coordinador; los movimientos derivados (tablero, InformeOp, resúmenes, comisiones) no loguean por separado y las piezas no loguean. Excepción vigente: `editarOperacion` deja dos entradas, EDITAR de la operación y EDITAR del tablero (las dos las pone el coordinador; el item se arma con `AsignacionService.actualizarItemEnLista`).
+- *Operatoria compleja de Operaciones* (`altaDesdeAsignacion`, `bajaOperacion`, `bajaOperacionCerrada`, `cerrarOperacion`, `restaurarOperacion`): **una entrada por gesto** (la acción principal del usuario), puesta por el coordinador; los movimientos derivados (tablero, InformeOp, resúmenes, comisiones) no loguean por separado y las piezas no loguean. Excepción vigente: `editarOperacion` deja dos entradas, EDITAR de la operación y EDITAR del tablero (las dos las pone el coordinador; el item se arma con `AsignacionService.actualizarItemEnLista`). El cierre en lote no es un gesto con entrada propia: deja un CERRAR por operación cerrada (el de `cerrarOperacion`, con el texto "Cierre de Operación — en lote") y un ERROR por cada falla; el lote en sí no loguea.
 
 **Reglas:**
 - **Log:** según el caso de arriba. En Operaciones, el log vive en el método coordinador, no en las piezas.
@@ -836,6 +836,105 @@ dispara ni por las entidades secundarias que toca.
   en la baja de una cerrada~~ — RESUELTO en el Frente Vendedores: la baja
   de una cerrada escribe `escriturasBaja` sobre `comisionesVenta`.
 
+#### Coordinadores cerrarOperacion / editarOperacion y el cierre en lote (Operaciones)
+
+Frente cierre en lote (terminado el 2026-11-17; diseño y registro:
+`docs/disenos/cierre-en-lote.md`). Detalle de pantallas y contratos: skill `modulo-operaciones`.
+
+- **`cerrarOperacion(op, base, msj?)`** (E1 → E2) **exige la base y recalcula y compara antes de
+  escribir.** En orden:
+  1. pre-chequeo de InformeOp no anulado (consulta, fuera de la transacción);
+  2. `validarCierre` sobre el objeto recibido: ciclo `'abierta'`, sin banderas de proforma ni
+     liquidación, sin `resumenProcesado`; `km` y multiplicadores números finitos (0 vale;
+     `null`, `undefined` y `''` no); y **recálculo comparado**: `calcularCierre` sobre un
+     `structuredClone` tiene que dar el mismo `valoresNuevos` que trae el objeto (no escribe
+     lo recalculado);
+  3. `armarCierre`, que arma las escrituras sin mutar `op`;
+  4. en la transacción: relee la operación y compara contra `base` los campos de
+     `CAMPOS_AJENOS_AL_CIERRE` (si alguien la editó en el medio, rechaza en vez de pisar);
+     después, las guardas de ciclo y `resumenProcesado`, y el log CERRAR.
+
+  Todo rechazo pasa por `registrarError`. `base` es obligatoria a propósito: un parámetro
+  opcional sería una renuncia silenciosa a la protección para un caller futuro. Los tres
+  callers y su base:
+  - `ModalDetalleOpComponent.cerrarOperacion`: `opOriginal`;
+  - `GeneradorOperacionesService.cerrar`: un `structuredClone` tomado antes de tocar km y
+    `adExtra`;
+  - `CierreLoteService.ejecutar`: la copia fresca del listener, como op y como base.
+
+  `validarCierre` es exactamente `rechazoCierre(op)?.mensaje`: `rechazoCierre` da el mismo
+  rechazo con el motivo tipado (`MotivoRechazoCierre`) que usa el lote.
+- **`editarOperacion(op, base, msj?)` es transaccional, relee y toma del documento los campos
+  que no posee.**
+  - Antes de la transacción: `guardaDisponibilidadEdicion`.
+  - En la transacción: relee la operación (no existe → rechazo); el ciclo del documento tiene
+    que ser el de la copia; compara `base` contra el documento en `CAMPOS_DE_LA_EDICION`
+    (edición contra edición: rechaza si difiere); relee el tablero.
+  - Escribe la copia con `CAMPOS_TOMADOS_DEL_DOCUMENTO` tomados del releído
+    (`tomarDelDocumento`: una operación que pasó a proforma mientras se editaba conserva sus
+    banderas) y la marca calculada con `marcaResultante`.
+  - Caller único: `ModalDetalleOpComponent.guardarEdicion`, con `opOriginal`.
+- **Las listas de campos de `shared/utils/cierre-op.util.ts`. Leer antes de agregar un campo a
+  `Operacion`.** La edición reemplaza el documento entero, así que cada campo de primer nivel
+  (salvo `idOperacion`, que no se persiste) tiene que estar en **exactamente una** de tres
+  listas, según qué hace la edición con él:
+  - `CAMPOS_DE_LA_EDICION`: lo escribe desde la copia y lo compara contra la base. Son casi
+    todos, también los que el form no muestra (fecha, chofer, tarifas base manuales…), porque
+    otros escritores los tocan y la edición los reescribe igual.
+  - `CAMPOS_TOMADOS_DEL_DOCUMENTO`: no los administra; los toma del documento releído
+    (`estado`, `informeOpCliente/Chofer`, `resumenProcesado`).
+  - `CAMPOS_CALCULADOS_EN_LA_EDICION`: ni se copian ni se toman, se calculan (`listaParaCerrar`,
+    con `marcaResultante`).
+
+  **El chequeo de tipos `CamposSinClasificar`** hace que el archivo no compile si un campo de
+  `Operacion` no está en ninguna de las tres, y el error nombra el campo. **Por qué existe:** un
+  campo sin clasificar se escribiría desde una copia posiblemente vieja sin que nadie lo
+  compare, que es la pérdida silenciosa de una edición que el frente cerró. Meterlo en
+  cualquier lista para que compile es decidir su semántica: elegir la que describe lo que la
+  edición hace con él.
+
+  **Hay una cuarta lista que el compilador no pide:** `CAMPOS_AJENOS_AL_CIERRE`, los campos que
+  `cerrarOperacion` reescribe sin poseerlos y compara contra la base. El cierre escribe la copia
+  entera (deuda "El cierre escribe campos que no posee"), así que un campo nuevo también pasa
+  por el cierre. Si otro gesto puede cambiarlo, va en esta lista; si no, se dice por qué en el
+  comentario de la lista.
+- **La marca `listaParaCerrar`** (`MarcaListaParaCerrar { usuario: email, instante: ISO }` o
+  `null`; ausente se lee como no marcada; nunca `undefined`) es la declaración del usuario de
+  que una operación abierta está lista para el cierre en lote.
+  - **Es juicio, no factibilidad:** no habilita ni impide cerrar. Decide en qué grupo de la
+    revisión cae la operación y alimenta la guarda de marca del lote.
+  - **La ponen sólo gestos explícitos,** con el permiso `operaciones.cerrar`:
+    - la bandera de la fila de `tablero-op` (`OperacionService.marcarListaParaCerrar`:
+      escritura parcial del campo y EDITAR propio);
+    - el interruptor del modal de detalle en modo `editar`, que viaja dentro de
+      `editarOperacion`.
+  - **La borran:**
+    - `editarOperacion`, con `marcaResultante`: una marca heredada se borra si `valoresNuevos`
+      cambió por algo que no sea sólo `documentacion`;
+    - `restaurarOperacion` (su cuarto reset).
+  - **Nace `null` en el alta, y el cierre la conserva.**
+  - **Pendiente:** la herramienta de recálculo de tarifas, cuando se porte, también tiene que
+    borrarla (ver "Deuda abierta").
+  - **Criterio fijado para la alerta futura** "operaciones sin datos de cierre a X días": ciclo
+    `'abierta'`, antigüedad por `fecha` y marca ausente o `null`.
+- **Cierre en lote.** Se entra desde `tablero-op`, con el botón "Cerrar en lote"
+  (`operaciones.cerrar`). Los pasos:
+  1. **Selección:** entra en modo selección y preselecciona las abiertas marcadas visibles. El
+     tope `CierreLoteService.MAX_OPERACIONES_LOTE` (100) se aplica al tildar.
+  2. **Validación:** "Revisar y cerrar (n)" llama a `CierreLoteService.validar`, que no
+     escribe: usa las reglas del cierre individual y `armarCierre` en seco.
+  3. **Revisión:** `ModalCierreLoteComponent` muestra cuatro grupos. Los avisos nunca
+     bloquean; las sin marcar entran sólo con el tilde de su grupo.
+  4. **Ejecución:** `CierreLoteService.ejecutar` va **en serie y llama a `cerrarOperacion`
+     una vez por operación.** No reimplementa, no rodea ni replica ninguna regla del
+     coordinador: si el lote necesita una regla que el coordinador no tiene, falta en el
+     coordinador.
+
+  Cada operación termina cerrada, con fallo, omitida o sin procesar. Hay Detener, y tres
+  fallas seguidas cortan el lote. No hay bloqueo entre pestañas: la relectura y la base son el
+  lock. La justificación del tope de 100 y de que no haya pausa ni bloqueo es la medición de
+  contención del bloque 7 de la spec.
+
 ## Conocimiento por módulo
 
 El detalle de cada módulo y subsistema vive en skills que se cargan cuando corresponde, no en
@@ -870,8 +969,17 @@ Deuda técnica activa. Actualizar cuando se salda.
 - **Herramienta de recálculo de tarifas (sólo en `main`)** — existe en producción (`98edb35`) y no en `refactor`; hay que reimplementarla sobre el modelo nuevo porque `RefTarifaAplicada` queda congelada al cerrar y una tarifa con vigencia retroactiva no corrige las operaciones ya cerradas. **Al portarla, tiene que poner en `null` la marca `listaParaCerrar` de cada operación abierta cuyo `valoresNuevos` reescriba:** deja documento y cálculo sincronizados, así que la comparación del cierre no la detecta y el lote cerraría valores que nadie revisó (`docs/disenos/cierre-en-lote.md`, "Quién pone y quién borra la marca"). Detalle: skill `migracion-vantruck`.
 - **Baja y restauración de operaciones — pendientes chicos** — la guarda "el tablero no tiene el item" de `restaurarOperacion` quedó sin probar (falla cerrada; probablemente aparezca en la migración); ops cerradas con `resumenProcesado` falsy (legado) no restan en la baja pero suman al recerrar (verificar si existen, se corrige con el Recálculo de `/migracion`); dos títulos distintos para el éxito de la baja y el tacho de `informe-op-listado` sin deshabilitar mientras `guardando`. Detalle: skill `modulo-operaciones`.
 - **`timestamp` del tablero al anular o reactivar un item** — el camino nuevo no lo actualiza (el legado, `AsignacionService.reactivarItem`, ya eliminado, sí lo hacía). **Antes de arreglarlo, verificar qué lee ese `timestamp`:** si algo lo usa para invalidar caché, una baja o una restauración son invisibles para ese mecanismo. Detalle: skill `modulo-operaciones`.
-- **Preguntas abiertas de baja y restauración** — si `firestore.rules` impone algo según el estado de la op; coherencia en datos entre `op.estado` y los InformeOp; `lockLiquidacion` (en la interfaz, la restauración lo conserva, nadie sabe si se lee o escribe: posible campo muerto); items del tablero sin `idOperacion` coincidente. Detalle: skill `modulo-operaciones`.
-- **Cierre de operación — deuda menor fuera del frente cierre en lote** (auditoría `docs/auditorias/cierre-de-operacion.md`): `lockLiquidacion` es campo muerto confirmado (declarado en `Operacion`, sin escritores ni lectores en `src/`, `functions/src` ni `firestore.rules`; no reusarlo para otra cosa); queda un `console.log` en `ModalDetalleOpComponent.ngOnInit`; el Swal de confirmación de `ModalDetalleOpComponent.cerrarOperacion` dice "Guardar" en el botón; el JSDoc de ese mismo método dice "registro de tarifa eventual best-effort" y el coordinador lo hace atómico; los `errores` que devuelve `ValoresTarifaService.calcularCierre` se descartan sin registro en `ModalDetalleOpComponent.recalcular` y `GeneradorOperacionesService.cerrar`; `TableroOpComponent.puedeEditar` y `puedeEliminar` comparan contra la etiqueta de la fila, no contra `estado.ciclo` (`puedeCerrar` ya compara contra el ciclo desde el bloque 4 del frente).
+- **Preguntas abiertas de baja y restauración** — coherencia en datos entre `op.estado` y los InformeOp; items del tablero sin `idOperacion` coincidente. (Dos preguntas que figuraban acá las contestó la auditoría `docs/auditorias/cierre-de-operacion.md`: `firestore.rules` no impone nada según el estado de la op —no referencia `resource.data` ni `request.resource.data` en ninguna regla—, y `lockLiquidacion` es campo muerto, ver la entrada siguiente.) Detalle: skill `modulo-operaciones`.
+- **Cierre de operación — deuda menor fuera del frente cierre en lote**, que quedó sin tocar a propósito (auditoría `docs/auditorias/cierre-de-operacion.md`):
+  - `lockLiquidacion` es campo muerto confirmado: está declarado en `Operacion` y no tiene escritores ni lectores de dominio en `src/`, `functions/src` ni `firestore.rules`. Sólo figura en `CAMPOS_DE_LA_EDICION`, que lo copia y lo compara si un documento lo tuviera. No reusarlo para otra cosa.
+  - Queda un `console.log` en `ModalDetalleOpComponent.ngOnInit`.
+  - El Swal de confirmación de `ModalDetalleOpComponent.cerrarOperacion` dice "Guardar" en el botón.
+  - El JSDoc de ese mismo método dice "registro de tarifa eventual best-effort", y el coordinador lo hace atómico.
+  - Los `errores` que devuelve `ValoresTarifaService.calcularCierre` se descartan sin registro en `ModalDetalleOpComponent.recalcular` y en `GeneradorOperacionesService.cerrar`.
+  - `TableroOpComponent.puedeEditar` y `puedeEliminar` comparan contra la etiqueta de la fila, no contra `estado.ciclo` (`puedeCerrar` ya compara contra el ciclo desde el bloque 4 del frente).
+  - **Los dos mensajes de 1.1 quedaron sin decidir.** Sin valores calculables, `validarCierre` rechaza con `MENSAJE_SIN_VALORES` sin los `errores` del recálculo. Las dos `tarifaAplicada*` nulas sin ser eventual salen por el `throw` de `ResumenOpFactoryService` dentro de `armarCierre`, no por una guarda con su motivo. La spec proponía otros textos y no se aplicaron para no cambiar lo que ve el cierre individual (`docs/disenos/cierre-en-lote.md`, 1.1).
+- **El rechazo del coordinador no está tipado** (frente cierre en lote, bloque 7) — `cerrarOperacion` devuelve sus rechazos como texto. Por eso el lote no puede distinguir "otra pestaña ya la cerró" de una falla real. Una operación cerrada desde otra pestaña sale como omitida sólo si el listener ya trajo el cierre; si no, la rechaza el coordinador (InformeOp existente o relectura cerrada) y cuenta como fallo. **Consecuencia:** dos lotes sobre selecciones superpuestas pueden cortar por tres fallas seguidas con el texto "red, permisos o contención", que ahí es un diagnóstico equivocado. No se pierde nada (lo cerrado queda cerrado, el resto abierto y sin cambios) y un segundo intento lo resuelve. **Arreglo, si alguna vez molesta:** que `cerrarOperacion` devuelva un motivo distinguible cuando encuentra la operación ya cerrada, y que el lote lo cuente como omisión. No replicar la regla en el lote. Detalle: `docs/disenos/cierre-en-lote.md`, bloque 7.
+- **El lote no emite el evento "se cerraron N operaciones"** — se dejó afuera a propósito porque es aditivo y no existe la capa de eventos. **Cuando exista**, el lugar es el final de `CierreLoteService.ejecutar`, con el `ResumenEjecucionLote`: cantidad de cerradas, fallas y omitidas. No va por operación: cada cierre ya deja su CERRAR en `registroLog`. Detalle: `docs/disenos/cierre-en-lote.md`, "Fuera de alcance".
 - **El cierre escribe campos que no posee** — `OperacionService.cerrarOperacion` escribe todos los campos de primer nivel de la copia que recibe (km, multiplicadores, documentación, etc.), no sólo los suyos (`estado`, `resumenProcesado`, `informeOpCliente/Chofer`). La dirección de fondo es que los dos coordinadores escriban sólo lo que poseen y tomen el resto del documento releído; `editarOperacion` ya lo hace (bloque 2 del frente cierre en lote): toma `estado`, `informeOpCliente/Chofer` y `resumenProcesado` del documento releído (`CAMPOS_TOMADOS_DEL_DOCUMENTO`) y compara los que escribe contra la base que le pasa el caller (`CAMPOS_DE_LA_EDICION`, `shared/utils/cierre-op.util.ts`). El cierre no puede todavía porque en modo `cerrar` **es** el guardado del form de `ModalDetalleOpComponent`: lo que el usuario tipea ahí nunca pasa por `editarOperacion`. Arreglo real, frente propio: desacoplar guardar de cerrar en el modal. Mientras tanto la protección es la concurrencia optimista de `cerrarOperacion` (base obligatoria, `CAMPOS_AJENOS_AL_CIERRE`; `docs/disenos/cierre-en-lote.md`, 1.5). **No "arreglar" la asimetría haciendo que el cierre tome esos campos de la relectura:** descartaría lo que el usuario acaba de cargar en el modal.
 - **Deuda menor del tablero de asignaciones** — el borrador del tablero se pierde con F5. Detalle: skill `modulo-operaciones`.
 - **operaciones-editor / Tarifas** — estilos SCSS de tarifa duplicados sin consolidar, y el patrón `@if` obligatorio para bindear tarifas nullable. Detalle: skill `modulo-operaciones`.
@@ -901,5 +1009,5 @@ Deuda técnica activa. Actualizar cuando se salda.
 - **Generador y datos de demo** — en eventuales el pago al chofer puede superar el cobro y la limpieza no toca Storage. Detalle: skill `herramientas-demo`.
 - **Tras Lazy loading + fechas** — el `<h1>` sin cerrar de `index.html` envuelve toda la app y `src/test.ts` quedó como resto sin uso. Detalle: skill `lazy-loading-y-fechas`.
 - **Tras Ficha de entidad** — ng-bootstrap 15 sobre Angular 20 falla en runtime con `hostDirectives` (NG0309) y quedan anonimizadores de prueba sin uso. Detalle: skill `ficha-entidad`.
-- **CHANGELOG con huecos** — 18 de los últimos 25 commits (al 2026-11-04) no tienen entrada: el frente no-disponibilidad completo, papelera y restauración, tooling y documentación. Antes de completarlo hay que decidir dos cosas: la granularidad (una entrada por commit o una por frente) y si el archivo aporta hoy algo que no esté ya en las skills y en los mensajes de commit.
+- **CHANGELOG con huecos** — 18 de los últimos 25 commits (al 2026-11-04) no tienen entrada: el frente no-disponibilidad completo, papelera y restauración, tooling y documentación. Antes de completarlo hay que decidir dos cosas: la granularidad (una entrada por commit o una por frente) y si el archivo aporta hoy algo que no esté ya en las skills y en los mensajes de commit. **Precedente para esa decisión:** el frente cierre en lote (2026-11-17) tiene **una sola entrada para todo el frente** ("Frente cierre de operaciones en lote"), no una por commit. Es la forma que mejor le cupo a un trabajo de ocho bloques. No completa lo viejo ni decide la deuda: sirve de ejemplo concreto para cuando se decida.
 - **Nombre de entidad como enlace a la ficha (frente futuro)** — el pedido F7 del cliente, ampliado a ≈ 34 plantillas, con análisis de riesgos y etapas ya hecho. Detalle: skill `ficha-entidad`.

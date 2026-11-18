@@ -826,8 +826,8 @@ export class OperacionService implements OnDestroy {
   }
 
   /** Pone o saca la marca de "lista para cerrar" como gesto suelto, sin
-   *  edición de por medio (frente cierre en lote, bloque 3; caller futuro: el
-   *  toggle de la fila de tablero-op, bloque 4). Transacción: relee la
+   *  edición de por medio (frente cierre en lote, bloque 3; caller: la bandera
+   *  de la fila de tablero-op, TableroOpComponent, bloque 4). Transacción: relee la
    *  operación y exige ciclo 'abierta'. Escribe SÓLO el campo, con una
    *  escritura parcial: reescribir el documento entero reintroduciría la
    *  pérdida de una edición concurrente que cierran los bloques 1 y 2.
