@@ -17,7 +17,7 @@ import { PermisosService } from 'src/app/servicios/permisos/permisos.service';
 import { EdicionEntidadService, EntidadEditable } from 'src/app/servicios/ficha-entidad/edicion-entidad.service';
 import { nivelesHabilitados } from 'src/app/interfaces/tarifa-habilitada';
 import {
-  ContextoTarifaFicha, LadoTarifaFicha, TarifasFicha, filaTarifaFicha, filasTarifasFicha,
+  ContextoTarifaFicha, LadoTarifaFicha, TarifasFicha, filaLineaFicha, filasLineasFicha,
 } from './ficha-tarifas/ficha-tarifas.util';
 import {
   CLASE_ESTADO_LEGAJO, ETIQUETA_ESTADO_LEGAJO, FilaChoferFicha, MODULO_FICHA, TipoFicha, contactoLegible, cuitLegible,
@@ -306,15 +306,15 @@ export class FichaEntidadComponent implements OnInit, OnDestroy {
       nombreCliente,
     };
     if (this.tipo === 'cliente') {
-      personalizadas = filasTarifasFicha(this.tarifarioService.getTarifasPersonalizadasCabeza(idDueño), ctx);
+      personalizadas = filasLineasFicha(this.tarifarioService.getLineasPersonalizadasHoy(idDueño), ctx);
     }
-    const general = this.tarifarioService.getTarifaGeneralCabeza();
+    const general = this.tarifarioService.getLineaGeneralHoy();
     return {
       niveles,
       heredadoDe,
-      general: general ? filaTarifaFicha(general, ctx) : null,
+      general: general ? filaLineaFicha(general, ctx) : null,
       personalizadas,
-      especiales: filasTarifasFicha(this.tarifarioService.getTarifasEspecialesCabeza(idDueño), ctx),
+      especiales: filasLineasFicha(this.tarifarioService.getLineasEspecialesHoy(idDueño), ctx),
     };
   }
 

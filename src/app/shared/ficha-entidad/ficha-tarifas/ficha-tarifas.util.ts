@@ -2,6 +2,7 @@ import { NivelHabilitado } from 'src/app/interfaces/tarifa-habilitada';
 import { AdicionalKmValores, KmDistancia, Tarifa } from 'src/app/interfaces/tarifa';
 import { TarifaEspecial } from 'src/app/interfaces/tarifa-especial';
 import { fechaLegible } from 'src/app/shared/utils/fecha.util';
+import { LineaVigenteHoy } from 'src/app/shared/utils/vigencia-tarifa.util';
 
 /** Qué lado de la tarifa le corresponde a la entidad de la ficha (FI7). */
 export type LadoTarifaFicha = 'cliente' | 'chofer' | 'proveedor';
@@ -61,6 +62,12 @@ export interface FilaTarifaFicha {
   alcance: string | null;
   /** Valores del lado de la entidad, para "Ver valores" (FI7). */
   detalle: DetalleTarifaFicha;
+  /** "Programada desde dd/mm/aaaa" / "Rige desde dd/mm/aaaa"
+   *  (lineaVigenteHoy); null si la cabeza del linaje ya rige. */
+  marca: string | null;
+  /** Valores de la versión programada, para "Ver programada"; null salvo con
+   *  marca 'programada' (con 'rigeDesde' la fila ya muestra la cabeza). */
+  detalleProgramada: DetalleTarifaFicha | null;
 }
 
 /** Lo que muestra la pestaña Tarifas de una entidad. */
@@ -194,12 +201,24 @@ export function filaTarifaFicha(tarifa: Tarifa | TarifaEspecial, ctx: ContextoTa
     categorias: categoriasDe(tarifa),
     alcance,
     detalle: detalleTarifaFicha(tarifa, ctx),
+    marca: null,
+    detalleProgramada: null,
+  };
+}
+
+/** Un linaje como renglón de la ficha (frente vigencia de tarifas, punto 1):
+ *  la vigente hoy, con la marca de la programada y sus valores aparte. */
+export function filaLineaFicha<T extends Tarifa | TarifaEspecial>(linea: LineaVigenteHoy<T>, ctx: ContextoTarifaFicha): FilaTarifaFicha {
+  return {
+    ...filaTarifaFicha(linea.vigenteHoy, ctx),
+    marca: linea.marca?.texto ?? null,
+    detalleProgramada: linea.marca?.tipo === 'programada' ? detalleTarifaFicha(linea.cabeza, ctx) : null,
   };
 }
 
 /** Renglones por nombre (las vigentes de una entidad pueden ser varias). */
-export function filasTarifasFicha(tarifas: (Tarifa | TarifaEspecial)[], ctx: ContextoTarifaFicha): FilaTarifaFicha[] {
-  return tarifas
-    .map(t => filaTarifaFicha(t, ctx))
+export function filasLineasFicha<T extends Tarifa | TarifaEspecial>(lineas: LineaVigenteHoy<T>[], ctx: ContextoTarifaFicha): FilaTarifaFicha[] {
+  return lineas
+    .map(l => filaLineaFicha(l, ctx))
     .sort((a, b) => a.nombre.localeCompare(b.nombre));
 }

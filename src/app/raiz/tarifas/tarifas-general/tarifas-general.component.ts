@@ -4,6 +4,7 @@ import { ConIdType } from 'src/app/interfaces/conId';
 import { Tarifa } from 'src/app/interfaces/tarifa';
 import { TarifarioService } from 'src/app/servicios/tarifario/tarifario.service';
 import { deltaTarifa, textoAumentoTarifa } from 'src/app/shared/utils/historial-tarifa.util';
+import { LineaVigenteHoy, avisoEncadenaSobreProgramada } from 'src/app/shared/utils/vigencia-tarifa.util';
 import { TarifaFormData } from 'src/app/servicios/tarifario/tarifa-factory.service';
 import { TarifaGuardadoService } from 'src/app/servicios/tarifario/tarifa-guardado.service';
 import { PermisosService } from 'src/app/servicios/permisos/permisos.service';
@@ -16,7 +17,13 @@ import { PermisosService } from 'src/app/servicios/permisos/permisos.service';
 })
 export class TarifasGeneralComponent implements OnInit, OnDestroy {
 
+  /** La General vista hoy (frente vigencia de tarifas, punto 1): se muestra
+   *  la vigente hoy (tarifaVigente) con la marca de la programada; "Editar" y
+   *  "Aumentar" encadenan sobre la cabeza. Sin programada son la misma. */
+  linea: LineaVigenteHoy<ConIdType<Tarifa>> | null = null;
   tarifaVigente: ConIdType<Tarifa> | null = null;
+  /** En la vista: true muestra la programada en vez de la vigente hoy. */
+  verProgramada = false;
   modo: 'vista' | 'form' | 'aumento' | 'historial' = 'vista';
   puedeEditar = false;
   guardando = false;
@@ -42,7 +49,9 @@ export class TarifasGeneralComponent implements OnInit, OnDestroy {
     this.tarifarioService.tarifas$
       .pipe(takeUntil(this.destroy$))
       .subscribe(() => {
-        this.tarifaVigente = this.tarifarioService.getTarifaGeneralCabeza() ?? null;
+        this.linea = this.tarifarioService.getLineaGeneralHoy();
+        this.tarifaVigente = this.linea?.vigenteHoy ?? null;
+        if (this.linea?.marca?.tipo !== 'programada') { this.verProgramada = false; }
       });
   }
 
@@ -51,18 +60,33 @@ export class TarifasGeneralComponent implements OnInit, OnDestroy {
     this.destroy$.complete();
   }
 
+  /** Sobre qué versión se encadenan "Editar" y "Aumentar": la cabeza. */
+  get cabeza(): ConIdType<Tarifa> | null {
+    return this.linea?.cabeza ?? null;
+  }
+
+  /** La que se ve en la vista: la vigente hoy, o la programada si se pidió. */
+  get tarifaMostrada(): ConIdType<Tarifa> | null {
+    return this.verProgramada ? this.cabeza : this.tarifaVigente;
+  }
+
+  /** Aviso del form: encadena sobre la programada, no sobre la que se ve. */
+  get avisoEncadena(): string | null {
+    return avisoEncadenaSobreProgramada(this.linea?.marca ?? null);
+  }
+
   crear(): void {
     this.modo = 'form';
   }
 
   editar(): void {
-    if (!this.tarifaVigente) return;
+    if (!this.cabeza) return;
     this.modo = 'form';
   }
 
   async onGuardado(formData: TarifaFormData): Promise<void> {
     this.guardando = true;
-    const ok = await this.tarifaGuardadoService.guardarTarifa(formData, this.tarifaVigente);
+    const ok = await this.tarifaGuardadoService.guardarTarifa(formData, this.cabeza);
     this.guardando = false;
     if (ok) { this.modo = 'vista'; }
   }
@@ -72,13 +96,13 @@ export class TarifasGeneralComponent implements OnInit, OnDestroy {
   }
 
   aumentar(): void {
-    if (!this.tarifaVigente) return;
+    if (!this.cabeza) return;
     this.modo = 'aumento';
   }
 
   async onAumentoGuardado(formData: TarifaFormData): Promise<void> {
     this.guardando = true;
-    const ok = await this.tarifaGuardadoService.guardarTarifa(formData, this.tarifaVigente, 'Aumento aplicado');
+    const ok = await this.tarifaGuardadoService.guardarTarifa(formData, this.cabeza, 'Aumento aplicado');
     this.guardando = false;
     if (ok) { this.modo = 'vista'; }
   }

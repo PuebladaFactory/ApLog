@@ -63,8 +63,11 @@ export class TarifaFactoryService {
   }
 
   /** Nueva versión: mismos datos de identidad (nivel/idEntidadDueño) que la anterior,
-   *  valores nuevos del form, fecha de vigencia hoy. versionAnteriorId apunta al id
-   *  de la tarifa que reemplaza, para reconstruir el linaje en el historial. */
+   *  valores nuevos del form, vigencia desde `data.vigenciaDesde` si viene (input
+   *  sólo de dev) o, si no, hoy (crearTarifa). La guarda de fecha (al menos un día
+   *  después de la anterior) la aplica TarifarioService.versionarEnTransaccion, no
+   *  el factory. versionAnteriorId apunta al id de la tarifa que reemplaza, para
+   *  reconstruir el linaje en el historial. */
   nuevaVersion(anterior: Tarifa, data: TarifaFormData): Omit<Tarifa, 'idTarifa'> {
     return this.crearTarifa(
       { ...data, nivel: anterior.nivel, idEntidadDueño: anterior.idEntidadDueño, modoTarifacion: anterior.modoTarifacion },

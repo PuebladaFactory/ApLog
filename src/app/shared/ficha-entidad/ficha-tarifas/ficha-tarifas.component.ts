@@ -3,7 +3,9 @@ import { FilaTarifaFicha, TarifasFicha } from './ficha-tarifas.util';
 
 /**
  * Pestaña "Tarifas" de la ficha (chofer, proveedor y cliente): niveles
- * habilitados y tarifas vigentes HOY (F3 (b)). "Ver valores" despliega debajo
+ * habilitados y tarifas vigentes HOY (F3 (b)); si el linaje tiene una
+ * versión programada, la marca y "Ver programada" con sus valores (frente
+ * vigencia de tarifas). "Ver valores" despliega debajo
  * del renglón el detalle del lado de la entidad (FI7, FichaTarifaDetalle).
  * "Ver en Tarifas" emite la pestaña de destino y el contenedor cierra la ficha
  * y navega. Solo presentación.
@@ -22,6 +24,9 @@ export class FichaTarifasComponent {
 
   /** idTarifa de los renglones con el detalle desplegado. */
   abiertas = new Set<string>();
+  /** idTarifa (de la vigente hoy) de los renglones con el detalle de su
+   *  versión programada desplegado. */
+  programadasAbiertas = new Set<string>();
 
   habilitado(nivel: string): boolean {
     return (this.tarifas.niveles as string[]).includes(nivel);
@@ -37,6 +42,14 @@ export class FichaTarifasComponent {
       this.abiertas.delete(idTarifa);
     } else {
       this.abiertas.add(idTarifa);
+    }
+  }
+
+  alternarProgramada(idTarifa: string): void {
+    if (this.programadasAbiertas.has(idTarifa)) {
+      this.programadasAbiertas.delete(idTarifa);
+    } else {
+      this.programadasAbiertas.add(idTarifa);
     }
   }
 }

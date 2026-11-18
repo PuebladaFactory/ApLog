@@ -45,11 +45,17 @@
                     </div>
                 }
                 <div class="row row-cols-1 row-cols-md-3 g-3 mb-3">
-                    @for (t of tarifas; track t) {
+                    @for (l of tarifas; track l.cabeza.idTarifa) {
+                        @let t = l.vigenteHoy;
                         <div class="col">
                             <div class="card">
                                 <div class="card-body">
                                     <h5 class="card-title">{{ t.nombre }}</h5>
+                                    @if (l.marca) {
+                                        <p class="card-text">
+                                            <span class="badge bg-warning text-dark">{{ l.marca.texto }}</span>
+                                        </p>
+                                    }
                                     @if (t.entidadTipo !== "cliente") {
                                         <p class="card-text">
                                             {{
@@ -64,7 +70,7 @@
                                     }
                                     <button
                                         class="btn btn-sm btn-primary"
-                                        (click)="ver(t)"
+                                        (click)="ver(l)"
                                     >
                                         Ver
                                     </button>
@@ -80,14 +86,30 @@
                 }
             </div>
         }
-        @if (modo === "viewer" && tarifaSeleccionada) {
+        @if (modo === "viewer" && tarifaMostrada; as mostrada) {
             <div class="">
+                @if (lineaSeleccionada?.marca; as marca) {
+                  <div class="alert alert-warning d-flex align-items-center gap-2">
+                    @if (marca.tipo === 'programada') {
+                      <span>
+                        {{ marca.texto }}.
+                        {{ verProgramada ? 'Se muestra la programada.' : 'Se muestra la que rige hoy.' }}
+                        "Editar" y "Aumentar" encadenan sobre la programada.
+                      </span>
+                      <button class="btn btn-sm btn-outline-dark ms-auto" (click)="verProgramada = !verProgramada">
+                        {{ verProgramada ? 'Ver la que rige hoy' : 'Ver la programada' }}
+                      </button>
+                    } @else {
+                      <span>{{ marca.texto }}: todavía no rige.</span>
+                    }
+                  </div>
+                }
                 <app-tarifa-especial-viewer
-                    [tarifa]="tarifaSeleccionada"
+                    [tarifa]="mostrada"
                     [nombreClienteAlcance]="
-                        tarifaSeleccionada.alcance.tipo === 'entidadCliente'
+                        mostrada.alcance.tipo === 'entidadCliente'
                             ? nombreClientePorId(
-                                  tarifaSeleccionada.alcance.idCliente
+                                  mostrada.alcance.idCliente
                               )
                             : null
                     "
@@ -125,6 +147,8 @@
                         <button
                             class="btn btn-outline-danger ms-2"
                             (click)="darDeBaja()"
+                            [disabled]="!!motivoSinBaja"
+                            [title]="motivoSinBaja ?? ''"
                         >
                             Dar de baja
                         </button>
@@ -135,6 +159,9 @@
                     >
                         Ver historial
                     </button>
+                    @if (puedeEditar && motivoSinBaja) {
+                      <div class="form-text">No se puede dar de baja: {{ motivoSinBaja }}</div>
+                    }
                 </div>
             </div>
         }
@@ -229,6 +256,9 @@
             </div>
         }
         @if (modo === "form") {
+            @if (tarifaSeleccionada && avisoEncadena) {
+              <div class="alert alert-warning">{{ avisoEncadena }}</div>
+            }
             <app-tarifa-especial-form
                 [entidadTipo]="entidadTipo"
                 [idEntidadDueño]="entidadSeleccionada.id"
@@ -240,6 +270,9 @@
             </app-tarifa-especial-form>
         }
         @if (modo === "aumento" && tarifaSeleccionada) {
+            @if (tarifaSeleccionada && avisoEncadena) {
+              <div class="alert alert-warning">{{ avisoEncadena }}</div>
+            }
             <app-tarifa-especial-aumento
                 [tarifa]="tarifaSeleccionada"
                 [cargando]="guardando"
@@ -278,7 +311,7 @@
                     <app-tarifa-especial-form
                         [entidadTipo]="entidadTipo"
                         [idEntidadDueño]="entidadDestino.id"
-                        [tarifaPlantilla]="tarifaSeleccionada"
+                        [tarifaPlantilla]="tarifaMostrada ?? tarifaSeleccionada"
                         [cargando]="guardando"
                         (guardar)="onDuplicarGuardado($event)"
                         (cancelar)="onDuplicarCancelado()"

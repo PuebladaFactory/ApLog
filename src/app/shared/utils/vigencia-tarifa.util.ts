@@ -30,7 +30,9 @@
  *     activa sin sucesora (cabezaDelLinaje);
  *   - VIGENTE HOY: qué rige hoy → vigentesEnFecha(versiones, hoyNegocio());
  *   - VIGENTE A UNA FECHA: qué regía el día de la operación → vigentesEnFecha.
- *  Coinciden salvo cuando la cabeza está PROGRAMADA (vigenciaDesde futura). */
+ *  Coinciden salvo cuando la cabeza está PROGRAMADA (vigenciaDesde futura).
+ *  Las pantallas que muestran "lo actual" ven cada linaje con lineaVigenteHoy:
+ *  la vigente hoy, la cabeza y la marca de la programada. */
 
 import { FechaNegocio, fechaLegible, sumarDias } from './fecha.util';
 
@@ -169,4 +171,71 @@ export function rechazoVigenciaNueva(
 /** true si la versión todavía no rige (vigenciaDesde posterior a `hoy`). */
 export function esProgramada(version: Pick<VersionConVigencia, 'vigenciaDesde'>, hoy: FechaNegocio): boolean {
   return dia(version.vigenciaDesde) > dia(hoy);
+}
+
+/** Motivo por el que no se puede dar de baja una cabeza programada (0.8), o
+ *  null si se puede. Lo usan darDeBajaEnTransaccion (el rechazo) y las
+ *  pantallas (el botón deshabilitado con el motivo a la vista). */
+export function motivoSinBajaProgramada(cabeza: Pick<VersionConVigencia, 'vigenciaDesde'>, hoy: FechaNegocio): string | null {
+  if (!esProgramada(cabeza, hoy)) return null;
+  return `Tiene una versión programada desde el ${fechaLegible(dia(cabeza.vigenciaDesde))}: hay que esperar a que rija.`;
+}
+
+/** Marca de un linaje cuya cabeza está programada (frente vigencia de
+ *  tarifas, punto 1). 'programada': el linaje tiene una versión rigiendo hoy
+ *  y la cabeza empieza después; 'rigeDesde': la única versión del linaje es
+ *  futura y todavía no rige ninguna. */
+export interface MarcaProgramada {
+  tipo: 'programada' | 'rigeDesde';
+  desde: FechaNegocio;
+  texto: string;
+}
+
+/** Un linaje visto hoy: lo que se muestra y sobre qué se encadena. */
+export interface LineaVigenteHoy<T> {
+  /** La que se muestra: la vigente hoy; si el linaje todavía no rige, la cabeza. */
+  vigenteHoy: T;
+  /** Sobre la que se encadenan "Editar" y "Aumentar" y la que se da de baja. */
+  cabeza: T;
+  /** null si la cabeza ya rige (vigenteHoy === cabeza). */
+  marca: MarcaProgramada | null;
+}
+
+/** La cadena de `cabeza` hacia atrás por versionAnteriorId (sin las ramas
+ *  de una bifurcación: cada cabeza activa da su propia línea, como antes). */
+function cadenaHasta<T extends VersionConVigencia>(versiones: T[], cabeza: T): T[] {
+  const porId = new Map(versiones.map(v => [v.idTarifa, v] as const));
+  const cadena: T[] = [cabeza];
+  const vistos = new Set<string>([cabeza.idTarifa]);
+  let actual = cabeza;
+  while (actual.versionAnteriorId && porId.has(actual.versionAnteriorId) && !vistos.has(actual.versionAnteriorId)) {
+    actual = porId.get(actual.versionAnteriorId)!;
+    vistos.add(actual.idTarifa);
+    cadena.push(actual);
+  }
+  return cadena;
+}
+
+/** El linaje de `cabeza` visto `hoy`, con su marca. Única implementación de
+ *  la marca de programada: la usan la ficha y las tres pantallas de Tarifas
+ *  (vía los getters `getLinea…Hoy` de TarifarioService). `versiones`: todas
+ *  las del conjunto (activas e inactivas), como vigentesEnFecha. */
+export function lineaVigenteHoy<T extends VersionConVigencia>(versiones: T[], cabeza: T, hoy: FechaNegocio): LineaVigenteHoy<T> {
+  if (!esProgramada(cabeza, hoy)) return { vigenteHoy: cabeza, cabeza, marca: null };
+  const desde = dia(cabeza.vigenciaDesde);
+  const rigiendo = vigentesEnFecha(cadenaHasta(versiones, cabeza), hoy)[0];
+  if (!rigiendo) {
+    return { vigenteHoy: cabeza, cabeza, marca: { tipo: 'rigeDesde', desde, texto: `Rige desde ${fechaLegible(desde)}` } };
+  }
+  return { vigenteHoy: rigiendo, cabeza, marca: { tipo: 'programada', desde, texto: `Programada desde ${fechaLegible(desde)}` } };
+}
+
+/** Aviso del form cuando "Editar" o "Aumentar" encadenan sobre una cabeza
+ *  programada: lo que se ve en pantalla (la vigente hoy) no es lo que el form
+ *  precarga. null si no hace falta (sin marca, o 'rigeDesde': ahí lo que se
+ *  ve ya es la cabeza). */
+export function avisoEncadenaSobreProgramada(marca: MarcaProgramada | null): string | null {
+  if (marca?.tipo !== 'programada') return null;
+  return `Esta versión nueva se encadena sobre la programada desde el ${fechaLegible(marca.desde)}, ` +
+    'no sobre la que rige hoy: el form trae los valores de la programada.';
 }

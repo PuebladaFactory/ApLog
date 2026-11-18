@@ -7,9 +7,9 @@ import { TarifaEspecial } from 'src/app/interfaces/tarifa-especial';
 import { RegistroOpEventual, AnulacionRegistroOpEventual } from 'src/app/interfaces/registro-op-eventual';
 import { ConIdType } from 'src/app/interfaces/conId';
 import {
-  esProgramada, linajeDe, rechazoVigenciaNueva, vigentesEnFecha,
+  LineaVigenteHoy, linajeDe, lineaVigenteHoy, motivoSinBajaProgramada, rechazoVigenciaNueva, vigentesEnFecha,
 } from 'src/app/shared/utils/vigencia-tarifa.util';
-import { fechaLegible, hoyNegocio } from 'src/app/shared/utils/fecha.util';
+import { hoyNegocio } from 'src/app/shared/utils/fecha.util';
 import { DbFirestoreService, EscrituraBatch } from 'src/app/servicios/database/db-firestore.service';
 import { LogRegistroService } from 'src/app/servicios/log-registro/log-registro.service';
 import { toISODateString } from 'src/app/servicios/fechas/date-range.service';
@@ -185,6 +185,29 @@ export class TarifarioService implements OnDestroy {
     return this.getTarifasEspecialesActuales().filter(t => t.idEntidadDueño === idEntidadDueño);
   }
 
+  /** Pantallas que muestran "lo actual" (frente vigencia de tarifas, punto
+   *  1): un linaje por cabeza, con la vigente hoy, la cabeza y la marca de la
+   *  programada (lineaVigenteHoy). Sin programadas, vigenteHoy === cabeza y
+   *  muestran lo mismo que los getters …Cabeza. */
+  getLineaGeneralHoy(): LineaVigenteHoy<ConIdType<Tarifa>> | null {
+    const cabeza = this.getTarifaGeneralCabeza();
+    if (!cabeza) return null;
+    const generales = this.getTarifasActuales().filter(t => t.nivel === 'general');
+    return lineaVigenteHoy(generales, cabeza, hoyNegocio());
+  }
+
+  getLineasPersonalizadasHoy(idEntidadDueño: string): LineaVigenteHoy<ConIdType<Tarifa>>[] {
+    const versiones = this.personalizadasDe(idEntidadDueño);
+    const hoy = hoyNegocio();
+    return versiones.filter(t => t.activo).map(cabeza => lineaVigenteHoy(versiones, cabeza, hoy));
+  }
+
+  getLineasEspecialesHoy(idEntidadDueño: string): LineaVigenteHoy<ConIdType<TarifaEspecial>>[] {
+    const versiones = this.especialesDe(idEntidadDueño);
+    const hoy = hoyNegocio();
+    return versiones.filter(t => t.activo).map(cabeza => lineaVigenteHoy(versiones, cabeza, hoy));
+  }
+
   /** Todas las versiones (activas e inactivas) del linaje de `idTarifa`, en
    *  la colección que corresponde a `nivel` ('especial' → tarifasEspeciales;
    *  'general' / 'personalizada' → tarifas). [] si no está o si es
@@ -345,10 +368,9 @@ export class TarifarioService implements OnDestroy {
         // vigenciaDesde de ésta (la sucesora manda en finConSucesoras): el
         // linaje rige hasta esa fecha y después se queda sin versión. Ni baja
         // desde hoy ni cancelación. Cancelar una programada es deuda.
-        if (esProgramada(actual, hoyNegocio())) {
-          throw new Error(
-            `Tiene una versión programada desde el ${fechaLegible(String(actual.vigenciaDesde).slice(0, 10))}: hay que esperar a que rija.`,
-          );
+        const sinBaja = motivoSinBajaProgramada(actual, hoyNegocio());
+        if (sinBaja) {
+          throw new Error(sinBaja);
         }
         // — fin de lecturas —
 

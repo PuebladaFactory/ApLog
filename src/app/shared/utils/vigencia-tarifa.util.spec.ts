@@ -1,6 +1,7 @@
 import {
-  VersionConVigencia, cabezaDelLinaje, esProgramada, linajeDe, minimaVigenciaNueva,
-  rechazoVigenciaNueva, versionDelLinajeEnFecha, vigentesEnFecha,
+  VersionConVigencia, avisoEncadenaSobreProgramada, cabezaDelLinaje, esProgramada, linajeDe,
+  lineaVigenteHoy, minimaVigenciaNueva, motivoSinBajaProgramada, rechazoVigenciaNueva,
+  versionDelLinajeEnFecha, vigentesEnFecha,
 } from './vigencia-tarifa.util';
 
 function v(
@@ -162,6 +163,52 @@ describe('vigencia-tarifa.util (frente vigencia de tarifas, bloque 1a)', () => {
       const versiones = [anterior, programada];
       expect(ids(vigentesEnFecha(versiones, '2026-12-31'))).toEqual(['A']);
       expect(ids(vigentesEnFecha(versiones, '2027-01-01'))).toEqual([]);
+    });
+  });
+
+  describe('lineaVigenteHoy y los textos de la marca (bloque 1b)', () => {
+    const HOY = '2026-11-18';
+    const A = v('A', '2026-01-01', false, null, '2026-12-01');
+    const B = v('B', '2026-12-01', true, 'A');
+
+    it('cabeza que ya rige: se muestra la cabeza, sin marca', () => {
+      const c = v('C', '2026-11-18', true);
+      expect(lineaVigenteHoy([c], c, HOY)).toEqual({ vigenteHoy: c, cabeza: c, marca: null });
+    });
+
+    it('cabeza programada con anterior rigiendo: se muestra la anterior, marca "Programada desde"', () => {
+      const l = lineaVigenteHoy([A, B], B, HOY);
+      expect(l.vigenteHoy.idTarifa).toBe('A');
+      expect(l.cabeza.idTarifa).toBe('B');
+      expect(l.marca).toEqual({ tipo: 'programada', desde: '2026-12-01', texto: 'Programada desde 01/12/2026' });
+    });
+
+    it('única versión futura: se muestra la cabeza, marca "Rige desde"', () => {
+      const f = v('F', '2027-01-05', true);
+      const l = lineaVigenteHoy([f], f, HOY);
+      expect(l.vigenteHoy).toBe(f);
+      expect(l.marca?.tipo).toBe('rigeDesde');
+      expect(l.marca?.texto).toBe('Rige desde 05/01/2027');
+    });
+
+    it('una bifurcación no mezcla ramas: cada cabeza ve su propia cadena', () => {
+      const P = v('P', '2026-01-01', false, null, '2026-02-01');
+      const H1 = v('H1', '2026-02-01', true, 'P');
+      const H2 = v('H2', '2026-12-01', true, 'P');
+      expect(lineaVigenteHoy([P, H1, H2], H1, HOY).marca).toBeNull();
+      expect(lineaVigenteHoy([P, H1, H2], H2, HOY).vigenteHoy.idTarifa).toBe('P');
+    });
+
+    it('el aviso del form sólo aparece con "Programada desde"', () => {
+      expect(avisoEncadenaSobreProgramada(lineaVigenteHoy([A, B], B, HOY).marca)).toContain('01/12/2026');
+      const f = v('F', '2027-01-05', true);
+      expect(avisoEncadenaSobreProgramada(lineaVigenteHoy([f], f, HOY).marca)).toBeNull();
+      expect(avisoEncadenaSobreProgramada(null)).toBeNull();
+    });
+
+    it('motivo de la baja: sólo con la cabeza programada', () => {
+      expect(motivoSinBajaProgramada(B, HOY)).toBe('Tiene una versión programada desde el 01/12/2026: hay que esperar a que rija.');
+      expect(motivoSinBajaProgramada(v('C', '2026-11-18', true), HOY)).toBeNull();
     });
   });
 });

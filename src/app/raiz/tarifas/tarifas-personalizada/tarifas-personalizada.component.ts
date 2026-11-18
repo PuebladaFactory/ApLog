@@ -7,6 +7,8 @@ import { Tarifa } from 'src/app/interfaces/tarifa';
 import { ClienteService } from 'src/app/servicios/clientes/cliente.service';
 import { TarifarioService } from 'src/app/servicios/tarifario/tarifario.service';
 import { deltaTarifa, textoAumentoTarifa } from 'src/app/shared/utils/historial-tarifa.util';
+import { LineaVigenteHoy, avisoEncadenaSobreProgramada, motivoSinBajaProgramada } from 'src/app/shared/utils/vigencia-tarifa.util';
+import { hoyNegocio } from 'src/app/shared/utils/fecha.util';
 import { TarifaFormData } from 'src/app/servicios/tarifario/tarifa-factory.service';
 import { TarifaGuardadoService } from 'src/app/servicios/tarifario/tarifa-guardado.service';
 import { PermisosService } from 'src/app/servicios/permisos/permisos.service';
@@ -21,7 +23,14 @@ export class TarifasPersonalizadaComponent implements OnInit, OnDestroy {
 
   clientes: ConIdType<Cliente>[] = [];
   clienteSeleccionado: ConIdType<Cliente> | null = null;
-  tarifas: ConIdType<Tarifa>[] = [];
+  /** Un linaje por cabeza (frente vigencia de tarifas, punto 1): se muestra
+   *  la vigente hoy con la marca de la programada; tarifaSeleccionada (la que
+   *  se edita, aumenta y da de baja) es la cabeza. Sin programadas, las dos
+   *  son la misma. */
+  tarifas: LineaVigenteHoy<ConIdType<Tarifa>>[] = [];
+  lineaSeleccionada: LineaVigenteHoy<ConIdType<Tarifa>> | null = null;
+  /** En el viewer: true muestra la programada en vez de la vigente hoy. */
+  verProgramada = false;
   modo: 'listado' | 'viewer' | 'form' | 'aumento' | 'duplicar' | 'historial' = 'listado';
   tarifaSeleccionada: ConIdType<Tarifa> | null = null;
   historial: ConIdType<Tarifa>[] = [];
@@ -75,7 +84,7 @@ export class TarifasPersonalizadaComponent implements OnInit, OnDestroy {
     this.tarifarioService.tarifas$
       .pipe(takeUntil(merge(this.destroy$, this.cambioCliente$)))
       .subscribe(() => {
-        this.tarifas = this.tarifarioService.getTarifasPersonalizadasCabeza(cliente.idCliente);
+        this.tarifas = this.tarifarioService.getLineasPersonalizadasHoy(cliente.idCliente);
       });
   }
 
@@ -85,6 +94,7 @@ export class TarifasPersonalizadaComponent implements OnInit, OnDestroy {
     const idCliente: string = e.target.value;
     const cliente = this.clientes.find(c => c.idCliente === idCliente) ?? null;
     this.clienteSeleccionado = cliente;
+    this.lineaSeleccionada = null;
     this.tarifaSeleccionada = null;
     this.historial = [];
     this.tarifaHistorialSeleccionada = null;
@@ -103,19 +113,42 @@ export class TarifasPersonalizadaComponent implements OnInit, OnDestroy {
     return t.modoTarifacion === 'km' ? 'Por km' : 'Por categoría';
   }
 
-  ver(tarifa: ConIdType<Tarifa>): void {
-    this.tarifaSeleccionada = tarifa;
+  ver(linea: LineaVigenteHoy<ConIdType<Tarifa>>): void {
+    this.lineaSeleccionada = linea;
+    this.tarifaSeleccionada = linea.cabeza;
+    this.verProgramada = false;
     this.modo = 'viewer';
   }
 
   volverAlListado(): void {
+    this.lineaSeleccionada = null;
     this.tarifaSeleccionada = null;
     this.modo = 'listado';
   }
 
   nuevaTarifa(): void {
+    this.lineaSeleccionada = null;
     this.tarifaSeleccionada = null;
     this.modo = 'form';
+  }
+
+  /** La que se ve en el viewer: la vigente hoy, o la programada si se pidió.
+   *  También es la plantilla de "Duplicar" (se duplica lo que se está viendo). */
+  get tarifaMostrada(): ConIdType<Tarifa> | null {
+    if (!this.lineaSeleccionada) return this.tarifaSeleccionada;
+    return this.verProgramada ? this.lineaSeleccionada.cabeza : this.lineaSeleccionada.vigenteHoy;
+  }
+
+  /** Aviso del form y del aumento: encadenan sobre la programada, no sobre la
+   *  que se ve. */
+  get avisoEncadena(): string | null {
+    return avisoEncadenaSobreProgramada(this.lineaSeleccionada?.marca ?? null);
+  }
+
+  /** Motivo por el que "Dar de baja" está deshabilitado (0.8: la baja de una
+   *  cabeza programada se rechaza), o null. */
+  get motivoSinBaja(): string | null {
+    return this.tarifaSeleccionada ? motivoSinBajaProgramada(this.tarifaSeleccionada, hoyNegocio()) : null;
   }
 
   editar(): void {
@@ -183,6 +216,7 @@ export class TarifasPersonalizadaComponent implements OnInit, OnDestroy {
     const destino = this.clienteDestino;
     this.clienteSeleccionado = destino;
     this.clienteDestino = null;
+    this.lineaSeleccionada = null;
     this.tarifaSeleccionada = null;
     this.modo = 'listado';
     this.suscribirTarifasDe(destino);
@@ -199,7 +233,7 @@ export class TarifasPersonalizadaComponent implements OnInit, OnDestroy {
    *  no corresponde nuevaVersionTarifa(). La confirmación deja explícito que
    *  es irreversible — no hay "reactivar". */
   async darDeBaja(): Promise<void> {
-    if (!this.tarifaSeleccionada) return;
+    if (!this.tarifaSeleccionada || this.motivoSinBaja) return;
     const respuesta = await Swal.fire({
       title: 'Dar de baja esta tarifa',
       html: 'Esta acción es <strong>definitiva</strong> y no se puede deshacer. La tarifa dejará de estar disponible como opción para operaciones nuevas.',
@@ -216,6 +250,7 @@ export class TarifasPersonalizadaComponent implements OnInit, OnDestroy {
     const ok = await this.tarifaGuardadoService.darDeBajaTarifa(this.tarifaSeleccionada);
     this.guardando = false;
     if (ok) {
+      this.lineaSeleccionada = null;
       this.tarifaSeleccionada = null;
       this.modo = 'listado';
     }
@@ -223,7 +258,8 @@ export class TarifasPersonalizadaComponent implements OnInit, OnDestroy {
 
   /** Historial del LINAJE de la tarifa que se está viendo — reconstruye la
    *  cadena de versiones siguiendo versionAnteriorId hacia atrás desde
-   *  tarifaSeleccionada (que siempre es la vigente de su linaje, ya que solo
+   *  tarifaSeleccionada (que siempre es la cabeza de su linaje, programada
+   *  incluida, ya que solo
    *  se llega acá desde el viewer). Un cliente puede tener a lo sumo 1
    *  tarifa personalizada vigente (a diferencia de Especial), pero igual se
    *  camina el linaje por versionAnteriorId en vez de listar todo lo del

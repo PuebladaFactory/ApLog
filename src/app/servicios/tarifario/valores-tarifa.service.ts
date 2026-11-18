@@ -472,8 +472,11 @@ export class ValoresTarifaService {
   /** Eventual: no hay RefTarifaAplicada — el valor base sale directo de
    *  datosTarifaEventual (mismo criterio que el sistema viejo); el adicional
    *  por acompañante se toma de la General vigente A LA FECHA de la operación
-   *  (TC5 — alta, cierre y restaurar dan lo mismo aunque la General cambie
-   *  después). Sin adicional por km: eventual no lo contempla. */
+   *  (TC5). Alta, cierre y restaurar dan lo mismo ante una General nueva con
+   *  vigenciaDesde POSTERIOR a op.fecha; con una igual o anterior (retroactiva),
+   *  la General que rige en op.fecha pasa a ser otra y el acompañante cambia
+   *  entre un cálculo y el siguiente. Sin adicional por km: eventual no lo
+   *  contempla. */
   private valoresEventual(op: Operacion): Valores | null {
     if (!op.datosTarifaEventual) return null;
     const general = this.tarifario.getTarifaGeneralVigente(op.fecha);

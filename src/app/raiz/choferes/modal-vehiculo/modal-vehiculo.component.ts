@@ -61,7 +61,11 @@ export class ModalVehiculoComponent implements OnInit {
 
 
   ngOnInit(): void {
-    const general = this.tarifarioService.getTarifaGeneralCabeza();
+    // La General vigente HOY, no la cabeza (frente vigencia de tarifas, punto
+    // 1): una categoría que sólo existe en una versión programada no se
+    // ofrece hasta que rija; categorizar antes dejaría al vehículo sin
+    // candidato de tarifa en las operaciones de hoy.
+    const general = this.tarifarioService.getTarifaGeneralVigenteHoy();
     this.categoriasGeneral = general ? general.secciones.flatMap(s => s.categorias) : [];
     if (!general) {
       Swal.fire('Sin tarifa general', 'Hace falta una tarifa general vigente para poder categorizar el vehículo.', 'warning');

@@ -9,9 +9,28 @@
                         No hay una tarifa general cargada todavía.
                     </div>
                 }
-                @if (tarifaVigente) {
+                @if (linea?.marca; as marca) {
+                    <div class="alert alert-warning d-flex align-items-center gap-2">
+                        @if (marca.tipo === "programada") {
+                            <span>
+                                {{ marca.texto }}.
+                                {{ verProgramada ? "Se muestra la programada." : "Se muestra la que rige hoy." }}
+                                "Editar" y "Aumentar" encadenan sobre la programada.
+                            </span>
+                            <button
+                                class="btn btn-sm btn-outline-dark ms-auto"
+                                (click)="verProgramada = !verProgramada"
+                            >
+                                {{ verProgramada ? "Ver la que rige hoy" : "Ver la programada" }}
+                            </button>
+                        } @else {
+                            <span>{{ marca.texto }}: todavía no rige.</span>
+                        }
+                    </div>
+                }
+                @if (tarifaMostrada) {
                     <app-tarifa-viewer
-                        [tarifa]="tarifaVigente"
+                        [tarifa]="tarifaMostrada"
                     ></app-tarifa-viewer>
                 }
                 <div class="mt-5">
@@ -221,10 +240,13 @@
         }
 
         @if (modo === "form") {
+            @if (cabeza && avisoEncadena) {
+                <div class="alert alert-warning">{{ avisoEncadena }}</div>
+            }
             <app-tarifa-form
                 nivel="general"
                 [idEntidadDueño]="null"
-                [tarifa]="tarifaVigente ?? undefined"
+                [tarifa]="cabeza ?? undefined"
                 [cargando]="guardando"
                 (guardar)="onGuardado($event)"
                 (cancelar)="cancelar()"
@@ -232,9 +254,12 @@
             </app-tarifa-form>
         }
 
-        @if (modo === "aumento" && tarifaVigente) {
+        @if (modo === "aumento" && cabeza) {
+            @if (avisoEncadena) {
+                <div class="alert alert-warning">{{ avisoEncadena }}</div>
+            }
             <app-tarifa-aumento
-                [tarifa]="tarifaVigente"
+                [tarifa]="cabeza"
                 [cargando]="guardando"
                 (guardar)="onAumentoGuardado($event)"
                 (cancelar)="onAumentoCancelado()"

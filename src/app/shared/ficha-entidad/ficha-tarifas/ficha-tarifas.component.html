@@ -18,12 +18,24 @@
   @if (tarifas.general; as g) {
     <p class="mb-0">
       {{ g.nombre }} · {{ g.modo }} · vigente desde {{ g.vigenteDesde }} · {{ g.categorias }}
+      @if (g.marca) {
+        <span class="badge bg-warning text-dark ms-1">{{ g.marca }}</span>
+      }
       <button type="button" class="btn btn-sm btn-link p-0 ms-2" (click)="alternar(g.idTarifa)">
         {{ abiertas.has(g.idTarifa) ? 'Ocultar valores' : 'Ver valores' }}
       </button>
+      @if (g.detalleProgramada) {
+        <button type="button" class="btn btn-sm btn-link p-0 ms-2" (click)="alternarProgramada(g.idTarifa)">
+          {{ programadasAbiertas.has(g.idTarifa) ? 'Ocultar programada' : 'Ver programada' }}
+        </button>
+      }
     </p>
     @if (abiertas.has(g.idTarifa)) {
       <app-ficha-tarifa-detalle [detalle]="g.detalle"></app-ficha-tarifa-detalle>
+    }
+    @if (g.detalleProgramada && programadasAbiertas.has(g.idTarifa)) {
+      <p class="text-muted small mb-1">{{ g.marca }}:</p>
+      <app-ficha-tarifa-detalle [detalle]="g.detalleProgramada"></app-ficha-tarifa-detalle>
     }
   } @else {
     <p class="text-muted mb-0">No hay una tarifa General vigente.</p>
@@ -83,7 +95,12 @@
             <tr>
               <td>{{ f.nombre }}</td>
               <td class="text-nowrap">{{ f.modo }}</td>
-              <td class="text-nowrap">{{ f.vigenteDesde }}</td>
+              <td class="text-nowrap">
+                {{ f.vigenteDesde }}
+                @if (f.marca) {
+                  <span class="badge bg-warning text-dark d-block mt-1">{{ f.marca }}</span>
+                }
+              </td>
               <td>{{ f.categorias }}</td>
               @if (conAlcance) {
                 <td>{{ f.alcance ?? '—' }}</td>
@@ -92,12 +109,25 @@
                 <button type="button" class="btn btn-sm btn-link p-0" (click)="alternar(f.idTarifa)">
                   {{ abiertas.has(f.idTarifa) ? 'Ocultar valores' : 'Ver valores' }}
                 </button>
+                @if (f.detalleProgramada) {
+                  <button type="button" class="btn btn-sm btn-link p-0 ms-2" (click)="alternarProgramada(f.idTarifa)">
+                    {{ programadasAbiertas.has(f.idTarifa) ? 'Ocultar programada' : 'Ver programada' }}
+                  </button>
+                }
               </td>
             </tr>
             @if (abiertas.has(f.idTarifa)) {
               <tr>
                 <td [attr.colspan]="conAlcance ? 6 : 5">
                   <app-ficha-tarifa-detalle [detalle]="f.detalle"></app-ficha-tarifa-detalle>
+                </td>
+              </tr>
+            }
+            @if (f.detalleProgramada && programadasAbiertas.has(f.idTarifa)) {
+              <tr>
+                <td [attr.colspan]="conAlcance ? 6 : 5">
+                  <p class="text-muted small mb-1">{{ f.marca }}:</p>
+                  <app-ficha-tarifa-detalle [detalle]="f.detalleProgramada"></app-ficha-tarifa-detalle>
                 </td>
               </tr>
             }

@@ -76,9 +76,12 @@ export class TableroAsignacionesComponent implements OnInit, OnDestroy {
 
   // ---- Pool de vehículos ----
   gruposPool: GrupoCategoriaPool[] = [];
+  // Última emisión del combineLatest del pool: al cambiar de fecha pueden
+  // cambiar las categorías (cargarCategorias) y el pool se rearma con ella.
+  private datosPool: [ConIdType<Vehiculo>[], ConIdType<Chofer>[], ConIdType<any>[]] | null = null;
 
-  // Lista ordenada de categorías del sistema, construida desde la tarifa general.
-  // Es la fuente de verdad para el agrupamiento y el color del pool.
+  // Lista ordenada de categorías del sistema, construida desde la tarifa general
+  // vigente a la fecha del tablero (cargarCategorias). Es la fuente de verdad para el agrupamiento y el color del pool.
   categoriasOrdenadas: { catOrden: number; nombre: string }[] = [];
 
   sectionColorClasses: string[] = [
@@ -116,15 +119,6 @@ export class TableroAsignacionesComponent implements OnInit, OnDestroy {
   ) {}
 
   ngOnInit(): void {
-    // Categorías desde la tarifa General del sistema nuevo (Tarifario) — la General
-    // tiene siempre 1 sola sección (invariante del motor de cálculo, Bloque 6).
-    const tarifaGeneral = this.tarifarioService.getTarifaGeneralCabeza();
-    if (tarifaGeneral?.secciones?.[0]) {
-      this.categoriasOrdenadas = [...tarifaGeneral.secciones[0].categorias]
-        .sort((a, b) => a.orden - b.orden)
-        .map(cat => ({ catOrden: cat.orden, nombre: cat.nombre }));
-    }
-
     const enCurso = this.asignacionService.getBorradorEnCurso();
     if (enCurso) {
       // CASO LOCAL no guardado: el borrador no está en Firestore, se rehidrata de memoria.
@@ -145,6 +139,7 @@ export class TableroAsignacionesComponent implements OnInit, OnDestroy {
       }
       // si no hay ninguna de las dos → arranca sin fecha (flujo normal), como hoy.
     }
+    this.cargarCategorias();
 
     // Clientes activos: base para clientesVisibles (getter derivado).
     this.clienteService.getActivos()
@@ -163,6 +158,7 @@ export class TableroAsignacionesComponent implements OnInit, OnDestroy {
     ])
     .pipe(takeUntil(this.destroy$))
     .subscribe(([vehiculos, choferes, proveedores]) => {
+      this.datosPool = [vehiculos, choferes, proveedores];
       this.gruposPool = this.construirPool(vehiculos, choferes, proveedores);
       this.invalidarDisponibilidad();
     });
@@ -196,6 +192,24 @@ export class TableroAsignacionesComponent implements OnInit, OnDestroy {
   // ---------------------------------------------------------------------------
   // Selección y navegación de fecha
   // ---------------------------------------------------------------------------
+
+  /** Categorías desde la tarifa General del sistema nuevo (Tarifario) — la
+   *  General tiene siempre 1 sola sección (invariante del motor de cálculo,
+   *  Bloque 6). La vigente a la fecha del tablero, que es la de las operaciones que
+   *  se arman acá (frente vigencia de tarifas, punto 1): con una versión
+   *  programada que agrega una categoría, la columna aparece el día que rige.
+   *  Sin fecha, la vigente hoy. */
+  private cargarCategorias(): void {
+    const fecha = this.fechaSeleccionada;
+    const tarifaGeneral = fecha
+      ? this.tarifarioService.getTarifaGeneralVigente(fecha)
+      : this.tarifarioService.getTarifaGeneralVigenteHoy();
+    this.categoriasOrdenadas = tarifaGeneral?.secciones?.[0]
+      ? [...tarifaGeneral.secciones[0].categorias]
+        .sort((a, b) => a.orden - b.orden)
+        .map(cat => ({ catOrden: cat.orden, nombre: cat.nombre }))
+      : [];
+  }
 
   getDiaSemana(fechaStr: string): string {
     const dias = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
@@ -233,6 +247,10 @@ export class TableroAsignacionesComponent implements OnInit, OnDestroy {
     }
 
     this.fechaAnterior = this.fechaSeleccionada;
+    this.cargarCategorias();
+    if (this.datosPool) {
+      this.gruposPool = this.construirPool(...this.datosPool);
+    }
 
     // Limpiar estado de la fecha anterior.
     this.visorSub?.unsubscribe();
