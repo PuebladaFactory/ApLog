@@ -294,6 +294,9 @@ la auditoría; el de las siguientes, en la sección 0 y en "Lo que la spec resue
     en el form (punto 1).
 20. **El tope es tamaño de tanda;** el panel continúa solo (punto 4).
 21. **Una entrada de log por operación** (punto 5).
+22. **"Duplicar" usa como plantilla la versión que se está viendo** (la vigente hoy o la
+    programada, según el botón), porque duplicar es copiar lo que el usuario tiene delante, no
+    encadenar (punto 1). Decidido en el bloque 1b.
 
 ## Regla de alcance
 
@@ -732,6 +735,10 @@ sobre la cabeza.
 | `TarifarioService.crearTarifa` (unicidad de la General) | La activa | `getTarifaGeneralCabeza()`. Sin cambio de comportamiento |
 | **`TarifaEspecialFormComponent.general`** (categorías candidatas, `tieneKm` y valores por defecto de `kmDistancia`, que se **copian** a la Especial) | La activa | **La General vigente a la `vigenciaDesde` de la Especial que se está cargando** (decisión 19, ver abajo) |
 
+**"Duplicar" en Personalizada y Especial (decisión 22):** la plantilla es la versión que se está
+viendo en el viewer, la vigente hoy o la programada según el botón "Ver la programada". Duplicar
+no encadena: crea un linaje nuevo, y lo que se espera copiar es lo que está en pantalla.
+
 **`TarifaEspecialFormComponent`: la General vigente a la fecha de la Especial.**
 
 - **Motivo:**
@@ -969,6 +976,13 @@ acciones en todos los módulos que escribe el recálculo.
   - "Motor" y la descripción de la vigencia: los tres conceptos, la guarda, la baja de una
     programada, el recálculo y el criterio del frente;
   - "Deuda abierta": corregir la cabeza y cancelar una programada.
+  - **"Deuda abierta", datos de demo:** el 2026-11-18, para probar el bloque 1b, se cargaron dos
+    versiones programadas desde el 01/12/2026 sobre Gemez SA, las dos con un aumento del 10 %
+    sobre su anterior: la Personalizada "x Km" (`1JVbjTUqlAZE0eBVpzmo`) y la Especial de cliente
+    "Gemez" (`r65JjOhA1FvQkQU4NPJS`). Desde el 01/12 los precios de Gemez SA suben en demo:
+    cualquier prueba posterior sobre ese cliente da otros números. (La General programada desde
+    el 20/11/2026, `Ho1Xfbo2KylWR7aehlYJ`, se cargó el mismo día con los valores idénticos a los
+    de su anterior: no cambia nada cuando rige.)
 - **Skill `modulo-operaciones`:**
   - en la tabla de escritores de la marca, la fila del recálculo ya no está "sin portar";
   - el recálculo por vigencia es el segundo escritor de `tarifaAplicada*` después del alta, y el
@@ -1046,6 +1060,19 @@ da hoy salvo con una programada.
   - en el form de la Especial, cambiar la fecha a una en la que rige la programada → los
     candidatos se rearman, sin preguntar si no hay valores cargados y con confirmación si los
     hay.
+
+**Hueco de verificación del bloque 1b.** Los tres consumidores de la General
+(`ModalVehiculoComponent`, `TableroAsignacionesComponent` y `CargaAsignacionComponent`) quedan
+verificados por lectura de código y por el hook, no en pantalla. Motivo: la única salida limpia
+en demo es una programada con valores idénticos a los de su anterior (una programada no se puede
+cancelar, 0.8), y con valores idénticos las dos versiones tienen las mismas categorías, así que
+no hay nada que observar. Ver "una categoría que sólo existe en la programada" exige dejarle a
+la General una categoría nueva desde esa fecha: las dos cosas son incompatibles.
+
+**Verificación con fecha puesta:** el 01/12/2026, cuando rijan las dos programadas de Gemez SA
+(punto 8, datos de demo), las pantallas Personalizada y Especial y la ficha de Gemez SA tienen
+que mostrar la versión nueva como vigente hoy, y la marca "Programada desde" tiene que
+desaparecer. Lo mismo con la General el 20/11/2026.
 
 **Pedir autorización antes de cada escritura en demo** que no sea un gesto de la app.
 

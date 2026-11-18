@@ -14,6 +14,10 @@ import { TarifaEspecialFormData } from 'src/app/servicios/tarifario/tarifa-espec
 import { UsuarioSesionService } from 'src/app/servicios/usuario-sesion/usuario-sesion.service';
 import { PermisosService } from 'src/app/servicios/permisos/permisos.service';
 import { minimaVigenciaNueva, rechazoVigenciaNueva } from 'src/app/shared/utils/vigencia-tarifa.util';
+import { fechaLegible, hoyNegocio } from 'src/app/shared/utils/fecha.util';
+import {
+  decidirCambioDeGeneral, fechaEfectivaVigencia, hayValoresCargados, huellaSinVigencia,
+} from './tarifa-especial-form.util';
 
 @Component({
   selector: 'app-tarifa-especial-form',
@@ -30,6 +34,10 @@ export class TarifaEspecialFormComponent implements OnInit, OnDestroy {
   @Output() guardar = new EventEmitter<TarifaEspecialFormData>();
   @Output() cancelar = new EventEmitter<void>();
 
+  /** La General vigente a la vigenciaDesde de esta Especial (vacía = hoy):
+   *  de ella salen las categorías candidatas, tieneKm y los kmDistancia por
+   *  defecto, que se COPIAN a la Especial (frente vigencia de tarifas,
+   *  decisión 19). Cambia sólo por onCambioVigencia. */
   general: ConIdType<Tarifa> | null = null;
   clientes: ConIdType<Cliente>[] = [];
   vehiculos: ConIdType<Vehiculo>[] = [];
@@ -50,6 +58,15 @@ export class TarifaEspecialFormComponent implements OnInit, OnDestroy {
   /** Snapshot (JSON) del form tomado al construirlo — hayCambios() lo compara
    *  contra el estado actual para avisar antes de salir sin guardar. */
   private formOriginal = '';
+  /** Huella del form sin vigenciaDesde al armarlo — base de
+   *  hayValoresCargados (tarifa-especial-form.util). */
+  private huellaOriginal = '';
+  /** vigenciaDesde con la que se resolvió `general` (null = hoy). Es a la que
+   *  vuelve el input si el cambio de fecha no se aplica. */
+  private fechaAplicada: string | null = null;
+  /** Evaluación de un cambio de fecha en curso: el blur del input y el submit
+   *  pueden pedirla a la vez (elegir fecha y clickear Guardar). */
+  private evaluacionFecha: Promise<boolean> | null = null;
 
   private destroy$ = new Subject<void>();
 
@@ -73,7 +90,7 @@ export class TarifaEspecialFormComponent implements OnInit, OnDestroy {
     // otra y las reglas no pueden distinguirla. No migrar a PermisosService.
     this.esDev = this.usuarioSesion.esRol('dev');
 
-    this.general = this.tarifarioService.getTarifaGeneralCabeza() ?? null;
+    this.general = this.generalALaFecha(null);
 
     this.clienteService.getActivos()
       .pipe(takeUntil(this.destroy$))
@@ -116,6 +133,17 @@ export class TarifaEspecialFormComponent implements OnInit, OnDestroy {
    *  chofer/proveedor con alcance a ese cliente nunca llegaría a aplicarse. */
   get clientesElegibles(): ConIdType<Cliente>[] {
     return this.clientes.filter(c => c.tarifasHabilitadas.some(t => t.nivel === 'general' || t.nivel === 'especial'));
+  }
+
+  /** La General vigente a `vigenciaDesde` (vacía = hoy), o null si no rige
+   *  ninguna. */
+  private generalALaFecha(vigenciaDesde: string | null): ConIdType<Tarifa> | null {
+    return this.tarifarioService.getTarifaGeneralVigente(fechaEfectivaVigencia(vigenciaDesde, hoyNegocio())) ?? null;
+  }
+
+  /** Para el form-text del input de fecha (solo dev). */
+  get generalDesde(): string {
+    return this.general ? fechaLegible(this.general.vigenciaDesde.slice(0, 10)) : '';
   }
 
   get tieneKm(): boolean {
@@ -181,7 +209,7 @@ export class TarifaEspecialFormComponent implements OnInit, OnDestroy {
       .filter(grupo => grupo.categorias.length > 0);
   }
 
-  private construirForm(fuente?: ConIdType<TarifaEspecial>): void {
+  private construirForm(fuente?: ConIdType<TarifaEspecial>, vigenciaDesde: string | null = null): void {
     this.categoriasConDatosOriginales.clear();
     const seccionesForm = this.gruposCandidatos.map((grupo, si) => {
       const seccionFuente = fuente?.secciones.find(s => s.nombre === grupo.seccion.nombre);
@@ -215,9 +243,92 @@ export class TarifaEspecialFormComponent implements OnInit, OnDestroy {
         kmPrimerSector: [fuente?.kmDistancia?.primerSector ?? this.general?.kmDistancia?.primerSector ?? 0, [Validators.required, Validators.min(0)]],
         kmSectoresSiguientes: [fuente?.kmDistancia?.sectoresSiguientes ?? this.general?.kmDistancia?.sectoresSiguientes ?? 0, [Validators.required, Validators.min(1)]],
       } : {}),
-      vigenciaDesde: [null, this.validadorVigencia()],
+      vigenciaDesde: [vigenciaDesde, this.validadorVigencia()],
     });
     this.formOriginal = JSON.stringify(this.form.value);
+    this.huellaOriginal = huellaSinVigencia(this.form.value);
+    this.fechaAplicada = vigenciaDesde;
+  }
+
+  /** Cambio de vigenciaDesde (blur del input, y antes de guardar): si a la
+   *  fecha nueva rige otra General, rearma categorías y valores con ella
+   *  (decisión 19). Sin nada cargado, sin preguntar; con valores cargados
+   *  (hayValoresCargados — en una versión nueva, siempre), avisa qué General
+   *  regía y cuál rige y pide confirmación; si no se confirma, la fecha vuelve
+   *  a la anterior. Sin General a esa fecha, o sin categorías candidatas en
+   *  ella, avisa y la fecha vuelve atrás: el form queda armado con la que
+   *  estaba. Devuelve true si el form puede guardarse tal como está (la
+   *  General no cambió). Se evalúa al salir del campo y no en cada cambio del
+   *  control: tipeando el año, el input pasa por fechas completas intermedias
+   *  (0002, 0020, 0202…). */
+  onCambioVigencia(): Promise<boolean> {
+    if (!this.evaluacionFecha) {
+      this.evaluacionFecha = this.evaluarCambioVigencia().finally(() => { this.evaluacionFecha = null; });
+    }
+    return this.evaluacionFecha;
+  }
+
+  private async evaluarCambioVigencia(): Promise<boolean> {
+    const ctrl = this.form.get('vigenciaDesde')!;
+    const vigencia: string | null = ctrl.value || null;
+    if (vigencia === this.fechaAplicada) return true;
+    // Una fecha que la guarda rechaza no rearma nada: el submit ya la frena.
+    if (ctrl.invalid) return false;
+
+    const actual = this.general!;
+    const nueva = this.generalALaFecha(vigencia);
+    const fecha = fechaLegible(fechaEfectivaVigencia(vigencia, hoyNegocio()));
+    const decision = decidirCambioDeGeneral(
+      actual.idTarifa, nueva?.idTarifa ?? null,
+      hayValoresCargados(!!this.tarifa, this.form.value, this.huellaOriginal),
+    );
+
+    if (decision === 'misma') {
+      this.fechaAplicada = vigencia;
+      return true;
+    }
+    if (decision === 'sinGeneral') {
+      await Swal.fire('No hay tarifa general', `No hay una tarifa general vigente al ${fecha}: hace falta una para crear tarifas especiales. La fecha vuelve a la anterior.`, 'warning');
+      this.revertirFecha();
+      return false;
+    }
+    if (decision === 'confirmar') {
+      const desde = (g: ConIdType<Tarifa>) => fechaLegible(g.vigenciaDesde.slice(0, 10));
+      const respuesta = await Swal.fire({
+        title: 'Cambia la tarifa General',
+        html: `Con la fecha anterior regía la General vigente desde el <strong>${desde(actual)}</strong>; ` +
+          `al ${fecha} rige la vigente desde el <strong>${desde(nueva!)}</strong>.<br>` +
+          'Las categorías y los valores se vuelven a armar con ella: se pierde lo que cargaste o ' +
+          'modificaste en el form, y las categorías que la General nueva no tenga.',
+        icon: 'warning',
+        showCancelButton: true,
+        confirmButtonColor: '#3085d6',
+        cancelButtonColor: '#d33',
+        confirmButtonText: 'Rearmar con la General nueva',
+        cancelButtonText: 'Volver a la fecha anterior',
+      });
+      if (!respuesta.isConfirmed) {
+        this.revertirFecha();
+        return false;
+      }
+    }
+
+    // 'rearmar', o 'confirmar' confirmado.
+    this.general = nueva;
+    const grupos = this.calcularGruposCandidatos(this.tarifa ?? this.tarifaPlantilla);
+    if (grupos.length === 0) {
+      this.general = actual;
+      await Swal.fire('Sin categorías disponibles', `La tarifa general vigente al ${fecha} no tiene categorías para acotar esta tarifa especial. La fecha vuelve a la anterior.`, 'warning');
+      this.revertirFecha();
+      return false;
+    }
+    this.gruposCandidatos = grupos;
+    this.construirForm(this.tarifa ?? this.tarifaPlantilla, vigencia);
+    return false;
+  }
+
+  private revertirFecha(): void {
+    this.form.get('vigenciaDesde')!.setValue(this.fechaAplicada, { emitEvent: false });
   }
 
   /** Al duplicar hacia la MISMA entidad dueña, sugiere "(copia)" en vez de
@@ -230,10 +341,6 @@ export class TarifaEspecialFormComponent implements OnInit, OnDestroy {
     return fuente?.nombre ?? '';
   }
 
-  /** Ninguna tarifa especial vigente de la misma entidad dueña puede
-   *  compartir `nombre` (comparación sin distinguir mayúsculas ni espacios
-   *  al borde) — mismo criterio que TarifaFormComponent.validadorNombreUnico().
-   *  Excluye la propia tarifa que se está editando/duplicando. */
   /** Guarda de fecha (frente vigencia de tarifas, decisión 3): con una
    *  versión anterior (`tarifa`), la nueva rige desde el día siguiente a la
    *  suya como mínimo. Cortesía del form: la guarda real es la de
@@ -252,6 +359,10 @@ export class TarifaEspecialFormComponent implements OnInit, OnDestroy {
     return this.tarifa ? minimaVigenciaNueva(this.tarifa) : null;
   }
 
+  /** Ninguna tarifa especial vigente de la misma entidad dueña puede
+   *  compartir `nombre` (comparación sin distinguir mayúsculas ni espacios
+   *  al borde) — mismo criterio que TarifaFormComponent.validadorNombreUnico().
+   *  Excluye la propia tarifa que se está editando/duplicando. */
   private validadorNombreUnico(): ValidatorFn {
     return (ctrl: AbstractControl) => {
       const nombre = (ctrl.value ?? '').trim().toLowerCase();
@@ -370,6 +481,10 @@ export class TarifaEspecialFormComponent implements OnInit, OnDestroy {
       Swal.fire('Falta el cliente', 'Elegí el cliente para el alcance de esta tarifa especial.', 'warning');
       return;
     }
+
+    // La fecha pudo cambiar sin salir del campo: si la General que rige en
+    // ella es otra, se aplica (rearmando o revirtiendo) y no se guarda.
+    if (!(await this.onCambioVigencia())) return;
 
     const secciones: Seccion<CategoriaEspecial>[] = [];
     this.gruposCandidatos.forEach((grupo, si) => {

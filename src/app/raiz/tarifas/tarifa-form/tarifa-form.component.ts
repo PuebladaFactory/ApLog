@@ -151,11 +151,6 @@ export class TarifaFormComponent implements OnInit {
     return base?.nombre ?? '';
   }
 
-  /** Ninguna tarifa personalizada vigente de la misma entidad dueña puede
-   *  compartir `nombre` (comparación sin distinguir mayúsculas ni espacios
-   *  al borde) — evita ambigüedad en el picker manual de
-   *  operaciones-editor, que identifica las tarifas por nombre. Excluye la
-   *  propia tarifa que se está editando/duplicando de la comparación. */
   /** Guarda de fecha (frente vigencia de tarifas, decisión 3): con una
    *  versión anterior (`tarifa`), la nueva rige desde el día siguiente a la
    *  suya como mínimo. Cortesía del form: la guarda real es la de
@@ -174,6 +169,11 @@ export class TarifaFormComponent implements OnInit {
     return this.tarifa ? minimaVigenciaNueva(this.tarifa) : null;
   }
 
+  /** Ninguna tarifa personalizada vigente de la misma entidad dueña puede
+   *  compartir `nombre` (comparación sin distinguir mayúsculas ni espacios
+   *  al borde) — evita ambigüedad en el picker manual de
+   *  operaciones-editor, que identifica las tarifas por nombre. Excluye la
+   *  propia tarifa que se está editando/duplicando de la comparación. */
   private validadorNombreUnico(): ValidatorFn {
     return (ctrl: AbstractControl) => {
       if (!this.idEntidadDueño) return null;
