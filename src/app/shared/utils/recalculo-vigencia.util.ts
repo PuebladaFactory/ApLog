@@ -4,6 +4,7 @@
  *  edición de un InformeOp (componerValores, EdicionInformeOpService.calcular). */
 
 import { Operacion, Valores } from 'src/app/interfaces/operacion';
+import { InformeOpNuevo } from 'src/app/interfaces/informe-op-nuevo';
 import { RefTarifaAplicada } from 'src/app/interfaces/ref-tarifa-aplicada';
 import { Tarifa } from 'src/app/interfaces/tarifa';
 import { TarifaEspecial } from 'src/app/interfaces/tarifa-especial';
@@ -73,6 +74,24 @@ export function refReapuntada(ref: RefTarifaAplicada, version: Tarifa | TarifaEs
     nombreSeccion: seccion.nombre ?? null,
     nombreCategoria: categoria.nombre,
   };
+}
+
+/** Si los InformeOp de los lados a recalcular de una CERRADA no están como
+ *  dicen las banderas de la operación (que planDeLados ya exigió libres):
+ *  'activo' y sin idInfLiq. Devuelve el detalle de la inconsistencia, o null.
+ *  bloqueadoPorContraparte no se mira (0.4). Lo usan el coordinador, sobre
+ *  lo releído, y el alcance, sobre la lectura agrupada. */
+export function inconsistenciaInformesRecalculo(
+  lados: LadoRecalculo[],
+  informes: Record<LadoRecalculo, InformeOpNuevo | null>,
+): string | null {
+  for (const lado of lados) {
+    const inf = informes[lado];
+    if (!inf) return `el InformeOp del lado ${lado} está ausente`;
+    if (inf.estado !== 'activo') return `el InformeOp del lado ${lado} está en '${inf.estado}'`;
+    if (inf.idInfLiq) return `el InformeOp del lado ${lado} está dentro de una liquidación`;
+  }
+  return null;
 }
 
 /** valoresNuevos con los `lados` tomados de `recalculado` y el resto de

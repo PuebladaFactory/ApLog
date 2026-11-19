@@ -296,5 +296,15 @@ describe('OperacionService.recalcularPorVigencia (bloque 3)', () => {
       expect((await servicio.recalcularPorVigencia('op1', LINAJE, MSJ)).mensaje).toContain('la operación está liquidada');
       expect(commits).toEqual([]);
     });
+
+    it('liquidada YA alineada: yaAlineada (no falla, no cuenta para el corte) y cero escrituras', async () => {
+      sembrarCerrada();
+      const opDoc = docs['operaciones/op1'];
+      opDoc.tarifaAplicadaCliente = { ...ref('V2'), nombreTarifa: 'General 2026' };
+      opDoc.estado = { ciclo: 'liquidada', liquidacion: { cliente: true, chofer: true }, proforma: { cliente: false, chofer: false } };
+      const r = await servicio.recalcularPorVigencia('op1', LINAJE, MSJ);
+      expect(r).toEqual(jasmine.objectContaining({ exito: true, objeto: 'yaAlineada' }));
+      expect(commits).toEqual([[]]);
+    });
   });
 });

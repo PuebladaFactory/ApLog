@@ -1,6 +1,8 @@
-import { ConId } from './conId';
-import { Operacion } from './operacion';
+import { ConId, ConIdType } from './conId';
+import { Operacion, Valores } from './operacion';
 import { RefTarifaAplicada } from './ref-tarifa-aplicada';
+import { Tarifa } from './tarifa';
+import { TarifaEspecial } from './tarifa-especial';
 
 /** Tipos del recálculo de operaciones por vigencia de tarifas
  *  (docs/disenos/vigencia-de-tarifas-y-recalculo.md, "Contratos → Tipos").
@@ -85,6 +87,27 @@ export interface ResumenTandaRecalculo {
   fin: 'completo' | 'detenido' | 'fallasConsecutivas';
   quedan: number;
 }
+
+/** El linaje con el que se recalcula (OperacionService.linajeParaRecalculo). */
+export interface LinajeRecalculo {
+  ids: Set<string>;
+  versiones: (ConIdType<Tarifa> | ConIdType<TarifaEspecial>)[];
+}
+
+/** Lo que el recálculo haría con una operación, sin leer ni escribir
+ *  (OperacionService.prepararRecalculo). `editada`: con las referencias
+ *  re-apuntadas y valoresNuevos compuesto; `recalculado`: lo que dio el motor
+ *  para los dos lados. */
+export type PreparacionRecalculo =
+  | { tipo: 'yaAlineada' }
+  | { tipo: 'excluida'; motivo: MotivoExclusionRecalculo; mensaje: string }
+  | {
+      tipo: 'recalculable';
+      lados: LadoRecalculo[];
+      ladosConservados: LadoRecalculo[];
+      editada: ConId<Operacion>;
+      recalculado: Valores;
+    };
 
 export interface OpcionesEjecucionRecalculo {
   alAvanzar(i: number, n: number, resultado: ResultadoRecalculoOp): void;

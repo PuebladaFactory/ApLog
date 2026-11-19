@@ -13,13 +13,24 @@ import {
 } from 'src/app/shared/utils/tablero-comisiones.util';
 
 /** Consultas de solo lectura sobre `comisionesVenta` (Frente Vendedores).
- *  Solo dos queries, ambas con índice simple:
+ *  Tres queries, todas con índice simple:
  *   - comisiones de un mes: periodo == P;
- *   - pendientes: saldo != 0 (conjunto chico; residuos de redondeo fuera). */
+ *   - pendientes: saldo != 0 (conjunto chico; residuos de redondeo fuera);
+ *   - las de varias operaciones: idOperacion in (de a 30; alcance del
+ *     recálculo por vigencia). */
 @Injectable({ providedIn: 'root' })
 export class ComisionVentaConsultaService {
 
   private db = inject(DbFirestoreService);
+
+  /** Las comisiones de varias operaciones (una consulta `idOperacion in` por
+   *  cada 30 ids, DbFirestoreService.consultarPorIn). Lo usa el alcance del
+   *  recálculo por vigencia para el aviso 'comisionLiquidada'
+   *  (RecalculoVigenciaService.calcularAlcance). */
+  async obtenerPorOperaciones(idsOperacion: string[]): Promise<ConId<ComisionVenta>[]> {
+    if (idsOperacion.length === 0) return [];
+    return this.db.consultarPorIn<ComisionVenta>(ComisionVentaFactoryService.COLECCION, 'idOperacion', idsOperacion);
+  }
 
   /** Mes elegido en el Tablero de comisiones ('YYYY-MM'), recordado durante
    *  la sesión (al salir y volver a la pestaña). null = mes actual. */
