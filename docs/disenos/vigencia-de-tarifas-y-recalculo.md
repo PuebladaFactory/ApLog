@@ -1024,8 +1024,8 @@ acciones en todos los módulos que escribe el recálculo.
     cualquier prueba posterior sobre ese cliente da otros números. (La General programada desde
     el 20/11/2026, `Ho1Xfbo2KylWR7aehlYJ`, se cargó el mismo día con los valores idénticos a los
     de su anterior: no cambia nada cuando rige.)
-  - **"Deuda abierta", datos de demo (bloque 4):** el 2026-11-19, para probar el panel con
-    `admin`, se cargó una versión de la Personalizada "TASA-GBA" de TASA Logistica SA
+  - **"Deuda abierta", datos de demo (bloque 4):** el 2026-11-19, para probar el panel, se cargó
+    con `admin` desde "Aumentar %" una versión de la Personalizada "TASA-GBA" de TASA Logistica SA
     (`oTcp7VcuMBA2wTLjfK4s`, sobre `PqnWDp5r0PzhNcj19pDw`): aumento único del 10 %, redondeo a
     miles, **vigente desde el 20/09/2026**, y se recalcularon con el panel sus 10 operaciones
     alcanzadas (abiertas 3159, 3413, 3421, 3467, 3609; cerradas 3081, 3090, 3091, 3156, 3177),
@@ -1394,6 +1394,19 @@ releído:
   - una cerrada con la contraparte liquidada en un informe facturado (`contraParte.monto` y
     `totalContraParte` actualizados, aviso con el estado);
   - un alcance más grande que una tanda, para probar "Continuar".
+
+  **Orden del escenario (contraintuitivo, a propósito):** las operaciones de prueba tienen que
+  existir **antes** de cargar la versión. Una operación dada de alta después elige su tarifa por
+  `op.fecha`, toma esa versión y nace alineada: el panel no la vería. Por eso:
+  1. primero, las abiertas, con fecha futura (del 21/11 en adelante: el generador crea abiertas
+     con fecha futura y sólo cierra las de fecha pasada);
+  2. después, las cerradas, cuando su fecha ya haya pasado (no antes del 24/11 para fechas del
+     21/11 al 23/11);
+  3. recién entonces, la versión de la General **desde el 21/11** (la guarda exige un día después
+     de la cabeza, que rige desde el 20/11), con **valores idénticos** a la cabeza
+     (`Ho1Xfbo2KylWR7aehlYJ`), para que no quede ningún precio cambiado en demo.
+
+  Con eso se prueba "Continuar" y se hace la medición del punto 4 que fija `TAMANIO_TANDA`.
 - **Una Personalizada:** cambian los dos lados.
 - **Una Especial de chofer:** cambia un solo lado, y el cliente conserva sus valores aunque
   difieran (aviso `'otroLadoDesfasado'`).
