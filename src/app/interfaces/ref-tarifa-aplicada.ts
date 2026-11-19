@@ -2,9 +2,14 @@
 // operación. Sirve para general/especial/personalizada por igual — no hace
 // falta una interfaz de snapshot por nivel.
 // Se elige antes del alta (operaciones-editor / generador, vía
-// ResolucionTarifaOpService), se congela en el alta (calcularAlta la exige) y
-// NO se vuelve a resolver: calcularCierre (cierre, edición de InformeOp,
-// restaurar) reutiliza esta misma referencia con valores actualizados.
+// ResolucionTarifaOpService) y se congela en el alta (calcularAlta la exige).
+// calcularCierre (cierre, edición de InformeOp, restaurar) reutiliza esta
+// misma referencia con valores actualizados, sin volver a resolverla.
+// La mueve un solo gesto: el recálculo por vigencia
+// (OperacionService.recalcularPorVigencia, frente vigencia de tarifas), que la
+// re-apunta a la versión del MISMO linaje que rige en op.fecha, con la misma
+// sección y categoría (refReapuntada; si no coinciden por orden y nombre,
+// no la mueve). Tampoco ahí se vuelve a resolver la jerarquía de tarifas.
 export interface RefTarifaAplicada {
   idTarifa: string;
   nivel: 'general' | 'especial' | 'personalizada';   // eventual no usa esta referencia

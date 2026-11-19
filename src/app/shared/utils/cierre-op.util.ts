@@ -151,9 +151,36 @@ export const CAMPOS_DE_LA_EDICION_DE_INFORME_OP = [
  *  parcial. Un campo ausente (undefined) no va: queda ausente, como quedaba
  *  con la reescritura entera (Firestore rechaza undefined). */
 export function camposEdicionDeInformeOp(op: Operacion): Partial<Pick<Operacion, typeof CAMPOS_DE_LA_EDICION_DE_INFORME_OP[number]>> {
-  const campos: Partial<Operacion> = {};
-  CAMPOS_DE_LA_EDICION_DE_INFORME_OP.forEach(campo => {
-    if (op[campo] !== undefined) (campos as any)[campo] = op[campo];
+  return camposDe(op, CAMPOS_DE_LA_EDICION_DE_INFORME_OP);
+}
+
+/** Campos de la Operación que escribe el recálculo por vigencia sobre una
+ *  ABIERTA (OperacionService.recalcularPorVigencia, frente vigencia de
+ *  tarifas, bloque 3): escritura parcial, sólo estos. Las dos referencias
+ *  re-apuntadas, valoresNuevos compuesto y la marca en null (decisión 11:
+ *  aprobaba valores calculados con otra tarifa). No hay comparación contra
+ *  una base: el cálculo sale de la operación releída en la misma
+ *  transacción. Una cerrada no usa esta lista: va por
+ *  InformeOpService.armarEscriturasEdicion (CAMPOS_DE_LA_EDICION_DE_INFORME_OP).
+ *  **Si el recálculo de una abierta gana un campo, va acá;** si no, no se
+ *  escribe. */
+export const CAMPOS_DEL_RECALCULO_DE_ABIERTA = [
+  'tarifaAplicadaCliente',
+  'tarifaAplicadaChofer',
+  'valoresNuevos',
+  'listaParaCerrar',
+] as const satisfies readonly (keyof Operacion)[];
+
+/** Los CAMPOS_DEL_RECALCULO_DE_ABIERTA de `op`, listos para una escritura
+ *  parcial (sin los ausentes, como camposEdicionDeInformeOp). */
+export function camposRecalculoDeAbierta(op: Operacion): Partial<Pick<Operacion, typeof CAMPOS_DEL_RECALCULO_DE_ABIERTA[number]>> {
+  return camposDe(op, CAMPOS_DEL_RECALCULO_DE_ABIERTA);
+}
+
+function camposDe<C extends keyof Operacion>(op: Operacion, lista: readonly C[]): Partial<Pick<Operacion, C>> {
+  const campos: Partial<Pick<Operacion, C>> = {};
+  lista.forEach(campo => {
+    if (op[campo] !== undefined) campos[campo] = op[campo];
   });
   return campos;
 }

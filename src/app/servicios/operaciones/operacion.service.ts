@@ -24,15 +24,24 @@ import { ResumenOpFactoryService } from 'src/app/servicios/reportes/resumenes-op
 import { ComisionVentaFactoryService } from 'src/app/servicios/vendedores/comision-venta-factory.service';
 import { Resultado } from 'src/app/interfaces/resultado';
 import { UsuarioSesionService } from 'src/app/servicios/usuario-sesion/usuario-sesion.service';
-import { AnulacionInformeOp } from 'src/app/interfaces/informe-op-nuevo';
+import { AnulacionInformeOp, InformeOpNuevo } from 'src/app/interfaces/informe-op-nuevo';
 import { ConsultaSujeto } from 'src/app/interfaces/no-disponibilidad';
 import { DisponibilidadService } from 'src/app/servicios/no-disponibilidad/disponibilidad.service';
 import { SesionInvalidaService } from 'src/app/servicios/usuario-sesion/sesion-invalida.service';
 import { resumirMotivos } from 'src/app/shared/utils/no-disponibilidad.util';
 import {
-  CAMPOS_DE_LA_EDICION, camposNumericosInvalidos, camposQueDifieren, etiquetaOp, mensajeOperacionCambio,
-  marcaResultante, mensajeInformeOpExistente, RechazoCierre, rechazoRecalculo, tomarDelDocumento,
+  CAMPOS_DE_LA_EDICION, camposNumericosInvalidos, camposQueDifieren, camposRecalculoDeAbierta, etiquetaOp,
+  mensajeOperacionCambio, marcaResultante, mensajeInformeOpExistente, RechazoCierre, rechazoRecalculo, tomarDelDocumento,
 } from 'src/app/shared/utils/cierre-op.util';
+import { ConIdType } from 'src/app/interfaces/conId';
+import { Tarifa } from 'src/app/interfaces/tarifa';
+import { TarifaEspecial } from 'src/app/interfaces/tarifa-especial';
+import { LadoRecalculo, MotivoExclusionRecalculo } from 'src/app/interfaces/recalculo-vigencia';
+import { EdicionInformeOpService } from 'src/app/servicios/informes-op/edicion-informe-op.service';
+import { versionDelLinajeEnFecha } from 'src/app/shared/utils/vigencia-tarifa.util';
+import {
+  componerValores, mensajeExclusionRecalculo, planDeLados, refReapuntada,
+} from 'src/app/shared/utils/recalculo-vigencia.util';
 
 export interface OperacionCreada {
   item:      AsignacionItem;
@@ -80,6 +89,7 @@ export class OperacionService implements OnDestroy {
     private tarifario:        TarifarioService,
     private disponibilidad:   DisponibilidadService,
     private sesionInvalida:   SesionInvalidaService,
+    private edicionInformeOp: EdicionInformeOpService,
   ) {}
 
   /**
@@ -837,6 +847,124 @@ export class OperacionService implements OnDestroy {
    *  marcó vive en el campo, pero quién desmarcó no viviría en ningún lado.
    *  Si la operación ya está en el estado pedido no escribe ni loguea y
    *  devuelve éxito. Resultado en todos los caminos y registrarError. */
+  /** Alinea una operación con el linaje de una tarifa desde la fecha del
+   *  alcance (frente vigencia de tarifas, bloque 3; diseño:
+   *  docs/disenos/vigencia-de-tarifas-y-recalculo.md, "Coordinador por
+   *  operación"). Transacción: relee la operación (y, si está cerrada, sus dos
+   *  InformeOp), vuelve a calcular el plan sobre lo releído —no confía en el
+   *  alcance, que puede tener minutos— y escribe. Una entrada EDITAR por
+   *  operación con `msj` (textoLogRecalculo), con la operación releída como
+   *  `anterior`: ninguna lectura fuera de los tres documentos.
+   *  - Liquidada, o el plan da exclusión → rechaza con el motivo.
+   *  - El plan da null → 'yaAlineada', sin escribir nada (la idempotencia).
+   *  - Re-apunta las referencias con refReapuntada: si la versión nueva no
+   *    tiene la misma sección y categoría (por orden y nombre), rechaza
+   *    ('noCalculable'); no re-resuelve la jerarquía.
+   *  - Abierta: escritura parcial de CAMPOS_DEL_RECALCULO_DE_ABIERTA (las dos
+   *    referencias, valoresNuevos compuesto con componerValores y la marca en
+   *    null). No pasa por editarOperacion: no reescribe el documento ni el
+   *    tablero.
+   *  - Cerrada: los InformeOp del lado a recalcular tienen que seguir 'activo'
+   *    y sin idInfLiq (bloqueadoPorContraparte no se mira, 0.4); el resultado
+   *    lo arma EdicionInformeOpService.calcular con lo releído (el InformeOp no
+   *    sale de ninguna copia en memoria) y las escrituras
+   *    InformeOpService.armarEscriturasEdicion con { unaEntrada }.
+   *  El chequeo 'noCalculable' se repite acá sobre lo releído, antes de armar:
+   *  ComisionVentaFactoryService.escriturasEdicion nunca recibe un
+   *  valoresNuevos nulo. Resultado siempre; todo rechazo pasa por
+   *  registrarError. */
+  async recalcularPorVigencia(
+    idOperacion: string,
+    idsLinaje: string[],
+    msj: string,
+  ): Promise<Resultado<'recalculada' | 'yaAlineada'>> {
+    // El linaje sale del tarifario en memoria (lo trae entero el listener):
+    // las versiones no cambian de valores, y una versión nueva que entrara en
+    // el medio es otra corrida.
+    const versiones = idsLinaje
+      .map(id => this.tarifario.getTarifaPorId(id) ?? this.tarifario.getTarifaEspecialPorId(id))
+      .filter((v): v is ConIdType<Tarifa> | ConIdType<TarifaEspecial> => !!v);
+    const versionEnFecha = (fecha: string) => versionDelLinajeEnFecha(versiones, fecha);
+    const rechazo = (op: Operacion, motivo: MotivoExclusionRecalculo, detalle?: string) =>
+      new Error(mensajeExclusionRecalculo(etiquetaOp(op), motivo, detalle));
+
+    let estado: 'recalculada' | 'yaAlineada';
+    try {
+      estado = await this.db.commitEnTransaccion<'recalculada' | 'yaAlineada'>(async (tx) => {
+        const escrituras: EscrituraBatch[] = [];
+
+        const actual = await this.leerOperacionEnTransaccion(tx, idOperacion);
+        if (actual.estado?.ciclo === 'liquidada') throw rechazo(actual, 'ladoNoLibre', 'la operación está liquidada');
+        const plan = planDeLados(actual, new Set(idsLinaje), versionEnFecha);
+        if (plan === null) return { escrituras, resultado: 'yaAlineada' };
+        if ('excluida' in plan) throw rechazo(actual, plan.excluida);
+
+        const versionNueva = versiones.find(v => v.idTarifa === plan.idNuevo)!;
+        const editada: ConId<Operacion> = structuredClone(actual);
+        for (const lado of plan.lados) {
+          const refActual = lado === 'cliente' ? actual.tarifaAplicadaCliente! : actual.tarifaAplicadaChofer!;
+          const refNueva = refReapuntada(refActual, versionNueva);
+          if (!refNueva) throw rechazo(actual, 'noCalculable', `la categoría ${refActual.nombreCategoria} cambió en la versión nueva`);
+          if (lado === 'cliente') editada.tarifaAplicadaCliente = refNueva;
+          else editada.tarifaAplicadaChofer = refNueva;
+        }
+        const ladosConservados = (['cliente', 'chofer'] as LadoRecalculo[]).filter(l => !plan.lados.includes(l));
+
+        if (actual.estado?.ciclo === 'cerrada') {
+          const idDe = (lado: LadoRecalculo) => (lado === 'cliente' ? actual.informeOpCliente : actual.informeOpChofer) || '';
+          const informes: Record<LadoRecalculo, ConId<InformeOpNuevo> | null> = {
+            cliente: idDe('cliente') ? await this.informeOpServ.leerEnTransaccion(tx, idDe('cliente')) : null,
+            chofer: idDe('chofer') ? await this.informeOpServ.leerEnTransaccion(tx, idDe('chofer')) : null,
+          };
+          // — fin de lecturas —
+          for (const lado of plan.lados) {
+            const inf = informes[lado];
+            if (!inf || inf.estado !== 'activo' || inf.idInfLiq) {
+              throw rechazo(actual, 'inconsistente', `el InformeOp del lado ${lado} está ${inf ? `en '${inf.estado}'` : 'ausente'}`);
+            }
+          }
+          const ladoEditado = plan.lados[0];
+          const otro: LadoRecalculo = ladoEditado === 'cliente' ? 'chofer' : 'cliente';
+          const r = this.edicionInformeOp.calcular({
+            operacionVieja: actual,
+            operacionEditada: editada,
+            ladoEditado,
+            informeEditado: informes[ladoEditado]!,
+            contraparte: informes[otro],
+            ladosConservados,
+          });
+          if ('error' in r) throw rechazo(actual, 'noCalculable', r.error);
+          escrituras.push(...await this.informeOpServ.armarEscriturasEdicion(r, msj, { unaEntrada: { anterior: actual } }));
+          return { escrituras, resultado: 'recalculada' };
+        }
+
+        // — Abierta (fin de lecturas) —
+        const { op: calculada, errores } = this.valoresTarifaServ.calcularCierre(editada);
+        if (errores.length > 0 || !calculada.valoresNuevos) throw rechazo(actual, 'noCalculable', errores.join(' — ') || undefined);
+        if (ladosConservados.length > 0) {
+          if (!actual.valoresNuevos) throw rechazo(actual, 'noCalculable', 'la operación no tiene valores guardados del lado que no se recalcula');
+          editada.valoresNuevos = componerValores(actual.valoresNuevos, calculada.valoresNuevos, plan.lados);
+        }
+        editada.listaParaCerrar = null;
+        this.operacionFactory.agregarEscrituraOperacionParcial(escrituras, idOperacion, camposRecalculoDeAbierta(editada));
+        await this.logRegistro.agregarAlBatch(escrituras, 'EDITAR', 'operaciones', idOperacion, msj, this.opToFirestore(actual));
+        return { escrituras, resultado: 'recalculada' };
+      });
+    } catch (e: any) {
+      const texto = String(e?.message ?? e);
+      await this.logRegistro.registrarError(
+        'EDITAR', 'operaciones', idOperacion, `Error al recalcular por vigencia la operación ${idOperacion}: ${texto}`,
+      );
+      return { exito: false, mensaje: texto };
+    }
+
+    return {
+      exito: true,
+      mensaje: estado === 'yaAlineada' ? `La operación ${idOperacion} ya estaba alineada.` : `Operación ${idOperacion} recalculada.`,
+      objeto: estado,
+    };
+  }
+
   async marcarListaParaCerrar(idOperacion: string, marcar: boolean): Promise<Resultado<void>> {
     const verbo = marcar ? 'marcar' : 'desmarcar';
     const participio = marcar ? 'marcada' : 'desmarcada';
