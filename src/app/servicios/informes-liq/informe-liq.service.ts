@@ -29,7 +29,7 @@ import {
 } from 'src/app/shared/utils/compensacion.util';
 import { estadoFinancieroDe, redondear2 } from 'src/app/shared/utils/finanzas.util';
 import { esFechaNegocio } from 'src/app/shared/utils/fecha.util';
-import { ResultadoEdicionInformeOp } from 'src/app/shared/modales/informe-op-editor/informe-op-editor.component';
+import { ResultadoEdicionInformeOp } from 'src/app/interfaces/edicion-informe-op';
 import { InformeLiqFactoryService } from './informe-liq-factory.service';
 
 /** Lo que manda la UI para crear un InformeLiqNuevo (borrador o emitido).

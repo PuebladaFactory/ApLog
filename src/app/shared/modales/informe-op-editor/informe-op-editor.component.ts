@@ -3,46 +3,25 @@ import { NgbActiveModal, NgbModal } from '@ng-bootstrap/ng-bootstrap';
 import Swal from 'sweetalert2';
 import { ConId } from 'src/app/interfaces/conId';
 import { Operacion, armarAdExtra } from 'src/app/interfaces/operacion';
-import { InformeOpNuevo, Valores as ValoresInformeOp } from 'src/app/interfaces/informe-op-nuevo';
+import { InformeOpNuevo } from 'src/app/interfaces/informe-op-nuevo';
 import { OperacionService } from 'src/app/servicios/operaciones/operacion.service';
 import { InformeOpService } from 'src/app/servicios/informes-op/informe-op.service';
 import { ValoresTarifaService } from 'src/app/servicios/tarifario/valores-tarifa.service';
 import { TarifarioService } from 'src/app/servicios/tarifario/tarifario.service';
-import { ValoresOpClienteService } from 'src/app/servicios/valores-op/valores-op-cliente/valores-op-cliente.service';
-import { ValoresOpChoferService } from 'src/app/servicios/valores-op/valores-op-chofer/valores-op-chofer.service';
+import { EdicionInformeOpService } from 'src/app/servicios/informes-op/edicion-informe-op.service';
 import { NivelTarifa, ModoTarifacion } from 'src/app/interfaces/tarifa';
 import { nombreEntidadInforme, claseBadgeEstadoInforme } from 'src/app/shared/utils/entidad-informe.util';
 import { InformeOpDetalleComponent } from 'src/app/shared/modales/informe-op-detalle/informe-op-detalle.component';
 
-/** Lo que hay que aplicarle a la contraparte, ya resuelto según su estado.
- *  'completo' → reemplazar valores/datosOperacion enteros (informe trae el
- *  objeto recalculado completo). 'soloMonto' → actualizar únicamente
- *  contraParte.monto (informe es parcial, solo eso). */
-export interface ResultadoContraparteEdicion {
-  idInfOp: string;
-  sync: 'completo' | 'soloMonto';
-  informe: ConId<InformeOpNuevo> | { contraParte: { monto: number } };
-}
-
-export interface ResultadoEdicionInformeOp {
-  /** Snapshot de la Operación ANTES de la edición — necesario para los
-   *  resúmenes de Reportes (ResumenOpFactoryService.escriturasEdicion: resta
-   *  el aporte viejo y suma el nuevo; lo usa InformeOpService.armarEscriturasEdicion).
-   *  Viene de this.operacion (cargado en ngOnInit,
-   *  nunca mutado acá — operacionEditada es un structuredClone aparte). */
-  operacionVieja: ConId<Operacion>;
-  operacion: ConId<Operacion>;
-  informeEditado: ConId<InformeOpNuevo>;
-  contraparte: ResultadoContraparteEdicion | null;
-}
-
 /** Modal nuevo de edición de InformeOp (reemplaza a EditarInfOpComponent,
  *  el viejo, retirado en TC-R4). Edita UN SOLO lado (el que se le pasa por @Input);
  *  no permite cambiar la tarifa aplicada, solo recalcular valores y cargar
- *  un valor manual de tarifa base. NO escribe a Firestore — devuelve todo
- *  recalculado para que un orquestador (todavía sin diseñar) decida cómo
- *  persistirlo. Ver razonamiento de la entrega para las reglas de
- *  sincronización con la contraparte según su estado. */
+ *  un valor manual de tarifa base. NO escribe a Firestore — devuelve el
+ *  ResultadoEdicionInformeOp (interfaces/edicion-informe-op) que persisten
+ *  InformeOpService.editar o InformeLiqService.editarInformeOp. El cálculo
+ *  (recálculo, reposición del lado de la contraparte congelada, valores de
+ *  los InformeOp y sincronización con la contraparte según su estado) vive
+ *  en EdicionInformeOpService.calcular; acá quedan el form y su validación. */
 @Component({
   selector: 'app-informe-op-editor',
   standalone: false,
@@ -99,8 +78,7 @@ export class InformeOpEditorComponent implements OnInit {
     private informeOpServ: InformeOpService,
     private valoresTarifaServ: ValoresTarifaService,
     private tarifarioServ: TarifarioService,
-    private valoresOpCliente: ValoresOpClienteService,
-    private valoresOpChofer: ValoresOpChoferService,
+    private edicionInformeOp: EdicionInformeOpService,
   ) {}
 
   get esLadoCliente(): boolean {
@@ -280,102 +258,21 @@ export class InformeOpEditorComponent implements OnInit {
       return;
     }
 
-    const operacionEditada = this.armarOperacionEditada();
-    const { op: opRecalculada, errores: erroresCalculo } = this.valoresTarifaServ.calcularCierre(operacionEditada);
-    // calcularCierre() muta y devuelve la MISMA referencia que se le pasa
-    // (operacionEditada, que sí tiene id) — su firma pública solo tipa
-    // Operacion (sin id) porque el service es compartido con flujos que no
-    // siempre parten de un ConId. El cast es seguro acá porque sabemos que
-    // es el mismo objeto, no uno nuevo.
-    // TODO: si el service se vuelve a tocar por otra razón, evaluar hacerlo
-    // genérico (calcularCierre<T extends Operacion>(op: T): {op: T, ...})
-    // para que el tipado refleje la garantía real en vez de parchear acá.
-    const operacionRecalculada = opRecalculada as ConId<Operacion>;
-    if (erroresCalculo.length > 0 || !operacionRecalculada.valoresNuevos) {
-      Swal.fire('No se pudo recalcular', erroresCalculo.join(' — ') || 'La operación no tiene tarifa resuelta.', 'error');
+    const ladoEditado = this.esLadoCliente ? 'cliente' : 'chofer';
+    const resultado = this.edicionInformeOp.calcular({
+      operacionVieja: this.operacion,
+      operacionEditada: this.armarOperacionEditada(),
+      ladoEditado,
+      // Lo propio del informe (no ligado a la operación) sale del form; el
+      // resto del InformeOp lo arma el cálculo.
+      informeEditado: { ...this.informeOp, observacionInforme: this.observacionInforme },
+      contraparte: this.contraparte,
+      ladosConservados: this.edicionInformeOp.ladosConservadosPorContraparte(this.contraparte, ladoEditado),
+    });
+    if ('error' in resultado) {
+      Swal.fire('No se pudo recalcular', resultado.error, 'error');
       return;
     }
-
-    // Contraparte congelada (proforma/liquidado/anulado): sus InformeOp no
-    // cambian, así que el lado contrario de valoresNuevos vuelve al de la op
-    // original — km y acompañantes son de la op y calcularCierre recalcula los
-    // DOS lados. Así op.valoresNuevos (fuente de los resúmenes) refleja lo que
-    // realmente está liquidado.
-    if (this.contraparte && this.contraparte.estado !== 'activo' && this.operacion.valoresNuevos) {
-      if (this.esLadoCliente) {
-        operacionRecalculada.valoresNuevos.chofer = { ...this.operacion.valoresNuevos.chofer };
-      } else {
-        operacionRecalculada.valoresNuevos.cliente = { ...this.operacion.valoresNuevos.cliente };
-      }
-    }
-
-    // Valores de los InformeOp con el MISMO criterio que el cierre
-    // (ValoresOpCliente/ChoferService: tarifaBase × multiplicador, total =
-    // suma de componentes). No mutan la op (operacionRecalculada es un clon:
-    // this.operacion no se toca).
-    const valoresCliente: ValoresInformeOp = {
-      ...this.valoresOpCliente.calcularValoresCliente(operacionRecalculada),
-      tarifaBaseManual: operacionRecalculada.tarifaBaseManualCliente ?? null,
-    };
-    const valoresChofer: ValoresInformeOp = {
-      ...this.valoresOpChofer.calcularValoresChofer(operacionRecalculada),
-      tarifaBaseManual: operacionRecalculada.tarifaBaseManualChofer ?? null,
-    };
-
-    const valoresPropios = this.esLadoCliente ? valoresCliente : valoresChofer;
-    const totalPropio = valoresPropios.total;
-
-    const informeEditado: ConId<InformeOpNuevo> = {
-      ...this.informeOp,
-      valores: valoresPropios,
-      datosOperacion: {
-        ...this.informeOp.datosOperacion,
-        km: operacionRecalculada.km,
-        observaciones: operacionRecalculada.observaciones,
-        hojaRuta: operacionRecalculada.hojaRuta,
-      },
-      observacionInforme: this.observacionInforme,
-    };
-
-    let contraparteResultado: ResultadoContraparteEdicion | null = null;
-
-    if (this.contraparte) {
-      if (this.contraparte.estado === 'activo') {
-        const valoresContra = this.esLadoCliente ? valoresChofer : valoresCliente;
-        const totalContra = valoresContra.total;
-
-        const informeContraCompleto: ConId<InformeOpNuevo> = {
-          ...this.contraparte,
-          valores: valoresContra,
-          datosOperacion: {
-            ...this.contraparte.datosOperacion,
-            km: operacionRecalculada.km,
-            observaciones: operacionRecalculada.observaciones,
-            hojaRuta: operacionRecalculada.hojaRuta,
-          },
-          contraParte: { ...this.contraparte.contraParte, monto: totalPropio },
-        };
-
-        informeEditado.contraParte = { ...informeEditado.contraParte, monto: totalContra };
-        contraparteResultado = { idInfOp: this.contraparte.idInfOp, sync: 'completo', informe: informeContraCompleto };
-
-      } else if (this.contraparte.estado === 'proforma' || this.contraparte.estado === 'liquidado') {
-        contraparteResultado = {
-          idInfOp: this.contraparte.idInfOp,
-          sync: 'soloMonto',
-          informe: { contraParte: { monto: totalPropio } },
-        };
-        // informeEditado.contraParte.monto queda igual — la contraparte no cambió su total.
-      }
-      // 'anulado' → contraparteResultado queda null, informeEditado.contraParte queda igual.
-    }
-
-    const resultado: ResultadoEdicionInformeOp = {
-      operacionVieja: this.operacion,
-      operacion: operacionRecalculada,
-      informeEditado,
-      contraparte: contraparteResultado,
-    };
 
     this.activeModal.close(resultado);
   }

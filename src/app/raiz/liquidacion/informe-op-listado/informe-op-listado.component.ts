@@ -9,10 +9,8 @@ import { DateRange, DateRangeService, toISODateString } from 'src/app/servicios/
 import { InformeOpService } from 'src/app/servicios/informes-op/informe-op.service';
 import { OperacionService } from 'src/app/servicios/operaciones/operacion.service';
 import { claseBadgeEstadoInforme, nombreEntidadInforme } from 'src/app/shared/utils/entidad-informe.util';
-import {
-  InformeOpEditorComponent,
-  ResultadoEdicionInformeOp,
-} from 'src/app/shared/modales/informe-op-editor/informe-op-editor.component';
+import { InformeOpEditorComponent } from 'src/app/shared/modales/informe-op-editor/informe-op-editor.component';
+import { ResultadoEdicionInformeOp } from 'src/app/interfaces/edicion-informe-op';
 import { InformeLiqService } from 'src/app/servicios/informes-liq/informe-liq.service';
 import { LiquidacionExportService } from 'src/app/servicios/informes-liq/liquidacion-export.service';
 import { preguntarFormatoDescarga } from 'src/app/shared/utils/preguntar-descarga.util';

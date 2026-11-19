@@ -11,7 +11,7 @@ import { InformeOpFactoryService } from 'src/app/servicios/informes-op/informe-o
 import { OperacionFactoryService } from 'src/app/servicios/operaciones/operacion-factory.service';
 import { ResumenOpFactoryService } from 'src/app/servicios/reportes/resumenes-op/resumen-op-factory.service';
 import { ComisionVentaFactoryService } from 'src/app/servicios/vendedores/comision-venta-factory.service';
-import { ResultadoEdicionInformeOp } from 'src/app/shared/modales/informe-op-editor/informe-op-editor.component';
+import { ResultadoEdicionInformeOp } from 'src/app/interfaces/edicion-informe-op';
 
 /** Coordinador de InformeOpNuevo — construcción del PAR cliente/contraparte
  *  al cierre, consulta, edición y baja. La construcción de UN InformeOpNuevo
@@ -221,7 +221,7 @@ export class InformeOpService {
       if (contraparte.sync === 'completo') {
         // ResultadoContraparteEdicion.informe no es un discriminated union a
         // nivel de tipos (sync y informe son campos independientes) — el
-        // cast es seguro porque InformeOpEditorComponent garantiza en
+        // cast es seguro porque EdicionInformeOpService.calcular garantiza en
         // tiempo de ejecución que sync==='completo' ⟺ informe es un
         // ConId<InformeOpNuevo> completo.
         this.agregarEscrituraInformeOpCompleto(escrituras, contraparte.informe as ConId<InformeOpNuevo>);

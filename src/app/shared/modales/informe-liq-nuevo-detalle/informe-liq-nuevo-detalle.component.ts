@@ -11,10 +11,8 @@ import { igualesPorContenido } from 'src/app/shared/utils/igualdad.util';
 import {
   ColumnaLiq, columnasPorTipo, esColumnaMonto, etiquetaColumna, valorColumnaInformeOp,
 } from 'src/app/shared/utils/columnas-liquidacion.util';
-import {
-  InformeOpEditorComponent,
-  ResultadoEdicionInformeOp,
-} from 'src/app/shared/modales/informe-op-editor/informe-op-editor.component';
+import { InformeOpEditorComponent } from 'src/app/shared/modales/informe-op-editor/informe-op-editor.component';
+import { ResultadoEdicionInformeOp } from 'src/app/interfaces/edicion-informe-op';
 import { AjustesLiqComponent } from '../ajustes-liq/ajustes-liq.component';
 import { CompensacionesLiqComponent } from '../compensaciones-liq/compensaciones-liq.component';
 import {
