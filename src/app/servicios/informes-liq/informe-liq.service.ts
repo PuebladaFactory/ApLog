@@ -437,17 +437,17 @@ export class InformeLiqService {
 
   /** Edita un InformeOp que está DENTRO de un InformeLiq ('proforma' o
    *  'liquidado'). Reutiliza InformeOpService.armarEscriturasEdicion (misma
-   *  lógica que editar: Operación, InformeOp, contraparte, logs, resúmenes)
-   *  y suma, en el MISMO commitBatch:
-   *   1. InformeLiq propio: delta de los 4 totales base (valores viejos del
-   *      InformeOp releídos vs. valores editados) + delta de totalContraParte
-   *      (si cambió el contraParte.monto propio, caso contraparte 'activo'),
-   *      total recalculado con sus descuentos, valoresFinancieros.
-   *   2. InformeLiq de la contraparte: si la contraparte está en
-   *      'proforma'/'liquidado' (sync 'soloMonto'), cambia su
-   *      contraParte.monto → delta de SU valores.totalContraParte.
-   *  Lecturas previas no transaccionales (mismo criterio que editar: la
-   *  ventana de carrera es la del editor abierto). */
+   *  lógica que editar: Operación, InformeOp, contraparte, logs, resúmenes, y
+   *  el delta del valores.totalContraParte del InformeLiq de la contraparte
+   *  cuando está en 'proforma'/'liquidado' — desde el frente vigencia de
+   *  tarifas, bloque 2 (d), lo arma el armador, con increment) y suma, en el
+   *  MISMO commitBatch, el InformeLiq propio: delta de los 4 totales base
+   *  (valores viejos del InformeOp releídos vs. valores editados) + delta de
+   *  totalContraParte (si cambió el contraParte.monto propio, caso
+   *  contraparte 'activo'), total recalculado con sus descuentos,
+   *  valoresFinancieros.
+   *  Lecturas previas no transaccionales (la ventana de carrera es la del
+   *  editor abierto). */
   async editarInformeOp(
     resultado: ResultadoEdicionInformeOp,
     msj: string = 'Edición de InformeOp en liquidación',
@@ -471,21 +471,22 @@ export class InformeLiqService {
         return { exito: false, mensaje: `El informe de liquidación está en estado '${liq.estado}' y no se puede editar.` };
       }
 
-      let liqContra: ConId<InformeLiqNuevo> | null = null;
-      let deltaContraDeLaContraparte = 0;
-      if (resultado.contraparte?.sync === 'soloMonto') {
-        const contraPrevia = await this.informeOpServ.obtenerPorId(resultado.contraparte.idInfOp);
-        if (contraPrevia?.idInfLiq) {
-          liqContra = await this.obtenerPorId(contraPrevia.idInfLiq);
-          const nuevoMonto = (resultado.contraparte.informe as { contraParte: { monto: number } }).contraParte.monto;
-          deltaContraDeLaContraparte = nuevoMonto - (contraPrevia.contraParte?.monto ?? 0);
-        }
-      }
+      // El monto espejo vigente de la contraparte, leído AL GUARDAR y no el que
+      // vio el editor al abrirse: el armador corrige el totalContraParte de su
+      // InformeLiq con un increment, que con un monto viejo quedaría mal para
+      // siempre (frente vigencia de tarifas, bloque 2 (d)).
+      const contraReleida = resultado.contraparte?.sync === 'soloMonto'
+        ? await this.informeOpServ.obtenerPorId(resultado.contraparte.idInfOp)
+        : null;
 
-      // — Escrituras de la edición del InformeOp (misma lógica que editar) —
-      const escrituras = await this.informeOpServ.armarEscriturasEdicion(resultado, msj);
+      // — Escrituras de la edición del InformeOp (misma lógica que editar,
+      //   incluido el totalContraParte del InformeLiq de la contraparte) —
+      const escrituras = await this.informeOpServ.armarEscriturasEdicion(
+        resultado.contraparte?.sync === 'soloMonto' ? this.informeOpServ.conContraparteReleida(resultado, contraReleida) : resultado,
+        msj,
+      );
 
-      // — 1. InformeLiq propio —
+      // — InformeLiq propio —
       const d = {
         tarifaBase: (editado.valores.tarifaBase ?? 0) - (previo.valores.tarifaBase ?? 0),
         acompaniante: (editado.valores.acompaniante ?? 0) - (previo.valores.acompaniante ?? 0),
@@ -524,19 +525,6 @@ export class InformeLiqService {
         `Recálculo por edición del informe ${idInfOp} — ${liq.tipo} ${nombreEntidadRef(liq.entidad)}`,
         anteriorLiq,
       );
-
-      // — 2. InformeLiq de la contraparte (solo totalContraParte) —
-      if (liqContra && deltaContraDeLaContraparte !== 0) {
-        this.agregarEscrituraInformeLiqParcial(escrituras, liqContra.idInfLiq, {
-          'valores.totalContraParte': liqContra.valores.totalContraParte + deltaContraDeLaContraparte,
-        });
-        const { id: _i2, idInfLiq: _l2, ...anteriorContra } = liqContra as any;
-        await this.logRegistro.agregarAlBatch(
-          escrituras, 'EDITAR', this.COLECCION, liqContra.idInfLiq,
-          `Actualización de total contraparte por edición del informe ${idInfOp}`,
-          anteriorContra,
-        );
-      }
 
       await this.db.commitBatch(escrituras);
       return { exito: true, mensaje: 'Informe editado y liquidación recalculada correctamente.' };

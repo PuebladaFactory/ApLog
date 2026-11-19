@@ -929,6 +929,12 @@ acciones en todos los módulos que escribe el recálculo.
     la salda. Su afirmación "`RefTarifaAplicada` queda congelada al cerrar" es falsa
     (contradicción 1): se congela en el alta. El requisito de la marca queda cumplido por la
     decisión 11.
+  - **"Coordinadores cerrarOperacion / editarOperacion", párrafo de las listas de
+    `cierre-op.util.ts`:** suma `CAMPOS_DE_LA_EDICION_DE_INFORME_OP`, la lista de lo que escribe
+    la edición de un InformeOp (escritura parcial, bloque 2), con su regla ("si el editor gana
+    un campo, va acá") y que `CamposSinClasificar` no la cubre. La deuda "El cierre escribe
+    campos que no posee" puede citar este gesto como el segundo coordinador que ya escribe sólo
+    lo suyo.
   - **"Sistema de tarifas":** "elegida antes del alta y congelada" pasa a decir que la mueve sólo
     el recálculo por vigencia. Se agregan los tres conceptos, la guarda de fecha y que el
     recálculo alinea el linaje desde una fecha.
@@ -961,6 +967,16 @@ acciones en todos los módulos que escribe el recálculo.
   - **Agregado:** la consulta de A5 (raíces, bifurcaciones, retrodatados, versiones de
     intervalo vacío) sobre `pf-logistics` en el checklist del corte (punto 2), y que el
     recálculo existe y es la herramienta para las abiertas desfasadas por una General.
+  - **Agregado al checklist del corte — la referencia de los InformeOp:** sobre los datos
+    migrados de `pf-logistics`, confirmar que el `datosOperacion.tarifaAplicada` de cada
+    InformeOp no anulado coincide con la `tarifaAplicada*` del lado correspondiente de su
+    operación (`tarifaAplicadaCliente` para el InformeOp del cliente, `tarifaAplicadaChofer`
+    para el de chofer o proveedor). El frente se apoya en eso: desde el bloque 2,
+    `EdicionInformeOpService.calcular` toma la referencia de la operación y no del InformeOp
+    (0.3). En demo coinciden los 6686 (relevado el 2026-11-19), y el código no tiene ningún
+    camino que cambie la referencia de una operación cerrada. **Si en producción alguno
+    difiere, hay que entender por qué antes de editarlo o recalcularlo:** cualquiera de los dos
+    gestos le reescribiría la referencia del InformeOp con la de la operación.
 - **Contradicción 4 — `docs/auditorias/cierre-de-operacion.md`, B1:** dice que con la operación
   cerrada el modal edita "sólo la documentación". Es una auditoría: no se edita el cuerpo, lleva
   una nota "Superada" con la forma de `docs/README.md`. El defecto va a la "Deuda abierta" (arriba).
@@ -1157,6 +1173,22 @@ desaparecer. Lo mismo con la General el 20/11/2026.
     `mensajeOperacionCambio`;
   - escribe la operación con `CAMPOS_TOMADOS_DEL_DOCUMENTO` tomados de la releída
     (`tomarDelDocumento`). Así un cambio concurrente de `estado` (un borrador nuevo) no se pisa.
+- **Cómo quedó implementado (decisión del 2026-11-19): escritura parcial, no `tomarDelDocumento`.**
+  Las listas de `cierre-op.util.ts` están clasificadas para `editarOperacion`, y
+  `listaParaCerrar` (en `CAMPOS_CALCULADOS_EN_LA_EDICION`) se habría reescrito desde la copia
+  del editor; `CamposSinClasificar` no cubre este gesto, así que un campo futuro caería igual.
+  `armarEscriturasEdicion` escribe la operación con `'actualizar'` y sólo
+  `CAMPOS_DE_LA_EDICION_DE_INFORME_OP` (lista propia en `cierre-op.util.ts`, con
+  `satisfies readonly CampoDeLaEdicion[]`: un campo escrito que no se compare no compila). La
+  comparación contra la base sigue siendo `CAMPOS_DE_LA_EDICION` entero (lo escrito más lo que
+  el cálculo lee). `editarInformeOp`, que usa el mismo armador, también pasa a escritura
+  parcial. Los EDITAR toman su `anterior` de lo releído: ningún `getById` en la transacción.
+- **El `montoPrevio` del delta sale siempre de una lectura al guardar**
+  (`InformeOpService.conContraparteReleida`): en `editar`, de la relectura de la transacción;
+  en `editarInformeOp`, de una lectura del InformeOp de la contraparte al guardar. El que
+  completa `calcular` con la contraparte que recibe es exacto en el recálculo (le pasan la
+  releída) y en los caminos manuales se sobrescribe: un `increment` con un monto viejo
+  quedaría mal para siempre.
 - **Por qué no alcanza la ventana del editor abierto:** el JSDoc de `editarInformeOp` acepta que
   la ventana de carrera es la del editor abierto. Eso vale para una persona con un modal, no
   para una herramienta que procesa cientos de operaciones en serie.
@@ -1216,7 +1248,10 @@ releído:
 **Archivos:**
 
 - `interfaces/recalculo-vigencia.ts`;
-- `shared/utils/recalculo-vigencia.util.ts` y su spec;
+- `shared/utils/recalculo-vigencia.util.ts` y su spec. **El archivo ya existe:** `componerValores`
+  se adelantó en la primera entrega del bloque 2, porque lo usa `EdicionInformeOpService.calcular`
+  (paso 2 de (e)). Este bloque le suma el resto de las funciones de "Plan por lado". El spec del
+  util, con el test de `componerValores` conservando el otro lado, llega con este bloque;
 - `servicios/operaciones/operacion.service.ts` (`recalcularPorVigencia`);
 - `servicios/operaciones/recalculo-vigencia.service.ts`;
 - `interfaces/ref-tarifa-aplicada.ts` (sólo el comentario de encabezado);

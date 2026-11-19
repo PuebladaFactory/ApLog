@@ -118,6 +118,46 @@ type CamposSinClasificar = Exclude<
 const _todosClasificados: [CamposSinClasificar] extends [never] ? true : CamposSinClasificar = true;
 void _todosClasificados;
 
+/** Campos de la Operación que ESCRIBE la edición de un InformeOp
+ *  (InformeOpService.armarEscriturasEdicion, frente vigencia de tarifas,
+ *  bloque 2): escritura parcial, sólo estos; el resto del documento queda como
+ *  está. Son los que arma el editor (InformeOpEditorComponent.armarOperacionEditada),
+ *  el que recalcula el motor (valoresNuevos) y las referencias que re-apunta
+ *  el recálculo por vigencia (en el gesto manual son iguales a las del
+ *  documento, y se comparan igual).
+ *  **Si el editor gana un campo, va acá;** si no, no se escribe. Es otra
+ *  lista que las tres de editarOperacion a propósito: CamposSinClasificar
+ *  clasifica para ese gesto, no para éste. La comparación contra la base usa
+ *  CAMPOS_DE_LA_EDICION entero (escritos + los que el cálculo lee). El
+ *  compilador sólo verifica los nombres: que el editor escriba un campo que
+ *  no esté acá no lo detecta. */
+export const CAMPOS_DE_LA_EDICION_DE_INFORME_OP = [
+  'km',
+  'acompaniante',
+  'acompanianteCant',
+  'observaciones',
+  'hojaRuta',
+  'adExtra',
+  'multiplicadorCliente',
+  'multiplicadorChofer',
+  'tarifaBaseManualCliente',
+  'tarifaBaseManualChofer',
+  'valoresNuevos',
+  'tarifaAplicadaCliente',
+  'tarifaAplicadaChofer',
+] as const satisfies readonly CampoDeLaEdicion[];
+
+/** Los CAMPOS_DE_LA_EDICION_DE_INFORME_OP de `op`, listos para una escritura
+ *  parcial. Un campo ausente (undefined) no va: queda ausente, como quedaba
+ *  con la reescritura entera (Firestore rechaza undefined). */
+export function camposEdicionDeInformeOp(op: Operacion): Partial<Pick<Operacion, typeof CAMPOS_DE_LA_EDICION_DE_INFORME_OP[number]>> {
+  const campos: Partial<Operacion> = {};
+  CAMPOS_DE_LA_EDICION_DE_INFORME_OP.forEach(campo => {
+    if (op[campo] !== undefined) (campos as any)[campo] = op[campo];
+  });
+  return campos;
+}
+
 /** Nombre legible de cada campo, para el mensaje de rechazo por cambio
  *  concurrente (1.5 del cierre y su par de la edición). */
 const ETIQUETA_CAMPO: Record<CampoAjenoAlCierre | CampoDeLaEdicion, string> = {

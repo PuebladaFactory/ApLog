@@ -819,7 +819,9 @@ export class OperacionService implements OnDestroy {
       await this.logRegistro.registrarError(
         'EDITAR', 'operaciones', op.idOperacion, `Error al editar operación ${op.idOperacion}: ${e?.message ?? e}`,
       );
-      return { exito: false, mensaje: `Error al guardar la edición: ${e?.message ?? e}.` };
+      // Sin doble punto: los rechazos de la transacción ya terminan en punto.
+      const texto = String(e?.message ?? e);
+      return { exito: false, mensaje: `Error al guardar la edición: ${texto}${texto.endsWith('.') ? '' : '.'}` };
     }
 
     return { exito: true, mensaje: `Operación ${op.idOperacion} editada correctamente.` };

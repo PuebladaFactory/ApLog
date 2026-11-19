@@ -11,7 +11,13 @@ import { InformeOpFactoryService } from 'src/app/servicios/informes-op/informe-o
 import { OperacionFactoryService } from 'src/app/servicios/operaciones/operacion-factory.service';
 import { ResumenOpFactoryService } from 'src/app/servicios/reportes/resumenes-op/resumen-op-factory.service';
 import { ComisionVentaFactoryService } from 'src/app/servicios/vendedores/comision-venta-factory.service';
-import { ResultadoEdicionInformeOp } from 'src/app/interfaces/edicion-informe-op';
+import { InformeLiqFactoryService } from 'src/app/servicios/informes-liq/informe-liq-factory.service';
+import {
+  AnterioresEdicionInformeOp, PoliticaLogEdicion, ResultadoEdicionInformeOp,
+} from 'src/app/interfaces/edicion-informe-op';
+import {
+  CAMPOS_DE_LA_EDICION, camposEdicionDeInformeOp, camposQueDifieren, etiquetaOp, mensajeOperacionCambio,
+} from 'src/app/shared/utils/cierre-op.util';
 
 /** Coordinador de InformeOpNuevo — construcción del PAR cliente/contraparte
  *  al cierre, consulta, edición y baja. La construcción de UN InformeOpNuevo
@@ -34,6 +40,7 @@ export class InformeOpService {
   private operacionFactory = inject(OperacionFactoryService);
   private resumenOpFactory = inject(ResumenOpFactoryService);
   private comisionVentaFactory = inject(ComisionVentaFactoryService);
+  private informeLiqFactory = inject(InformeLiqFactoryService);
 
   private readonly COLECCION = 'informesOp';
 
@@ -201,20 +208,39 @@ export class InformeOpService {
    *  contraParte.monto, según su estado — nada si está 'anulado') + logs +
    *  resúmenes de Reportes (ResumenOpFactoryService.escriturasEdicion:
    *  resta el aporte de operacionVieja y suma el de operacion, desde
-   *  valoresNuevos, colección resumenesOp, sin lecturas). Pública para que
+   *  valoresNuevos, colección resumenesOp, sin lecturas) + el delta del
+   *  valores.totalContraParte del InformeLiq de la contraparte, cuando la
+   *  contraparte está en uno y sólo le cambia el monto (bloque 2 (d):
+   *  InformeLiqFactoryService.escrituraDeltaContraParte, increment, sin leer
+   *  el InformeLiq; en cualquier estado del informe). Pública para que
    *  otros orquestadores (ej.
    *  InformeLiqService.editarInformeOp, que además recalcula el InformeLiq)
    *  reutilicen exactamente la misma lógica y sumen sus propias escrituras
-   *  antes de un único commit. */
+   *  antes de un único commit.
+   *  `politica` (bloque 2 (f), PoliticaLogEdicion): con 'porPieza' (default,
+   *  el gesto manual: editar y editarInformeOp) un EDITAR de la operación, de
+   *  cada InformeOp escrito y del delta del InformeLiq de la contraparte; con
+   *  unaEntrada, un solo EDITAR de la operación con el `anterior` que recibe
+   *  (sin lectura). Sólo la pasa el recálculo por vigencia.
+   *  `anteriores`: con 'porPieza', los documentos releídos que son el
+   *  `anterior` de cada EDITAR (InformeOpService.editar los pasa: dentro de su
+   *  transacción el armado no lee nada). Sin ellos, cada EDITAR lee su
+   *  documento como antes (editarInformeOp).
+   *  La operación se escribe PARCIAL (bloque 2 (a)): sólo
+   *  CAMPOS_DE_LA_EDICION_DE_INFORME_OP (cierre-op.util); el resto del
+   *  documento (estado, marca, ids de InformeOp, resumenProcesado y cualquier
+   *  campo que el gesto no posee) queda como está. */
   async armarEscriturasEdicion(
     resultado: ResultadoEdicionInformeOp,
     msj: string = 'Edición de InformeOp',
+    politica: PoliticaLogEdicion = 'porPieza',
+    anteriores?: AnterioresEdicionInformeOp,
   ): Promise<EscrituraBatch[]> {
     const { operacionVieja, operacion, informeEditado, contraparte } = resultado;
 
     const escrituras: EscrituraBatch[] = [];
 
-    this.operacionFactory.agregarEscrituraOperacion(escrituras, operacion);
+    this.operacionFactory.agregarEscrituraOperacionParcial(escrituras, operacion.idOperacion, camposEdicionDeInformeOp(operacion));
     this.agregarEscrituraInformeOpCompleto(escrituras, informeEditado);
 
     if (contraparte) {
@@ -234,10 +260,20 @@ export class InformeOpService {
     }
     // contraparte === null (estado 'anulado'): no se toca nada de ese lado.
 
-    await this.logRegistro.agregarAlBatch(escrituras, 'EDITAR', 'operaciones', operacion.idOperacion, msj);
-    await this.logRegistro.agregarAlBatch(escrituras, 'EDITAR', this.COLECCION, informeEditado.idInfOp, msj);
-    if (contraparte) {
-      await this.logRegistro.agregarAlBatch(escrituras, 'EDITAR', this.COLECCION, contraparte.idInfOp, msj);
+    // totalContraParte del InformeLiq de la contraparte (bloque 2 (d)): sólo
+    // con 'soloMonto' — una contraparte 'activo' no está en ningún InformeLiq.
+    const deltaContra = this.deltaTotalContraParte(contraparte);
+    if (deltaContra) {
+      escrituras.push(this.informeLiqFactory.escrituraDeltaContraParte(deltaContra.idInfLiq, deltaContra.delta));
+    }
+
+    if (politica !== 'porPieza') {
+      await this.logRegistro.agregarAlBatch(
+        escrituras, 'EDITAR', 'operaciones', operacion.idOperacion, msj,
+        this.operacionFactory.opToFirestore(politica.unaEntrada.anterior),
+      );
+    } else {
+      await this.agregarLogsPorPieza(escrituras, resultado, deltaContra, msj, anteriores);
     }
 
     escrituras.push(...this.resumenOpFactory.escriturasEdicion(operacionVieja, operacion));
@@ -248,27 +284,179 @@ export class InformeOpService {
     return escrituras;
   }
 
-  /** Edita un InformeOp de forma atómica — armarEscriturasEdicion + un único
-   *  commitBatch. Orquestador — vive acá porque el punto de entrada semántico
-   *  es "editar un InformeOp" (InformeOpEditorComponent), aunque los campos
-   *  realmente editados (km, tarifa, etc.) sean de Operación. Solo para
-   *  InformeOp 'activo': uno que está dentro de un InformeLiq se edita por
-   *  InformeLiqService.editarInformeOp (B3). */
+  /** Logs de la política 'porPieza' (los de antes del frente vigencia de
+   *  tarifas, más el del delta de (d)). Con `anteriores`, el diff de cada
+   *  EDITAR sale de ellos y no se lee nada; sin ellos, agregarAlBatch lee. */
+  private async agregarLogsPorPieza(
+    escrituras: EscrituraBatch[],
+    resultado: ResultadoEdicionInformeOp,
+    deltaContra: { idInfLiq: string; delta: number } | null,
+    msj: string,
+    anteriores?: AnterioresEdicionInformeOp,
+  ): Promise<void> {
+    const { operacion, informeEditado, contraparte } = resultado;
+    await this.logRegistro.agregarAlBatch(
+      escrituras, 'EDITAR', 'operaciones', operacion.idOperacion, msj,
+      anteriores ? this.operacionFactory.opToFirestore(anteriores.operacion) : undefined,
+    );
+    await this.logRegistro.agregarAlBatch(
+      escrituras, 'EDITAR', this.COLECCION, informeEditado.idInfOp, msj,
+      anteriores ? this.sinIds(anteriores.informeEditado) : undefined,
+    );
+    if (contraparte) {
+      await this.logRegistro.agregarAlBatch(
+        escrituras, 'EDITAR', this.COLECCION, contraparte.idInfOp, msj,
+        anteriores ? (anteriores.contraparte ? this.sinIds(anteriores.contraparte) : null) : undefined,
+      );
+    }
+    if (deltaContra) {
+      // Sin diff, con el delta en el texto: la escritura es un increment y el
+      // InformeLiq no se lee (a propósito, ver escrituraDeltaContraParte), así
+      // que no hay "anterior" con el que comparar. `null` (y no undefined) es
+      // lo que le dice a agregarAlBatch que no lo lea.
+      await this.logRegistro.agregarAlBatch(
+        escrituras, 'EDITAR', 'informesLiq', deltaContra.idInfLiq,
+        `Actualización de total contraparte por edición del informe ${informeEditado.idInfOp} ` +
+        `(Δ ${deltaContra.delta > 0 ? '+' : '-'}$ ${Math.abs(deltaContra.delta).toFixed(2)})`,
+        null,
+      );
+    }
+  }
+
+  /** Un InformeOp sin los campos de id que se agregan al leer (patrón ConId),
+   *  para compararlo con lo que se escribe. */
+  private sinIds(informe: InformeOpNuevo): Omit<InformeOpNuevo, 'idInfOp'> {
+    const { id, idInfOp, ...resto } = informe as any;
+    return resto;
+  }
+
+  /** El resultado con el idInfLiq y el contraParte.monto de la contraparte
+   *  tomados de una lectura hecha AL GUARDAR, no de la que hizo el editor al
+   *  abrirse: el delta del totalContraParte es un increment, y un montoPrevio
+   *  viejo lo dejaría mal para siempre. Lo usan editar (con la relectura de
+   *  su transacción) y InformeLiqService.editarInformeOp (con una lectura al
+   *  guardar). Sin contraparte en el resultado, no cambia nada; sin la
+   *  lectura (no existe), queda sin InformeLiq: no hay delta que escribir. */
+  conContraparteReleida(
+    resultado: ResultadoEdicionInformeOp,
+    releida: InformeOpNuevo | null,
+  ): ResultadoEdicionInformeOp {
+    if (!resultado.contraparte) return resultado;
+    return {
+      ...resultado,
+      contraparte: {
+        ...resultado.contraparte,
+        idInfLiq: releida?.idInfLiq ?? null,
+        montoPrevio: releida?.contraParte?.monto ?? 0,
+      },
+    };
+  }
+
+  /** Guardas de editar sobre lo releído (bloque 2 (b)); el texto del rechazo,
+   *  o null si pasa. */
+  private rechazoEdicion(
+    resultado: ResultadoEdicionInformeOp,
+    actual: Operacion,
+    infActual: InformeOpNuevo | null,
+    contraActual: InformeOpNuevo | null,
+  ): string | null {
+    const { operacionVieja, informeEditado, contraparte } = resultado;
+    if (actual.estado?.ciclo !== 'cerrada') {
+      return `La operación ${etiquetaOp(actual)} ya no está cerrada (ahora '${actual.estado?.ciclo}'). ` +
+        'Volvé a abrir el informe para ver los cambios.';
+    }
+    const distintos = camposQueDifieren(operacionVieja, actual, CAMPOS_DE_LA_EDICION);
+    if (distintos.length > 0) return mensajeOperacionCambio(actual, distintos);
+
+    // La misma compuerta que el lápiz de InformeOpListadoComponent: expone km y
+    // acompañantes, así que sólo un InformeOp suelto y libre (0.4).
+    if (!infActual) return `El informe ${informeEditado.idInfOp} ya no existe.`;
+    const motivo = infActual.estado !== 'activo' ? `ahora está '${infActual.estado}'`
+      : infActual.idInfLiq ? 'ahora está dentro de una liquidación'
+      : infActual.bloqueadoPorContraparte ? 'quedó bloqueado por la proforma de su contraparte'
+      : null;
+    if (motivo) {
+      return `El informe ${informeEditado.idInfOp} cambió desde que abriste el editor (${motivo}). ` +
+        'Volvé a abrirlo para ver los cambios.';
+    }
+
+    // El modo en que se escribe la contraparte tiene que seguir correspondiendo
+    // a su estado: 'completo' ⇔ 'activo', 'soloMonto' ⇔ 'proforma'/'liquidado',
+    // nada ⇔ 'anulado' (o inexistente).
+    const syncEsperado = !contraActual || contraActual.estado === 'anulado' ? null
+      : contraActual.estado === 'activo' ? 'completo' : 'soloMonto';
+    const syncResultado = contraparte?.sync ?? null;
+    if (syncEsperado !== syncResultado) {
+      const antes = syncResultado === 'completo' ? 'activo' : syncResultado === 'soloMonto' ? 'proforma o liquidado' : 'anulado';
+      return `La contraparte (InformeOp ${informeEditado.contraParte?.idInfOp}) cambió de estado desde que abriste el editor ` +
+        `(estaba '${antes}', ahora '${contraActual?.estado ?? 'inexistente'}'). Volvé a abrirlo para ver los cambios.`;
+    }
+    return null;
+  }
+
+  /** El delta del totalContraParte del InformeLiq de la contraparte, o null
+   *  si no hay nada que corregir: contraparte sin 'soloMonto', fuera de un
+   *  InformeLiq, o con el mismo monto. */
+  private deltaTotalContraParte(
+    contraparte: ResultadoEdicionInformeOp['contraparte'],
+  ): { idInfLiq: string; delta: number } | null {
+    if (contraparte?.sync !== 'soloMonto' || !contraparte.idInfLiq) return null;
+    const nuevo = (contraparte.informe as { contraParte: { monto: number } }).contraParte.monto;
+    const delta = nuevo - contraparte.montoPrevio;
+    return delta !== 0 ? { idInfLiq: contraparte.idInfLiq, delta } : null;
+  }
+
+  /** Edita un InformeOp de forma atómica. Orquestador — vive acá porque el
+   *  punto de entrada semántico es "editar un InformeOp"
+   *  (InformeOpEditorComponent), aunque los campos realmente editados (km,
+   *  tarifa, etc.) sean de Operación. Solo para InformeOp 'activo': uno que
+   *  está dentro de un InformeLiq se edita por InformeLiqService.editarInformeOp (B3).
+   *  Transacción (frente vigencia de tarifas, bloque 2 (a) y (b)): relee la
+   *  operación y los dos InformeOp; rechaza si la operación ya no está
+   *  cerrada, si cambió en CAMPOS_DE_LA_EDICION desde operacionVieja (edición
+   *  contra edición), si el InformeOp editado ya no está 'activo', libre y
+   *  sin bloqueo, o si la contraparte cambió a un estado que pide otro modo de
+   *  escritura. Escribe la operación parcial (armarEscriturasEdicion) y el
+   *  delta del InformeLiq de la contraparte con el monto releído
+   *  (conContraparteReleida). Sin lecturas fuera de las tres: los EDITAR
+   *  toman su `anterior` de lo releído. Todo rechazo pasa por registrarError. */
   async editar(
     resultado: ResultadoEdicionInformeOp,
     msj: string = 'Edición de InformeOp',
   ): Promise<Resultado<void>> {
-    const escrituras = await this.armarEscriturasEdicion(resultado, msj);
-    const { informeEditado } = resultado;
+    const { informeEditado, operacionVieja } = resultado;
 
     try {
-      await this.db.commitBatch(escrituras);
+      // El armado va dentro del try (bloque 2 (c)): una excepción de un
+      // factory (p. ej. valoresNuevos nulo en ResumenOpFactoryService o
+      // ComisionVentaFactoryService) vuelve como Resultado y pasa por
+      // registrarError, en vez de escaparse al caller.
+      await this.db.commitEnTransaccion<void>(async (tx) => {
+        const idOperacion = operacionVieja.idOperacion;
+        const opLeida = await this.db.leerEnTransaccion<Operacion>(tx, 'operaciones', idOperacion);
+        if (!opLeida) throw new Error(`La operación ${etiquetaOp(operacionVieja)} ya no existe.`);
+        const actual: Operacion = { ...opLeida, idOperacion };
+        const infActual = await this.leerEnTransaccion(tx, informeEditado.idInfOp);
+        const idContra = informeEditado.contraParte?.idInfOp;
+        const contraActual = idContra ? await this.leerEnTransaccion(tx, idContra) : null;
+        // — fin de lecturas —
+
+        const rechazo = this.rechazoEdicion(resultado, actual, infActual, contraActual);
+        if (rechazo) throw new Error(rechazo);
+
+        const escrituras = await this.armarEscriturasEdicion(
+          this.conContraparteReleida(resultado, contraActual), msj, 'porPieza',
+          { operacion: actual, informeEditado: infActual!, contraparte: contraActual },
+        );
+        return { escrituras, resultado: undefined };
+      });
     } catch (e: any) {
       await this.logRegistro.registrarError(
         'EDITAR', this.COLECCION, informeEditado.idInfOp,
         `Error al editar InformeOp ${informeEditado.idInfOp}: ${e?.message ?? e}`,
       );
-      return { exito: false, mensaje: `Error al guardar la edición: ${e?.message ?? e}.` };
+      const texto = String(e?.message ?? e);
+      return { exito: false, mensaje: `Error al guardar la edición: ${texto}${texto.endsWith('.') ? '' : '.'}` };
     }
 
     return { exito: true, mensaje: `InformeOp ${informeEditado.idInfOp} editado correctamente.` };

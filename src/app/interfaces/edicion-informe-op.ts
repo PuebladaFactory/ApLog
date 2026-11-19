@@ -17,7 +17,35 @@ export interface ResultadoContraparteEdicion {
   idInfOp: string;
   sync: 'completo' | 'soloMonto';
   informe: ConId<InformeOpNuevo> | { contraParte: { monto: number } };
+  /** InformeLiq en el que está la contraparte (null si está 'activo'), y su
+   *  contraParte.monto antes de la edición: con los dos,
+   *  InformeOpService.armarEscriturasEdicion corrige el totalContraParte de
+   *  ese InformeLiq con el delta (bloque 2 (d)). Los completa quien conoce la
+   *  contraparte (EdicionInformeOpService.calcular, con la que le pasan). */
+  idInfLiq: string | null;
+  montoPrevio: number;
 }
+
+/** Los documentos tal como están antes de escribir (releídos en la
+ *  transacción de InformeOpService.editar): son el `anterior` de los EDITAR
+ *  de 'porPieza', así el armado no lee nada. Sin ellos (editarInformeOp, que
+ *  no es transaccional), agregarAlBatch lee cada documento como antes. */
+export interface AnterioresEdicionInformeOp {
+  operacion: Operacion;
+  informeEditado: InformeOpNuevo;
+  contraparte: InformeOpNuevo | null;
+}
+
+/** Qué logs deja InformeOpService.armarEscriturasEdicion (punto 5 del
+ *  diseño del frente vigencia de tarifas):
+ *  - 'porPieza' (default, el gesto manual): un EDITAR de la operación, uno por
+ *    cada InformeOp escrito y uno por el delta del totalContraParte del
+ *    InformeLiq de la contraparte;
+ *  - unaEntrada: un solo EDITAR, de la operación, con `anterior` explícito (sin
+ *    lectura). Lo usa el recálculo por vigencia. */
+export type PoliticaLogEdicion =
+  | 'porPieza'
+  | { unaEntrada: { anterior: Operacion } };
 
 export interface ResultadoEdicionInformeOp {
   /** Snapshot de la Operación ANTES de la edición — necesario para los

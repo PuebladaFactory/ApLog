@@ -114,13 +114,18 @@ export class EdicionInformeOpService {
         };
 
         informeEditado.contraParte = { ...informeEditado.contraParte, monto: totalContra };
-        contraparteResultado = { idInfOp: contraparte.idInfOp, sync: 'completo', informe: informeContraCompleto };
+        contraparteResultado = {
+          idInfOp: contraparte.idInfOp, sync: 'completo', informe: informeContraCompleto,
+          idInfLiq: contraparte.idInfLiq, montoPrevio: contraparte.contraParte?.monto ?? 0,
+        };
 
       } else if (contraparte.estado === 'proforma' || contraparte.estado === 'liquidado') {
         contraparteResultado = {
           idInfOp: contraparte.idInfOp,
           sync: 'soloMonto',
           informe: { contraParte: { monto: totalPropio } },
+          idInfLiq: contraparte.idInfLiq,
+          montoPrevio: contraparte.contraParte?.monto ?? 0,
         };
         // informeEditado.contraParte.monto queda igual — la contraparte no cambió su total.
       }

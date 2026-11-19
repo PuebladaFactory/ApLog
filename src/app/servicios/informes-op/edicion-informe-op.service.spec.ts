@@ -174,6 +174,10 @@ describe('EdicionInformeOpService.calcular (bloque 2 (e) — mismo resultado que
       expect(contra.datosOperacion).toEqual(DATOS_NUEVOS);
       expect(contra.contraParte.monto).toBe(1320);
       expect(contra.estado).toBe('activo');
+      // bloque 2 (d): la contraparte activa no está en ningún InformeLiq; su
+      // monto previo es el que traía (777).
+      expect(r.contraparte!.idInfLiq).toBeNull();
+      expect(r.contraparte!.montoPrevio).toBe(777);
     });
 
     for (const estado of ['proforma', 'liquidado'] as const) {
@@ -185,7 +189,7 @@ describe('EdicionInformeOpService.calcular (bloque 2 (e) — mismo resultado que
         // contraParte.monto del editado queda como estaba (999): la contraparte no cambió su total.
         expect(r.informeEditado.contraParte.monto).toBe(999);
         // 'soloMonto' con el total propio (1320).
-        expect(r.contraparte).toEqual({ idInfOp: 'infCh', sync: 'soloMonto', informe: { contraParte: { monto: 1320 } } });
+        expect(r.contraparte).toEqual({ idInfOp: 'infCh', sync: 'soloMonto', informe: { contraParte: { monto: 1320 } }, idInfLiq: 'liq1', montoPrevio: 777 });
       });
     }
 
@@ -230,7 +234,7 @@ describe('EdicionInformeOpService.calcular (bloque 2 (e) — mismo resultado que
         expect(r.operacion.valoresNuevos).toEqual({ cliente: GUARDADO.cliente, chofer: RECALC_CHOFER });
         expect(r.informeEditado.valores).toEqual(INF_CHOFER);
         expect(r.informeEditado.contraParte.monto).toBe(999);
-        expect(r.contraparte).toEqual({ idInfOp: 'infCl', sync: 'soloMonto', informe: { contraParte: { monto: 1450 } } });
+        expect(r.contraparte).toEqual({ idInfOp: 'infCl', sync: 'soloMonto', informe: { contraParte: { monto: 1450 } }, idInfLiq: 'liq1', montoPrevio: 777 });
       });
     }
 
@@ -249,7 +253,7 @@ describe('EdicionInformeOpService.calcular (bloque 2 (e) — mismo resultado que
       });
       // ValoresOpChoferService: tarifaBase 900 × 1,5 = 1350; total 1350 + 160 + 70 + 20 = 1600.
       expect(r.informeEditado.valores).toEqual({ ...INF_CHOFER, tarifaBase: 1350, total: 1600, tarifaBaseManual: 900 });
-      expect(r.contraparte).toEqual({ idInfOp: 'infCl', sync: 'soloMonto', informe: { contraParte: { monto: 1600 } } });
+      expect(r.contraparte).toEqual({ idInfOp: 'infCl', sync: 'soloMonto', informe: { contraParte: { monto: 1600 } }, idInfLiq: 'liq1', montoPrevio: 777 });
     });
   });
 

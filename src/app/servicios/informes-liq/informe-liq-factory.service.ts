@@ -1,9 +1,11 @@
 import { Injectable } from '@angular/core';
+import { increment } from '@angular/fire/firestore';
 import { ConId } from 'src/app/interfaces/conId';
 import { InformeOpNuevo } from 'src/app/interfaces/informe-op-nuevo';
 import { RefCliente, RefChofer, RefProveedor } from 'src/app/interfaces/operacion';
 import { aplicarImporte, estadoFinancieroDe, normalizarValoresFinancieros, redondear2 } from 'src/app/shared/utils/finanzas.util';
 import { diasDelMes } from 'src/app/shared/utils/fecha.util';
+import { EscrituraBatch } from 'src/app/servicios/database/db-firestore.service';
 import {
   CompensacionLiq,
   DescuentoLiq,
@@ -191,6 +193,24 @@ export class InformeLiqFactoryService {
     const tramo = periodo.tramo === 'mes' ? 'mes completo'
       : periodo.tramo === '1q' ? '1° quincena' : '2° quincena';
     return `${String(periodo.mes).padStart(2, '0')}/${periodo.anio} · ${tramo}`;
+  }
+
+  /** Escritura del delta de `valores.totalContraParte` de un InformeLiq
+   *  (frente vigencia de tarifas, bloque 2 (d)): cuando la edición de un
+   *  InformeOp cambia el contraParte.monto de la contraparte que está dentro
+   *  de este InformeLiq. `increment`, sin leer el InformeLiq: muchas
+   *  ediciones (o una corrida del recálculo) pueden caer sobre el mismo
+   *  informe, y leerlo en cada transacción las serializaría contra cualquier
+   *  gesto de Liquidación sobre él. totalContraParte no entra en el total
+   *  (recalcularTotal no lo toca), así que se corrige en cualquier estado
+   *  del InformeLiq (decisión 9). Solo construye: el caller lo suma a su batch. */
+  escrituraDeltaContraParte(idInfLiq: string, delta: number): EscrituraBatch {
+    return {
+      coleccion: 'informesLiq',
+      id: idInfLiq,
+      data: { 'valores.totalContraParte': increment(delta) },
+      modo: 'actualizar',
+    };
   }
 
   /** `totalCompensado`: solo en un alta emitida con compensaciones (FC1). */
