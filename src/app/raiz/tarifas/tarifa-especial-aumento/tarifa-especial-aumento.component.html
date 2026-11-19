@@ -2,16 +2,16 @@
     <div class="card mb-3">
         <div class="card-header">Consola de aumento</div>
         <div class="card-body">
-            @if (esDev) {
+            @if (puedeElegirVigencia) {
                 <div class="mb-3 col-md-4">
-                    <label class="form-label">Vigencia desde (solo dev — migración de datos)</label>
+                    <label class="form-label">Vigencia desde</label>
                     <input type="date" class="form-control" formControlName="vigenciaDesde" [min]="minVigencia"
                       [class.is-invalid]="form.get('vigenciaDesde')!.hasError('vigenciaAnterior')">
                     @if (form.get('vigenciaDesde')!.hasError('vigenciaAnterior')) {
                       <div class="invalid-feedback d-block">{{ form.get('vigenciaDesde')!.getError('vigenciaAnterior') }}</div>
                     }
                     <div class="form-text text-muted">
-                        Vacío = hoy. Usar solo para migrar tarifas viejas respetando su fecha real.
+                        Desde qué día rige esta versión. Con una versión anterior, desde el día siguiente a la suya en adelante.
                     </div>
                 </div>
             }

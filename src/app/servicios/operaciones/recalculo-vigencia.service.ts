@@ -15,7 +15,7 @@ import { InformeLiqService } from 'src/app/servicios/informes-liq/informe-liq.se
 import { ComisionVentaConsultaService } from 'src/app/servicios/vendedores/comision-venta-consulta.service';
 import { etiquetaOp } from 'src/app/shared/utils/cierre-op.util';
 import {
-  inconsistenciaInformesRecalculo, mensajeExclusionRecalculo, textoLogRecalculo,
+  colaRecalculo, inconsistenciaInformesRecalculo, mensajeExclusionRecalculo, textoLogRecalculo,
 } from 'src/app/shared/utils/recalculo-vigencia.util';
 
 /** Una operación recalculable del alcance, con lo que hace falta para las
@@ -217,7 +217,7 @@ export class RecalculoVigenciaService {
    *  `quedan`, las del alcance que no entraron en la tanda. Para seguir, el
    *  panel vuelve a calcular el alcance (punto 4): lo hecho sale alineado. */
   async ejecutarTanda(alcance: AlcanceRecalculo, opciones: OpcionesEjecucionRecalculo): Promise<ResumenTandaRecalculo> {
-    const cola = [...alcance.abiertas, ...alcance.cerradas].map(r => r.op);
+    const cola = colaRecalculo(alcance).map(r => r.op);
     const tanda = cola.slice(0, RecalculoVigenciaService.TAMANIO_TANDA);
     const n = tanda.length;
     const msj = textoLogRecalculo(alcance.nombreTarifa, alcance.desde);

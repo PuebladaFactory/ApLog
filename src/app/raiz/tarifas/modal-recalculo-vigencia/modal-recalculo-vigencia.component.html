@@ -1,0 +1,274 @@
+<div class="modal-header">
+    <div>
+        <h4 class="modal-title">
+            @switch (fase) {
+                @case ('revision') { {{ titulo }} }
+                @case ('ejecutando') { Recalculando operaciones… }
+                @case ('resultado') { Resultado de la tanda }
+            }
+        </h4>
+        @if (fase === 'revision' && subtitulo) {
+            <p class="text-muted mb-0">{{ subtitulo }}</p>
+        }
+    </div>
+    <!-- Mientras corre no hay forma de cerrar el modal: sólo Detener. -->
+    @if (!ejecutando) {
+        <button type="button" class="btn-close" aria-label="Cerrar" (click)="cerrar()"></button>
+    }
+</div>
+
+<div class="modal-body">
+@if (fase === 'revision') {
+
+    @if (versiones.length > 1) {
+        <div class="row g-2 align-items-end mb-3">
+            <div class="col-md-6">
+                <label class="form-label" for="desdeVersion">Alinear desde la versión</label>
+                <select id="desdeVersion" class="form-select" [value]="idSeleccionada" [disabled]="calculando"
+                        (change)="onCambioVersion($event)">
+                    @for (v of versiones; track v.idTarifa) {
+                        <option [value]="v.idTarifa">{{ v.texto }}</option>
+                    }
+                </select>
+            </div>
+        </div>
+    }
+
+    @if (calculando) {
+        <p class="text-muted"><span class="spinner-border spinner-border-sm me-2"></span>Buscando operaciones desalineadas…</p>
+    } @else if (errorAlcance) {
+        <div class="alert alert-danger">No se pudo calcular el alcance: {{ errorAlcance }}</div>
+    } @else if (alcance) {
+
+        <p class="text-muted">
+            {{ alcance.leidas }} {{ alcance.leidas === 1 ? 'operación leída' : 'operaciones leídas' }} desde el {{ alcance.desde | date: 'dd/MM/yyyy' }}.
+            Las que ya están alineadas no aparecen.
+        </p>
+        @if (textoEventuales) {
+            <div class="alert alert-info py-2">
+                <i class="bi bi-info-circle me-1"></i>{{ textoEventuales }}
+            </div>
+        }
+
+        <!-- 1. ABIERTAS A RECALCULAR -->
+        <section class="grupo grupo-abiertas">
+            <h5 class="grupo-titulo">
+                Abiertas a recalcular
+                <span class="badge bg-primary ms-1">{{ filasAbiertas.length }}</span>
+            </h5>
+            @if (filasAbiertas.length === 0) {
+                <p class="text-muted mb-0">Ninguna.</p>
+            } @else {
+                <p class="text-muted mb-2">Se escribe sólo la operación (referencias y valores); su marca de "lista para cerrar" se borra.</p>
+                <ng-container *ngTemplateOutlet="tablaRecalculables; context: { $implicit: filasAbiertas }"></ng-container>
+            }
+        </section>
+
+        <!-- 2. CERRADAS A RECALCULAR -->
+        <section class="grupo grupo-cerradas">
+            <h5 class="grupo-titulo">
+                Cerradas a recalcular
+                <span class="badge bg-warning text-dark ms-1">{{ filasCerradas.length }}</span>
+            </h5>
+            @if (filasCerradas.length === 0) {
+                <p class="text-muted mb-0">Ninguna.</p>
+            } @else {
+                <p class="text-muted mb-2">Se reescriben la operación, sus informes, los resúmenes y las comisiones. Los avisos no bloquean.</p>
+                <ng-container *ngTemplateOutlet="tablaRecalculables; context: { $implicit: filasCerradas }"></ng-container>
+            }
+        </section>
+
+        <!-- 3. EXCLUIDAS -->
+        <section class="grupo grupo-excluidas">
+            <h5 class="grupo-titulo">
+                <i class="bi bi-x-circle text-danger me-1"></i>
+                No se recalculan
+                <span class="badge bg-danger ms-1">{{ excluidas.length }}</span>
+            </h5>
+            @if (excluidas.length === 0) {
+                <p class="text-muted mb-0">Ninguna.</p>
+            } @else {
+                <p class="resumen-motivos mb-2">{{ resumenExcluidas }}</p>
+                <div class="table-responsive">
+                    <table class="table table-sm align-middle mb-0">
+                        <thead class="table-light">
+                            <tr><th>N°</th><th>Fecha</th><th>Cliente</th><th>Chofer</th><th>Motivo</th></tr>
+                        </thead>
+                        <tbody>
+                            @for (e of excluidas; track e.op.idOperacion) {
+                                <tr>
+                                    <td>{{ numero(e) }}</td>
+                                    <td class="text-nowrap">{{ fecha(e) }}</td>
+                                    <td>{{ e.op.cliente.razonSocial }}</td>
+                                    <td>{{ chofer(e) }}</td>
+                                    <td>{{ e.mensaje }}</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </section>
+    }
+} @else {
+    <!-- EJECUCIÓN Y RESULTADO -->
+    <!-- Detener va acá arriba, junto al progreso, y no en el pie: las listas de
+         abajo crecen con cada operación y empujaban el pie (y el botón) hacia abajo. -->
+    <div class="progreso mb-3">
+        <div class="d-flex justify-content-between align-items-center gap-2 mb-1">
+            <span>
+                @if (ejecutando) {
+                    Procesando {{ procesadasTanda }} de {{ totalTanda }}
+                    @if (detenerPedido) { — deteniendo después de la operación en curso }
+                } @else {
+                    Procesadas {{ procesadasTanda }} de {{ totalTanda }}
+                }
+            </span>
+            <span class="ms-auto">{{ delEstado('recalculada').length }} recalculadas · {{ delEstado('fallo').length }} con falla · {{ delEstado('omitida').length }} omitidas</span>
+            @if (ejecutando) {
+                <button type="button" class="btn btn-outline-danger" [disabled]="detenerPedido" (click)="detener()">
+                    {{ detenerPedido ? 'Deteniendo…' : 'Detener' }}
+                </button>
+            }
+        </div>
+        <div class="progress" role="progressbar" [attr.aria-valuenow]="procesadasTanda" aria-valuemin="0" [attr.aria-valuemax]="totalTanda">
+            <div class="progress-bar" [class.progress-bar-striped]="ejecutando" [class.progress-bar-animated]="ejecutando"
+                 [style.width.%]="porcentaje"></div>
+        </div>
+    </div>
+
+    @if (resumen) {
+        @switch (resumen.fin) {
+            @case ('completo') {
+                <div class="alert alert-success py-2">La tanda terminó.</div>
+            }
+            @case ('detenido') {
+                <div class="alert alert-warning py-2">
+                    Detenido: {{ delEstado('sinProcesar').length }} {{ delEstado('sinProcesar').length === 1 ? 'operación quedó' : 'operaciones quedaron' }} sin procesar y sin cambios.
+                </div>
+            }
+            @case ('fallasConsecutivas') {
+                <div class="alert alert-danger py-2">
+                    Se cortó después de tres fallas seguidas (un problema del entorno: red, permisos o contención).
+                    {{ delEstado('sinProcesar').length }} {{ delEstado('sinProcesar').length === 1 ? 'operación quedó' : 'operaciones quedaron' }} sin procesar y sin cambios.
+                </div>
+            }
+        }
+    }
+    @if (fase === 'resultado' && pendientes > 0) {
+        <div class="alert alert-info py-2">
+            Quedan {{ pendientes }} {{ pendientes === 1 ? 'operación' : 'operaciones' }} del alcance sin procesar.
+        </div>
+    }
+
+    <ng-container *ngTemplateOutlet="tablaResultados; context: { $implicit: delEstado('recalculada'), titulo: 'Recalculadas', clase: 'grupo-abiertas', conMotivo: false }"></ng-container>
+    <ng-container *ngTemplateOutlet="tablaResultados; context: { $implicit: delEstado('fallo'), titulo: 'Con falla (se intentó y no salió)', clase: 'grupo-excluidas', conMotivo: true }"></ng-container>
+    <ng-container *ngTemplateOutlet="tablaResultados; context: { $implicit: delEstado('omitida'), titulo: 'Omitidas (ya estaban alineadas)', clase: 'grupo-cerradas', conMotivo: true }"></ng-container>
+    @if (resumen) {
+        <ng-container *ngTemplateOutlet="tablaResultados; context: { $implicit: delEstado('sinProcesar'), titulo: 'Sin procesar', clase: 'grupo-informativo', conMotivo: false }"></ng-container>
+    }
+
+    @if (fase === 'resultado') {
+        <p class="text-muted mb-0">
+            Este resumen no se guarda: cada operación recalculada quedó registrada como EDITAR en el Registro de actividad, y cada falla como error.
+        </p>
+    }
+}
+</div>
+
+<div class="modal-footer">
+    @switch (fase) {
+        @case ('revision') {
+            <span class="me-auto">
+                @if (pendientes > 0) {
+                    A recalcular: <b>{{ pendientes }}</b>
+                    @if (pendientes > tamanioTanda) { (en tandas de {{ tamanioTanda }}) }
+                }
+            </span>
+            <button type="button" class="btn btn-secondary" (click)="cerrar()">Cerrar</button>
+            <button type="button" class="btn btn-primary" [disabled]="calculando || cantidadTanda === 0" (click)="ejecutar()">
+                Recalcular {{ cantidadTanda }} {{ cantidadTanda === 1 ? 'operación' : 'operaciones' }}
+            </button>
+        }
+        @case ('ejecutando') {
+            <span class="text-muted">Mientras corre, el panel no se puede cerrar. Para frenar, "Detener", arriba.</span>
+        }
+        @case ('resultado') {
+            <button type="button" class="btn btn-outline-secondary me-auto" (click)="calcular()">Recalcular el alcance</button>
+            <button type="button" class="btn btn-secondary" (click)="cerrar()">Terminar</button>
+            @if (cantidadTanda > 0) {
+                <button type="button" class="btn btn-primary" (click)="continuar()">
+                    Continuar con las siguientes {{ cantidadTanda }}
+                </button>
+            }
+        }
+    }
+</div>
+
+<!-- Resultados de un estado. -->
+<ng-template #tablaResultados let-filas let-titulo="titulo" let-clase="clase" let-conMotivo="conMotivo">
+    @if (filas.length > 0) {
+        <section class="grupo {{ clase }}">
+            <h5 class="grupo-titulo">{{ titulo }} <span class="badge bg-secondary ms-1">{{ filas.length }}</span></h5>
+            <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>N°</th><th>Fecha</th><th>Cliente</th><th>Chofer</th>
+                            @if (conMotivo) { <th>Motivo</th> }
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @for (r of filas; track r.op.idOperacion) {
+                            <tr>
+                                <td>{{ numero(r) }}</td>
+                                <td class="text-nowrap">{{ fecha(r) }}</td>
+                                <td>{{ r.op.cliente.razonSocial }}</td>
+                                <td>{{ chofer(r) }}</td>
+                                @if (conMotivo) { <td>{{ r.mensaje }}</td> }
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    }
+</ng-template>
+
+<!-- Abiertas y cerradas a recalcular: cada lado de versión a versión, con los montos; avisos como badges. -->
+<ng-template #tablaRecalculables let-filas>
+    <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0">
+            <thead class="table-light">
+                <tr><th>N°</th><th>Fecha</th><th>Cliente</th><th>Chofer</th><th>Lado</th><th>Tarifa</th><th class="text-end">Actual</th><th class="text-end">Nuevo</th><th>Avisos</th></tr>
+            </thead>
+            <tbody>
+                @for (f of filas; track f.id) {
+                    @for (l of f.lados; track l.lado; let primero = $first) {
+                        <tr [class.fila-continua]="!primero">
+                            @if (primero) {
+                                <td [attr.rowspan]="f.lados.length">{{ f.numero }}</td>
+                                <td [attr.rowspan]="f.lados.length" class="text-nowrap">{{ f.fecha }}</td>
+                                <td [attr.rowspan]="f.lados.length">{{ f.cliente }}</td>
+                                <td [attr.rowspan]="f.lados.length">{{ f.chofer }}</td>
+                            }
+                            <td>{{ l.lado }}</td>
+                            <td class="small">{{ l.de }} → {{ l.a }}</td>
+                            <td class="text-end text-nowrap">{{ l.actual | formatearValor : '$ ' }}</td>
+                            <td class="text-end text-nowrap" [class.text-success]="l.diferencia > 0" [class.text-danger]="l.diferencia < 0">
+                                {{ l.nuevo | formatearValor : '$ ' }}
+                            </td>
+                            @if (primero) {
+                                <td [attr.rowspan]="f.lados.length">
+                                    @for (b of f.badges; track b.aviso) {
+                                        <span class="badge badge-aviso me-1 mb-1">{{ b.texto }}</span>
+                                    }
+                                </td>
+                            }
+                        </tr>
+                    }
+                }
+            </tbody>
+        </table>
+    </div>
+</ng-template>

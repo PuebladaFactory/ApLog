@@ -1,6 +1,6 @@
 import { Injectable, OnDestroy } from '@angular/core';
-import { BehaviorSubject, Subject, merge } from 'rxjs';
-import { takeUntil } from 'rxjs/operators';
+import { BehaviorSubject, Observable, Subject, firstValueFrom, merge } from 'rxjs';
+import { filter, takeUntil, timeout } from 'rxjs/operators';
 import { Transaction } from '@angular/fire/firestore';
 import { EntidadTipo, NivelTarifa, Tarifa } from 'src/app/interfaces/tarifa';
 import { TarifaEspecial } from 'src/app/interfaces/tarifa-especial';
@@ -216,6 +216,26 @@ export class TarifarioService implements OnDestroy {
     if (nivel === 'eventual') return [];
     if (nivel === 'especial') return linajeDe(this.getTarifasEspecialesActuales(), idTarifa);
     return linajeDe(this.getTarifasActuales(), idTarifa);
+  }
+
+  /** Espera (acotado) a que una versión recién escrita llegue por el
+   *  listener: la transacción de nuevaVersionTarifa* termina antes de que el
+   *  snapshot traiga el documento. true si llegó, false si no en `ms`. Lo usa
+   *  el recálculo por vigencia al guardar una versión (bloque 4), que necesita
+   *  el linaje en memoria. */
+  async esperarEnMemoria(idTarifa: string, nivel: NivelTarifa, ms = 5000): Promise<boolean> {
+    if (nivel === 'eventual') return false;
+    const esta = () => (nivel === 'especial'
+      ? this.getTarifaEspecialPorId(idTarifa)
+      : this.getTarifaPorId(idTarifa)) !== undefined;
+    if (esta()) return true;
+    const fuente$: Observable<unknown> = nivel === 'especial' ? this.tarifasEspeciales$ : this.tarifas$;
+    try {
+      await firstValueFrom(fuente$.pipe(filter(() => esta()), timeout(ms)));
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   getRegistrosEventualesActuales(): ConIdType<RegistroOpEventual>[] {

@@ -1,7 +1,7 @@
 import {
   VersionConVigencia, avisoEncadenaSobreProgramada, cabezaDelLinaje, esProgramada, linajeDe,
   lineaVigenteHoy, minimaVigenciaNueva, motivoSinBajaProgramada, rechazoVigenciaNueva,
-  versionDelLinajeEnFecha, vigentesEnFecha,
+  versionDelLinajeEnFecha, vigenciaPrecargada, vigentesEnFecha,
 } from './vigencia-tarifa.util';
 
 function v(
@@ -145,6 +145,28 @@ describe('vigencia-tarifa.util (frente vigencia de tarifas, bloque 1a)', () => {
 
     it('compara por día aunque la fecha traiga hora', () => {
       expect(rechazoVigenciaNueva(v('C', '2026-11-01T10:00:00', true), '2026-11-02')).toBeNull();
+    });
+  });
+
+  describe('vigenciaPrecargada (0.6: max(hoy, mínima))', () => {
+    const HOY = '2026-11-19';
+    it('sin anterior (alta): hoy', () => {
+      expect(vigenciaPrecargada(null, HOY)).toBe(HOY);
+      expect(vigenciaPrecargada(undefined, HOY)).toBe(HOY);
+    });
+    it('anterior vieja: hoy (la mínima ya pasó)', () => {
+      expect(vigenciaPrecargada(v('C', '2026-05-14', true), HOY)).toBe(HOY);
+    });
+    it('anterior que empezó hoy: mañana, nunca hoy (la guarda lo rechazaría)', () => {
+      expect(vigenciaPrecargada(v('C', HOY, true), HOY)).toBe('2026-11-20');
+    });
+    it('anterior programada: el día siguiente a la suya', () => {
+      expect(vigenciaPrecargada(v('C', '2026-12-01', true), HOY)).toBe('2026-12-02');
+    });
+    it('la precarga siempre pasa la guarda', () => {
+      for (const vd of ['2026-01-01', '2026-11-18', HOY, '2026-11-20', '2027-03-01']) {
+        expect(rechazoVigenciaNueva(v('C', vd, true), vigenciaPrecargada(v('C', vd, true), HOY))).withContext(vd).toBeNull();
+      }
     });
   });
 

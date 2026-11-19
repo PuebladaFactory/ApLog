@@ -10,9 +10,9 @@
         Algunas categorías tienen valor $0. Verificar antes de guardar.
       </div>
     }
-    @if (esDev) {
+    @if (puedeElegirVigencia) {
       <div class="mb-3 col-md-4">
-        <label class="form-label">Vigencia desde (solo dev — migración de datos)</label>
+        <label class="form-label">Vigencia desde</label>
         <input type="date" class="form-control" formControlName="vigenciaDesde" [min]="minVigencia"
           (blur)="onCambioVigencia()"
           [class.is-invalid]="form.get('vigenciaDesde')!.hasError('vigenciaAnterior')">
@@ -20,12 +20,14 @@
           <div class="invalid-feedback d-block">{{ form.get('vigenciaDesde')!.getError('vigenciaAnterior') }}</div>
         }
         <div class="form-text text-muted">
-          Vacío = hoy. Usar solo para migrar tarifas viejas respetando su fecha real.
-          Las categorías y la distancia salen de la General que rige en esa fecha
-          (ahora: la vigente desde el {{ generalDesde }}).
+          Desde qué día rige esta versión. Con una versión anterior, desde el día siguiente a la suya en adelante.
         </div>
       </div>
     }
+    <p class="form-text text-muted">
+      Las categorías y la distancia se copian de la tarifa General vigente desde el {{ generalDesde }}
+      (la que rige en la fecha de esta versión).
+    </p>
     <div class="mb-3">
       <label class="form-label">Nombre</label>
       <input type="text" class="form-control" formControlName="nombre"

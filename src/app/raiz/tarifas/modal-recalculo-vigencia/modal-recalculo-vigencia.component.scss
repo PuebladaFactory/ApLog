@@ -1,0 +1,67 @@
+// Molde: modal-cierre-lote.component.scss.
+:host {
+  font-size: 1.2rem;
+}
+
+// Bootstrap fija estas clases en rem (relativo a la raíz al 60%): sin esto
+// no escalan con el font-size de arriba. Mismo criterio que modal-detalle-op.
+.btn,
+.table,
+.badge,
+.form-select {
+  font-size: 1em;
+}
+
+.grupo {
+  border: 1px solid var(--bs-border-color);
+  border-left-width: 6px;
+  border-radius: 0.6rem;
+  padding: 0.8em 1em;
+  margin-bottom: 1em;
+}
+
+.grupo-titulo {
+  font-size: 1.25em;
+  margin-bottom: 0.6em;
+}
+
+// Los grupos se distinguen por el borde sin leer las filas.
+.grupo-abiertas    { border-left-color: var(--bs-primary); }
+.grupo-cerradas    { border-left-color: var(--bs-warning); }
+.grupo-excluidas   { border-left-color: var(--bs-danger); }
+.grupo-informativo { border-left-color: var(--bs-secondary); }
+
+// Avisos: destacados a propósito (informan, no bloquean). Pueden ser largos.
+.badge-aviso {
+  background-color: var(--bs-warning-bg-subtle);
+  color: var(--bs-warning-text-emphasis);
+  border: 1px solid var(--bs-warning-border-subtle);
+  font-weight: 600;
+  white-space: normal;
+  text-align: left;
+}
+
+.resumen-motivos {
+  font-weight: 600;
+  color: var(--bs-danger-text-emphasis);
+}
+
+// El segundo lado de una operación (filas con rowspan): sin la raya de arriba.
+.fila-continua > td {
+  border-top: 0;
+}
+
+.progress {
+  height: 1.2em;
+}
+
+// El progreso y Detener quedan fijos arriba del cuerpo (que es el que hace
+// scroll, modal `scrollable`): las filas que se agregan durante la ejecución
+// no los mueven, y al bajar por la lista siguen a la vista.
+.progreso {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background-color: var(--bs-body-bg);
+  padding: 0.5em 0;
+}

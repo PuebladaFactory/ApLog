@@ -17,7 +17,9 @@ import { UsuarioSesionService } from 'src/app/servicios/usuario-sesion/usuario-s
  * Los 3 padres (tarifas-general/personalizada/especial) llaman a este
  * servicio, que arma el objeto final vía factory, llama a TarifarioService y
  * centraliza el try/catch + Swal de éxito/error, así esa lógica no se repite
- * en cada padre.
+ * en cada padre. guardarTarifa / guardarTarifaEspecial devuelven el id de la
+ * versión creada (o null si falló): con él, el padre ofrece el recálculo por
+ * vigencia de una versión nueva (frente vigencia de tarifas, bloque 4).
  */
 @Injectable({ providedIn: 'root' })
 export class TarifaGuardadoService {
@@ -32,23 +34,21 @@ export class TarifaGuardadoService {
     formData: TarifaFormData,
     tarifaAnterior: ConIdType<Tarifa> | null,
     mensajeExito: string = 'Tarifa guardada',
-  ): Promise<boolean> {
+  ): Promise<string | null> {
     try {
       const objetoTarifa = tarifaAnterior
         ? this.tarifaFactory.nuevaVersion(tarifaAnterior, formData)
         : this.tarifaFactory.crearTarifa(formData);
 
-      if (tarifaAnterior) {
-        await this.tarifarioService.nuevaVersionTarifa(tarifaAnterior.idTarifa, objetoTarifa);
-      } else {
-        await this.tarifarioService.crearTarifa(objetoTarifa);
-      }
+      const idNueva = tarifaAnterior
+        ? await this.tarifarioService.nuevaVersionTarifa(tarifaAnterior.idTarifa, objetoTarifa)
+        : await this.tarifarioService.crearTarifa(objetoTarifa);
 
       Swal.fire('Confirmado', mensajeExito, 'success');
-      return true;
+      return idNueva;
     } catch (e: any) {
       Swal.fire('Error', `Error al guardar: ${e.message}`, 'error');
-      return false;
+      return null;
     }
   }
 
@@ -56,23 +56,21 @@ export class TarifaGuardadoService {
     formData: TarifaEspecialFormData,
     tarifaAnterior: ConIdType<TarifaEspecial> | null,
     mensajeExito: string = 'Tarifa especial guardada',
-  ): Promise<boolean> {
+  ): Promise<string | null> {
     try {
       const objetoTarifa = tarifaAnterior
         ? this.tarifaEspecialFactory.nuevaVersion(tarifaAnterior, formData)
         : this.tarifaEspecialFactory.crearTarifaEspecial(formData);
 
-      if (tarifaAnterior) {
-        await this.tarifarioService.nuevaVersionTarifaEspecial(tarifaAnterior.idTarifa, objetoTarifa);
-      } else {
-        await this.tarifarioService.crearTarifaEspecial(objetoTarifa);
-      }
+      const idNueva = tarifaAnterior
+        ? await this.tarifarioService.nuevaVersionTarifaEspecial(tarifaAnterior.idTarifa, objetoTarifa)
+        : await this.tarifarioService.crearTarifaEspecial(objetoTarifa);
 
       Swal.fire('Confirmado', mensajeExito, 'success');
-      return true;
+      return idNueva;
     } catch (e: any) {
       Swal.fire('Error', `Error al guardar: ${e.message}`, 'error');
-      return false;
+      return null;
     }
   }
 

@@ -147,8 +147,10 @@
     </section>
 } @else {
     <!-- EJECUCIÓN Y RESULTADO (bloque 7) -->
+    <!-- Detener va acá arriba, junto al progreso, y no en el pie: las listas de
+         abajo crecen con cada operación y empujaban el pie (y el botón) hacia abajo. -->
     <div class="progreso mb-3">
-        <div class="d-flex justify-content-between mb-1">
+        <div class="d-flex justify-content-between align-items-center gap-2 mb-1">
             <span>
                 @if (ejecutando) {
                     Procesando {{ procesadas }} de {{ total }}
@@ -157,7 +159,12 @@
                     Procesadas {{ procesadas }} de {{ total }}
                 }
             </span>
-            <span>{{ delEstado('cerrada').length }} cerradas · {{ delEstado('fallo').length }} con falla · {{ delEstado('omitida').length }} omitidas</span>
+            <span class="ms-auto">{{ delEstado('cerrada').length }} cerradas · {{ delEstado('fallo').length }} con falla · {{ delEstado('omitida').length }} omitidas</span>
+            @if (ejecutando) {
+                <button type="button" class="btn btn-outline-danger" [disabled]="detenerPedido" (click)="detener()">
+                    {{ detenerPedido ? 'Deteniendo…' : 'Detener' }}
+                </button>
+            }
         </div>
         <div class="progress" role="progressbar" [attr.aria-valuenow]="procesadas" aria-valuemin="0" [attr.aria-valuemax]="total">
             <div class="progress-bar" [class.progress-bar-striped]="ejecutando" [class.progress-bar-animated]="ejecutando"
@@ -212,9 +219,7 @@
             </button>
         }
         @case ('ejecutando') {
-            <button type="button" class="btn btn-outline-danger" [disabled]="detenerPedido" (click)="detener()">
-                {{ detenerPedido ? 'Deteniendo…' : 'Detener' }}
-            </button>
+            <span class="text-muted">Mientras corre, el modal no se puede cerrar. Para frenar, "Detener", arriba.</span>
         }
         @case ('resultado') {
             <button type="button" class="btn btn-primary" (click)="terminar()">Cerrar</button>

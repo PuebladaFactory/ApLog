@@ -155,6 +155,19 @@ export function minimaVigenciaNueva(cabeza: Pick<VersionConVigencia, 'vigenciaDe
   return sumarDias(dia(cabeza.vigenciaDesde), 1);
 }
 
+/** La vigenciaDesde con la que se precarga el input de los forms (frente
+ *  vigencia de tarifas, 0.6): hoy, salvo que con una versión anterior la
+ *  mínima (minimaVigenciaNueva) sea posterior — max(hoy, mínima). Así la
+ *  precarga nunca cae debajo del mínimo que exige la guarda. */
+export function vigenciaPrecargada(
+  anterior: Pick<VersionConVigencia, 'vigenciaDesde'> | null | undefined,
+  hoy: FechaNegocio,
+): FechaNegocio {
+  if (!anterior) return hoy;
+  const minima = minimaVigenciaNueva(anterior);
+  return minima > hoy ? minima : hoy;
+}
+
 /** Texto de rechazo de la guarda de fecha, o null si pasa. Lo usan
  *  TarifarioService.versionarEnTransaccion (sobre la cabeza releída, la
  *  guarda real) y los forms (sobre la de memoria, cortesía). */

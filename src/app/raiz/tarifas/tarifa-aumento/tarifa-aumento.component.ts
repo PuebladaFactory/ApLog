@@ -4,9 +4,9 @@ import Swal from 'sweetalert2';
 import { ConIdType } from 'src/app/interfaces/conId';
 import { CategoriaTarifa, MetadataAumento, Seccion, Tarifa } from 'src/app/interfaces/tarifa';
 import { TarifaFormData } from 'src/app/servicios/tarifario/tarifa-factory.service';
-import { UsuarioSesionService } from 'src/app/servicios/usuario-sesion/usuario-sesion.service';
 import { PermisosService } from 'src/app/servicios/permisos/permisos.service';
-import { minimaVigenciaNueva, rechazoVigenciaNueva } from 'src/app/shared/utils/vigencia-tarifa.util';
+import { minimaVigenciaNueva, rechazoVigenciaNueva, vigenciaPrecargada } from 'src/app/shared/utils/vigencia-tarifa.util';
+import { hoyNegocio } from 'src/app/shared/utils/fecha.util';
 
 type ModoAumento = 'unico' | 'segmentado' | 'manual';
 type TipoRedondeo = 'unidad' | 'decena' | 'centena' | 'miles';
@@ -28,12 +28,16 @@ export class TarifaAumentoComponent implements OnInit {
   usarRedondeo = true;
   tipoRedondeo: TipoRedondeo = 'unidad';
   puedeEditar = false;
-  esDev = false;
+  /** El input de vigenciaDesde (frente vigencia de tarifas, 0.6): lo ve
+   *  quien puede versionar, `tarifas.editar` por PermisosService (antes era un
+   *  `esRol('dev')` para migración). Lo protege la guarda de fecha: el `min`
+   *  y el validador acá, y TarifarioService.versionarEnTransaccion en la
+   *  transacción. */
+  puedeElegirVigencia = false;
   private ultimoModoAplicado: 'unico' | 'segmentado' | null = null;
 
   constructor(
     private fb: FormBuilder,
-    private usuarioSesion: UsuarioSesionService,
     private permisosService: PermisosService,
   ) {}
 
@@ -43,10 +47,7 @@ export class TarifaAumentoComponent implements OnInit {
     // transacción (TarifarioService.versionarEnTransaccion), así que el gesto
     // necesita las dos acciones.
     this.puedeEditar = this.permisosService.puede('tarifas', 'agregar') && this.permisosService.puede('tarifas', 'editar');
-    // Affordance de rol SIN contraparte en permisos: retrodatar vigenciaDesde
-    // (migración de datos) es la misma escritura de Firestore que cualquier
-    // otra y las reglas no pueden distinguirla. No migrar a PermisosService.
-    this.esDev = this.usuarioSesion.esRol('dev');
+    this.puedeElegirVigencia = this.permisosService.puede('tarifas', 'editar');
     this.construirForm();
   }
 
@@ -90,7 +91,7 @@ export class TarifaAumentoComponent implements OnInit {
 
   private construirForm(): void {
     this.form = this.fb.group({
-      vigenciaDesde: [null, this.validadorVigencia()],
+      vigenciaDesde: [this.vigenciaInicial(), this.validadorVigencia()],
       porcentajeUnico: [0, [Validators.min(0)]],
       porcentajeCobrar: [0, [Validators.min(0)]],
       porcentajePagar: [0, [Validators.min(0)]],
@@ -330,6 +331,13 @@ export class TarifaAumentoComponent implements OnInit {
       const rechazo = rechazoVigenciaNueva(this.tarifa, valor);
       return rechazo ? { vigenciaAnterior: rechazo } : null;
     };
+  }
+
+  /** Valor inicial del input: max(hoy, mínima) con una versión anterior, hoy
+   *  sin ella (vigenciaPrecargada). Sin el input a la vista, vacío: el
+   *  factory pone hoy, como antes. */
+  private vigenciaInicial(): string | null {
+    return this.puedeElegirVigencia ? vigenciaPrecargada(this.tarifa, hoyNegocio()) : null;
   }
 
   /** `min` del input de vigenciaDesde: el día siguiente a la anterior. */

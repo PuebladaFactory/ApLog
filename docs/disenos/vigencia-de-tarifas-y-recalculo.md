@@ -150,8 +150,11 @@ silencio un lado que la regla no toca.
 "Affordance de rol SIN contraparte en permisos … No migrar a PermisosService"
 (`TarifaEspecialFormComponent.ngOnInit`). La decisión 2 lo vuelve funcionalidad de `admin`.
 
-**Decisión: como estaba escrito.** El input pasa a `puedeEditar` (permisos `tarifas` agregar +
-editar) en el bloque 4, no en el 1.
+**Decisión: como estaba escrito.** El input pasa a `admin` en el bloque 4, no en el 1.
+**Implementado (2026-11-19):** se gatea con `PermisosService.puede('tarifas', 'editar')`, el
+mismo permiso con el que se versiona, y no con otro `esRol` (la dispersión de `esRol` es deuda
+registrada en CLAUDE.md, y el gate que se reemplazó era uno de ésos). Precargado con
+`vigenciaPrecargada` = `max(hoy, mínima)`, que nunca cae debajo de la mínima de la guarda.
 
 - Abrirlo antes del panel le daría al admin una retroactividad que no alcanza a ninguna
   operación existente.
@@ -506,7 +509,7 @@ export interface AlcanceRecalculo {
 }
 
 export type EstadoRecalculoOp = 'recalculada' | 'fallo' | 'omitida' | 'sinProcesar';
-export type MotivoOmisionRecalculo = 'noEsta' | 'yaAlineada' | 'cambio';
+export type MotivoOmisionRecalculo = 'yaAlineada';   // ver la nota debajo del bloque
 
 export interface ResultadoRecalculoOp {
   op: ConId<Operacion>;
@@ -528,6 +531,13 @@ export interface OpcionesEjecucionRecalculo {
   detener(): boolean;
 }
 ```
+
+**`MotivoOmisionRecalculo` tiene un solo miembro (2026-11-19, bloque 4).** Se diseñó con
+`'noEsta'` y `'cambio'`, pero el coordinador devuelve sus rechazos como texto, así que una
+operación borrada en el medio o una exclusión nueva no se pueden distinguir de una falla y
+cuentan como tal (también para el corte por tres fallas). Es la deuda registrada del lote, "El
+rechazo del coordinador no está tipado". Dos miembros sin uso prometían algo que no existe;
+cuando se tipen los rechazos, vuelven.
 
 Es el molde de `interfaces/cierre-lote.ts`. No se comparte ningún tipo genérico con él: la
 auditoría (D1) ya dejó dicho que los tipos del lote están atados a sus reglas, y unificarlos es
@@ -710,9 +720,11 @@ ejecutarTanda(alcance: AlcanceRecalculo, opciones: OpcionesEjecucionRecalculo): 
 ```
 
 **La herramienta no tiene reglas propias:** si necesita una regla que el coordinador no tiene,
-falta en el coordinador (el mismo principio que el lote). Para seguir después de una tanda, el
-panel vuelve a llamar a `calcularAlcance` y a `ejecutarTanda` (punto 4): lo ya hecho sale como
-alineado.
+falta en el coordinador (el mismo principio que el lote). Las reglas viven en
+`OperacionService.prepararRecalculo` (y la de los InformeOp en
+`inconsistenciaInformesRecalculo`), que usan el coordinador y `calcularAlcance`. Para seguir
+después de una tanda, el panel **reusa el alcance** que ya tiene, sin las operaciones
+procesadas, y vuelve a llamar a `ejecutarTanda` (punto 4, cambiado en el bloque 4).
 
 ## Lo que la spec resuelve
 
@@ -804,12 +816,25 @@ es una versión borrada a mano. Igual se trata como motivo y no como excepción.
 - **El alcance** se calcula y se muestra entero, sin tope.
 - **"Ejecutar"** corre la primera tanda (`TAMANIO_TANDA`, provisional 100).
 - **Al terminar una tanda con operaciones pendientes,** el panel no se cierra y ofrece
-  "Continuar con las siguientes N". Eso vuelve a calcular el alcance y corre la tanda siguiente,
-  sin pedir que se vuelva a seleccionar nada. Es seguro porque es idempotente (decisión 5): lo
-  ya hecho sale como alineado.
+  "Continuar con las siguientes N". **Reusa el alcance** que ya leyó, descontando las
+  operaciones procesadas (`alcanceRestante`: recalculadas, con falla u omitidas; las sin
+  procesar de una tanda detenida siguen pendientes), y corre la tanda siguiente sin pedir que se
+  vuelva a seleccionar nada. Al lado, **"Recalcular el alcance"** lo vuelve a leer a pedido.
+- **Por qué reusar y no recalcular (cambio del bloque 4, 2026-11-19):** la frescura no compra
+  nada, porque la autoridad es el coordinador: relee cada operación y rechaza u omite si algo
+  cambió, así que un alcance con minutos encima no puede producir una escritura equivocada. Y
+  recalcularlo cuesta el rango entero otra vez. **Medido en demo** (lecturas de un alcance de la
+  General, una por documento): desde el 19/10/2026, 331 (284 del rango, 36 de InformeOp, 11 de
+  comisiones); desde el 01/08/2026, **1.923** (1.454 del rango —incluye 460 liquidadas, porque el
+  rango no tiene tope—, 418 de InformeOp, 5 de InformeLiq, 46 de comisiones). Recalcularlo en
+  cada tanda llevaba esa aplicación a unas 9.600 lecturas.
 - **Motivo:** cinco ejecuciones manuales para un aumento de la General es mal producto. Una
   General retrodatada un mes alcanza unas 500 operaciones (agosto de 2026 en demo: 508).
 - **Pausa entre operaciones:** ninguna, salvo que la medición la pida.
+- **Dato preliminar, no la medición (2026-11-19, TASA-GBA en demo, 10 operaciones):** por los
+  timestamps del Registro, unos 0,19 s por abierta y 0,28 s por cerrada, en serie. A ese ritmo,
+  una tanda de 100 cerradas ronda los 30 s, lejos de los dos minutos del criterio. La medición
+  que fija `TAMANIO_TANDA` sigue siendo la del escenario de la General (desde el 24/11).
 
 **Costo por operación, con la entrada única de log del punto 5:**
 
@@ -999,6 +1024,14 @@ acciones en todos los módulos que escribe el recálculo.
     cualquier prueba posterior sobre ese cliente da otros números. (La General programada desde
     el 20/11/2026, `Ho1Xfbo2KylWR7aehlYJ`, se cargó el mismo día con los valores idénticos a los
     de su anterior: no cambia nada cuando rige.)
+  - **"Deuda abierta", datos de demo (bloque 4):** el 2026-11-19, para probar el panel con
+    `admin`, se cargó una versión de la Personalizada "TASA-GBA" de TASA Logistica SA
+    (`oTcp7VcuMBA2wTLjfK4s`, sobre `PqnWDp5r0PzhNcj19pDw`): aumento único del 10 %, redondeo a
+    miles, **vigente desde el 20/09/2026**, y se recalcularon con el panel sus 10 operaciones
+    alcanzadas (abiertas 3159, 3413, 3421, 3467, 3609; cerradas 3081, 3090, 3091, 3156, 3177),
+    en los dos lados. Desde el 20/09 los precios de TASA Logistica están un 10 % arriba en demo,
+    con sus InformeOp y resúmenes; la 3159 perdió su marca de "lista para cerrar" (decisión 11).
+    Sin vendedores: no tocó comisiones.
 - **Skill `modulo-operaciones`:**
   - en la tabla de escritores de la marca, la fila del recálculo ya no está "sin portar";
   - el recálculo por vigencia es el segundo escritor de `tarifaAplicada*` después del alta, y el
@@ -1298,8 +1331,11 @@ releído:
 - `raiz/tarifas/modal-recalculo-vigencia/` (nuevo) y su declaración en `tarifas.module.ts`;
 - `raiz/tarifas/tarifas-general`, `tarifas-personalizada` y `tarifas-especial`: las dos
   entradas;
-- los cuatro forms: el input de `vigenciaDesde` pasa de `esDev` a `puedeEditar`, precargado con
-  `max(hoy, mínima)` (0.6). En el de la Especial ya está arriba desde el bloque 1.
+- los cuatro forms: el input de `vigenciaDesde` pasa de `esDev` a `tarifas.editar`
+  (`PermisosService`), precargado con `max(hoy, mínima)` (0.6). En el de la Especial ya está
+  arriba desde el bloque 1, y la línea "de qué General salen las categorías" se ve para todo el
+  que abre el form, no sólo para `dev` (reemplaza la idea, descartada, de volver obligatoria la
+  `vigenciaDesde`: lo que hace falta es que se vea de dónde se copia).
 
 **Dos entradas al mismo modal:**
 
@@ -1329,13 +1365,25 @@ releído:
   3. excluidas, con el motivo, y en la cabecera el resumen por motivo.
 
   Además, una línea informativa con las eventuales con acompañante cuando el linaje es la
-  General.
+  General. Cuenta las eventuales del rango con acompañante, en cualquier ciclo, y dice que esas
+  operaciones toman el valor del acompañante de la General vigente a su fecha, así que esta
+  versión las afecta **si en algún momento se recalculan**: no que estén mal hoy, ni que el
+  panel vaya a tocarlas (`textoEventuales`).
+
+  **El badge de `'contraparteEnLiquidacion'` sin número:** `numeroInterno` es `null` en un
+  borrador, así que el texto lo nombra como "un borrador de liquidación"; con número, "el
+  informe N (emitido / facturado)" (`textoAviso`).
 - **Confirmación:** un Swal con la cantidad, el tamaño de la tanda y la suma de las diferencias
   por lado.
 - **Ejecución:** progreso de i a N de la tanda, Detener, `beforeunload` y `beforeDismiss`.
-- **Resultado de la tanda:** recalculadas, con falla, omitidas y sin procesar. Si `quedan > 0`,
-  "Continuar con las siguientes N" (vuelve a calcular el alcance y corre la tanda siguiente sin
-  cerrar el modal) y "Terminar". El resumen no se guarda: cada operación dejó su EDITAR.
+- **Resultado de la tanda:** recalculadas, con falla, omitidas y sin procesar. Si quedan
+  operaciones, "Continuar con las siguientes N" (reusa el alcance, ver punto 4; no cierra el
+  modal), "Recalcular el alcance" y "Terminar". El resumen no se guarda: cada operación dejó su
+  EDITAR.
+- **La entrada al guardar:** `TarifaGuardadoService.guardarTarifa*` devuelve el id de la versión
+  creada; la pantalla espera a que llegue por el listener (`TarifarioService.esperarEnMemoria`),
+  calcula el alcance y, si no da vacío (ni recalculables ni excluidas), abre el panel con ese
+  alcance. Sale encima del Swal de éxito, que se cierra primero.
 
 **Verificación:** a mano en demo con `admin`.
 

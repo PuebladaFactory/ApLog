@@ -69,3 +69,14 @@
 .progress {
   height: 1.2em;
 }
+
+// El progreso y Detener quedan fijos arriba del cuerpo (que es el que hace
+// scroll, modal `scrollable`): las filas que se agregan durante la ejecución
+// no los mueven, y al bajar por la lista siguen a la vista.
+.progreso {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background-color: var(--bs-body-bg);
+  padding: 0.5em 0;
+}

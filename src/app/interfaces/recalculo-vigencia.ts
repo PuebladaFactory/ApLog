@@ -71,7 +71,11 @@ export interface AlcanceRecalculo {
 }
 
 export type EstadoRecalculoOp = 'recalculada' | 'fallo' | 'omitida' | 'sinProcesar';
-export type MotivoOmisionRecalculo = 'noEsta' | 'yaAlineada' | 'cambio';
+/** Sólo 'yaAlineada': el coordinador devuelve sus rechazos como texto, así
+ *  que "ya no está" o "cambió" no se pueden distinguir de una falla (la misma
+ *  deuda que el lote, "El rechazo del coordinador no está tipado"). Cuando se
+ *  tipen, vuelven 'noEsta' y 'cambio'. */
+export type MotivoOmisionRecalculo = 'yaAlineada';
 
 export interface ResultadoRecalculoOp {
   op: ConId<Operacion>;

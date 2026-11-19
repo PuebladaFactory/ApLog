@@ -159,6 +159,14 @@
                     >
                         Ver historial
                     </button>
+                    @if (puedeRecalcular) {
+                        <button
+                            class="btn btn-outline-warning ms-2"
+                            (click)="abrirRecalculo(mostrada.idTarifa)"
+                        >
+                            Operaciones desalineadas
+                        </button>
+                    }
                     @if (puedeEditar && motivoSinBaja) {
                       <div class="form-text">No se puede dar de baja: {{ motivoSinBaja }}</div>
                     }

@@ -972,8 +972,11 @@ onResizeEnd = () => {
 
     // Mientras el lote corre, el modal no se cierra por backdrop ni Escape
     // (bloque 7): sólo Detener. beforeDismiss lee el estado del componente.
+    // Sin `centered`: centrado verticalmente, el modal reparte su crecimiento
+    // arriba y abajo mientras el lote agrega filas, y el Detener se mueve.
+    // Anclado arriba crece sólo hacia abajo (y con `scrollable`, hasta el alto
+    // de la pantalla).
     const modalRef: NgbModalRef = this.modalService.open(ModalCierreLoteComponent, {
-      centered: true,
       size: 'xl',
       scrollable: true,
       beforeDismiss: () => !(modalRef.componentInstance as ModalCierreLoteComponent).ejecutando,

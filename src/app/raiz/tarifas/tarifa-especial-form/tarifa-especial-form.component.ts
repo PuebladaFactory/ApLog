@@ -11,9 +11,8 @@ import { ClienteService } from 'src/app/servicios/clientes/cliente.service';
 import { ChoferService } from 'src/app/servicios/choferes/chofer.service';
 import { TarifarioService } from 'src/app/servicios/tarifario/tarifario.service';
 import { TarifaEspecialFormData } from 'src/app/servicios/tarifario/tarifa-especial-factory.service';
-import { UsuarioSesionService } from 'src/app/servicios/usuario-sesion/usuario-sesion.service';
 import { PermisosService } from 'src/app/servicios/permisos/permisos.service';
-import { minimaVigenciaNueva, rechazoVigenciaNueva } from 'src/app/shared/utils/vigencia-tarifa.util';
+import { minimaVigenciaNueva, rechazoVigenciaNueva, vigenciaPrecargada } from 'src/app/shared/utils/vigencia-tarifa.util';
 import { fechaLegible, hoyNegocio } from 'src/app/shared/utils/fecha.util';
 import {
   decidirCambioDeGeneral, fechaEfectivaVigencia, hayValoresCargados, huellaSinVigencia,
@@ -52,7 +51,12 @@ export class TarifaEspecialFormComponent implements OnInit, OnDestroy {
    *  `secciones`. */
   gruposCandidatos: { seccion: Seccion<CategoriaTarifa>; categorias: CategoriaTarifa[] }[] = [];
   puedeEditar = false;
-  esDev = false;
+  /** El input de vigenciaDesde (frente vigencia de tarifas, 0.6): lo ve
+   *  quien puede versionar, `tarifas.editar` por PermisosService (antes era un
+   *  `esRol('dev')` para migración). Lo protege la guarda de fecha: el `min`
+   *  y el validador acá, y TarifarioService.versionarEnTransaccion en la
+   *  transacción. */
+  puedeElegirVigencia = false;
   form!: FormGroup;
 
   /** Snapshot (JSON) del form tomado al construirlo — hayCambios() lo compara
@@ -75,7 +79,6 @@ export class TarifaEspecialFormComponent implements OnInit, OnDestroy {
     private clienteService: ClienteService,
     private choferService: ChoferService,
     private tarifarioService: TarifarioService,
-    private usuarioSesion: UsuarioSesionService,
     private permisosService: PermisosService,
   ) {}
 
@@ -85,12 +88,10 @@ export class TarifaEspecialFormComponent implements OnInit, OnDestroy {
     // transacción (TarifarioService.versionarEnTransaccion), así que el gesto
     // necesita las dos acciones.
     this.puedeEditar = this.permisosService.puede('tarifas', 'agregar') && this.permisosService.puede('tarifas', 'editar');
-    // Affordance de rol SIN contraparte en permisos: retrodatar vigenciaDesde
-    // (migración de datos) es la misma escritura de Firestore que cualquier
-    // otra y las reglas no pueden distinguirla. No migrar a PermisosService.
-    this.esDev = this.usuarioSesion.esRol('dev');
+    this.puedeElegirVigencia = this.permisosService.puede('tarifas', 'editar');
 
-    this.general = this.generalALaFecha(null);
+    const vigenciaInicial = this.vigenciaInicial();
+    this.general = this.generalALaFecha(vigenciaInicial);
 
     this.clienteService.getActivos()
       .pipe(takeUntil(this.destroy$))
@@ -115,7 +116,7 @@ export class TarifaEspecialFormComponent implements OnInit, OnDestroy {
       return;
     }
 
-    this.construirForm(fuente);
+    this.construirForm(fuente, vigenciaInicial);
   }
 
   ngOnDestroy(): void {
@@ -352,6 +353,13 @@ export class TarifaEspecialFormComponent implements OnInit, OnDestroy {
       const rechazo = rechazoVigenciaNueva(this.tarifa, valor);
       return rechazo ? { vigenciaAnterior: rechazo } : null;
     };
+  }
+
+  /** Valor inicial del input: max(hoy, mínima) con una versión anterior, hoy
+   *  sin ella (vigenciaPrecargada). Sin el input a la vista, vacío: el
+   *  factory pone hoy, como antes. */
+  private vigenciaInicial(): string | null {
+    return this.puedeElegirVigencia ? vigenciaPrecargada(this.tarifa, hoyNegocio()) : null;
   }
 
   /** `min` del input de vigenciaDesde: el día siguiente a la anterior. */

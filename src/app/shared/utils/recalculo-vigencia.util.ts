@@ -8,7 +8,7 @@ import { InformeOpNuevo } from 'src/app/interfaces/informe-op-nuevo';
 import { RefTarifaAplicada } from 'src/app/interfaces/ref-tarifa-aplicada';
 import { Tarifa } from 'src/app/interfaces/tarifa';
 import { TarifaEspecial } from 'src/app/interfaces/tarifa-especial';
-import { LadoRecalculo, MotivoExclusionRecalculo } from 'src/app/interfaces/recalculo-vigencia';
+import { AlcanceRecalculo, LadoRecalculo, MotivoExclusionRecalculo, OpRecalculable } from 'src/app/interfaces/recalculo-vigencia';
 import { VersionEnFecha } from './vigencia-tarifa.util';
 import { fechaLegible } from './fecha.util';
 
@@ -117,6 +117,15 @@ export const ETIQUETA_MOTIVO_RECALCULO: Readonly<Record<MotivoExclusionRecalculo
  *  la operación (etiquetaOp); `detalle`: lo concreto, si lo hay. */
 export function mensajeExclusionRecalculo(etiqueta: string | number, motivo: MotivoExclusionRecalculo, detalle?: string): string {
   return `La operación ${etiqueta} no se recalcula: ${ETIQUETA_MOTIVO_RECALCULO[motivo]}${detalle ? ` (${detalle})` : ''}.`;
+}
+
+/** El orden en que se recalcula el alcance: abiertas primero (sólo tocan su
+ *  documento), después cerradas, cada grupo como lo ordenó calcularAlcance
+ *  (por fecha). Las tandas son los primeros TAMANIO_TANDA de esta cola. Lo
+ *  usan RecalculoVigenciaService.ejecutarTanda y el panel (cuántas entran en
+ *  la tanda y qué se confirma). */
+export function colaRecalculo(alcance: Pick<AlcanceRecalculo, 'abiertas' | 'cerradas'>): OpRecalculable[] {
+  return [...alcance.abiertas, ...alcance.cerradas];
 }
 
 /** Texto fijo del log de una operación recalculada (punto 5). */

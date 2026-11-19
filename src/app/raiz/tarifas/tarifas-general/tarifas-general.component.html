@@ -60,6 +60,14 @@
                             Ver historial
                         </button>
                     }
+                    @if (puedeRecalcular && tarifaMostrada) {
+                        <button
+                            class="btn btn-outline-warning ms-2"
+                            (click)="abrirRecalculo(tarifaMostrada.idTarifa)"
+                        >
+                            Operaciones desalineadas
+                        </button>
+                    }
                 </div>
             </div>
         }

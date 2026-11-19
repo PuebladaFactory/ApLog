@@ -17,6 +17,7 @@ import { TarifaEspecialAumentoComponent } from './tarifa-especial-aumento/tarifa
 import { TarifasEspecialComponent } from './tarifas-especial/tarifas-especial.component';
 import { TarifasEventualComponent } from './tarifas-eventual/tarifas-eventual.component';
 import { TarifasHistorialComponent } from './tarifas-historial/tarifas-historial.component';
+import { ModalRecalculoVigenciaComponent } from './modal-recalculo-vigencia/modal-recalculo-vigencia.component';
 
 @NgModule({
   declarations: [
@@ -32,6 +33,7 @@ import { TarifasHistorialComponent } from './tarifas-historial/tarifas-historial
     TarifasEspecialComponent,
     TarifasEventualComponent,
     TarifasHistorialComponent,
+    ModalRecalculoVigenciaComponent,
   ],
   imports: [
     CommonModule,

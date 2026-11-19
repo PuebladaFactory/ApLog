@@ -17,6 +17,9 @@ import { hoyNegocio } from 'src/app/shared/utils/fecha.util';
 import { TarifaEspecialFormData } from 'src/app/servicios/tarifario/tarifa-especial-factory.service';
 import { TarifaGuardadoService } from 'src/app/servicios/tarifario/tarifa-guardado.service';
 import { PermisosService } from 'src/app/servicios/permisos/permisos.service';
+import { NgbModal } from '@ng-bootstrap/ng-bootstrap';
+import { RecalculoVigenciaService } from 'src/app/servicios/operaciones/recalculo-vigencia.service';
+import { abrirRecalculoVigencia } from '../modal-recalculo-vigencia/modal-recalculo-vigencia.component';
 
 interface EntidadOpcion {
   id: string;
@@ -56,6 +59,9 @@ export class TarifasEspecialComponent implements OnInit, OnDestroy {
   tarifaHistorialSeleccionada: ConIdType<TarifaEspecial> | null = null;
   entidadDestino: EntidadOpcion | null = null;
   puedeEditar = false;
+  /** "Operaciones desalineadas" y el panel del recálculo: `tarifas.editar`, el
+   *  mismo permiso que versionar (bloque 4). */
+  puedeRecalcular = false;
   guardando = false;
 
   private destroy$ = new Subject<void>();
@@ -68,6 +74,8 @@ export class TarifasEspecialComponent implements OnInit, OnDestroy {
     private tarifarioService: TarifarioService,
     private tarifaGuardadoService: TarifaGuardadoService,
     private permisosService: PermisosService,
+    private modalService: NgbModal,
+    private recalculoVigencia: RecalculoVigenciaService,
   ) {}
 
   ngOnInit(): void {
@@ -76,6 +84,7 @@ export class TarifasEspecialComponent implements OnInit, OnDestroy {
     // transacción (TarifarioService.versionarEnTransaccion), así que el gesto
     // necesita las dos acciones.
     this.puedeEditar = this.permisosService.puede('tarifas', 'agregar') && this.permisosService.puede('tarifas', 'editar');
+    this.puedeRecalcular = this.permisosService.puede('tarifas', 'editar');
 
     // No se filtra por activo (getActivos()) en ninguno de los 3: ese campo es
     // una preferencia de visibilidad del tablero de asignaciones, no un
@@ -234,9 +243,13 @@ export class TarifasEspecialComponent implements OnInit, OnDestroy {
 
   async onGuardado(formData: TarifaEspecialFormData): Promise<void> {
     this.guardando = true;
-    const ok = await this.tarifaGuardadoService.guardarTarifaEspecial(formData, this.tarifaSeleccionada);
+    const anterior = this.tarifaSeleccionada;
+    const idNueva = await this.tarifaGuardadoService.guardarTarifaEspecial(formData, anterior);
     this.guardando = false;
-    if (ok) { this.modo = 'listado'; }
+    if (idNueva) {
+      this.modo = 'listado';
+      if (anterior) this.ofrecerRecalculo(idNueva);
+    }
   }
 
   onCancelarForm(): void {
@@ -250,9 +263,34 @@ export class TarifasEspecialComponent implements OnInit, OnDestroy {
 
   async onAumentoGuardado(formData: TarifaEspecialFormData): Promise<void> {
     this.guardando = true;
-    const ok = await this.tarifaGuardadoService.guardarTarifaEspecial(formData, this.tarifaSeleccionada, 'Aumento aplicado');
+    const idNueva = await this.tarifaGuardadoService.guardarTarifaEspecial(formData, this.tarifaSeleccionada, 'Aumento aplicado');
     this.guardando = false;
-    if (ok) { this.modo = 'listado'; }
+    if (idNueva) {
+      this.modo = 'listado';
+      this.ofrecerRecalculo(idNueva);
+    }
+  }
+
+  /** "Operaciones desalineadas" (frente vigencia de tarifas, bloque 4): el
+   *  panel del recálculo, desde la versión que se está viendo. */
+  abrirRecalculo(idVersion: string): void {
+    abrirRecalculoVigencia(this.modalService, idVersion, 'especial');
+  }
+
+  /** Después de guardar una versión nueva: si el alcance no da vacío, abre el
+   *  panel con ese alcance (sale encima del Swal de éxito, que se cierra
+   *  primero). Si no se puede calcular, avisa y se puede abrir a mano. */
+  private async ofrecerRecalculo(idNueva: string): Promise<void> {
+    try {
+      if (!(await this.tarifarioService.esperarEnMemoria(idNueva, 'especial'))) {
+        throw new Error('la versión nueva todavía no llegó');
+      }
+      const alcance = await this.recalculoVigencia.calcularAlcance(idNueva, 'especial');
+      if (alcance.abiertas.length + alcance.cerradas.length + alcance.excluidas.length === 0) return;
+      abrirRecalculoVigencia(this.modalService, idNueva, 'especial', alcance);
+    } catch (e: unknown) {
+      Swal.fire('Operaciones desalineadas', `No se pudo revisar qué operaciones alcanza la versión nueva (${e instanceof Error ? e.message : e}). Se puede abrir desde "Operaciones desalineadas".`, 'warning');
+    }
   }
 
   onAumentoCancelado(): void {
