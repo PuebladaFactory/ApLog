@@ -154,7 +154,7 @@ del bloque 2 (es un campo calculado, ver bloque 3), así que nada más lo atajar
 | `OperacionService.altaDesdeAsignacion` | Nace `null` |
 | `OperacionService.cerrarOperacion` | La conserva (la operación deja de estar abierta) |
 | `InformeOpService.armarEscriturasEdicion` | Sólo opera sobre cerradas: la marca ya no significa nada. No se toca |
-| Herramienta de recálculo de tarifas (en `main`, sin portar) | Tiene que borrar la marca de cada operación abierta que toque. Registrado como deuda en CLAUDE.md |
+| Recálculo por vigencia, `OperacionService.recalcularPorVigencia` (*nota 2026-11-24: antes "Herramienta de recálculo de tarifas (en `main`, sin portar)"; la implementó el frente vigencia de tarifas y recálculo, `docs/disenos/vigencia-de-tarifas-y-recalculo.md`*) | La pone en `null` en toda abierta que reescribe (`CAMPOS_DEL_RECALCULO_DE_ABIERTA`), cambien o no los números |
 
 La herramienta de recálculo es el único caso que la comparación del bloque 1 no agarraría:
 deja documento y cálculo sincronizados, así que el cierre pasaría con valores que el usuario

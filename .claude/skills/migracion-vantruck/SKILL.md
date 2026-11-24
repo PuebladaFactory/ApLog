@@ -51,8 +51,10 @@ Frente cierre en lote (`docs/disenos/cierre-en-lote.md`). Las operaciones que ll
 fresco. Lo producen las operaciones viejas que nunca se recalcularon con el motor actual, una
 General nueva vigente a la fecha de una eventual con acompañante (`getTarifaGeneralVigente`) o
 un chofer que cambió de `contratacion`. **Una tarifa con vigencia retroactiva no lo produce:**
-`calcularCierre` toma la tarifa por la `RefTarifaAplicada` congelada (`idTarifa`), y las
-versiones son append-only (`docs/disenos/cierre-en-lote.md`, 1.1, "Corrección"). En ese estado:
+`calcularCierre` toma la tarifa por la `RefTarifaAplicada` congelada (`idTarifa`), y los
+**valores** de una versión no cambian nunca (`docs/disenos/cierre-en-lote.md`, 1.1,
+"Corrección"). "Append-only" vale para los valores: el documento de la versión anterior sí
+cambia al versionar (`activo`, `fechaActualizacion`). En ese estado:
 
 - el cierre (individual o en lote) las rechaza por la comparación de 1.1 (`validarCierre`:
   `valoresNuevos` contra `calcularCierre` sobre un clon);
@@ -66,8 +68,15 @@ Es **una sola condición**, no tres casos sueltos: también es lo que hay detrá
 octubre de 2026, ninguna desfasada. Demo no dice nada de los datos de Vantruck: medirlo ahí
 (con la misma validación, sobre una copia o en el corte) antes de habilitar el lote. Si aparece, se corrige con un
 recálculo de las abiertas **antes de habilitar el lote** en producción. Ese recálculo escribe
-`valoresNuevos` y tiene que dejar la marca en `null` (la misma regla que la herramienta de
-recálculo de tarifas, más abajo).
+`valoresNuevos` y tiene que dejar la marca en `null` (la misma regla que aplica el recálculo por
+vigencia).
+
+**El recálculo por vigencia no es esa herramienta.** `OperacionService.recalcularPorVigencia`
+alinea las referencias con el linaje: corrige las abiertas que apuntan a una versión que ya no
+rige en su fecha (por ejemplo, una General cargada con vigencia retroactiva al corte), y les
+deja la marca en `null`. Una abierta cuya referencia ya está alineada pero con `valoresNuevos`
+desfasado sale como alineada y no la toca (el lado que no recalcula conserva lo guardado y se
+informa con `'otroLadoDesfasado'`).
 
 ### Chequeo del día del corte — la `contratacion` de los choferes migrados
 
@@ -129,7 +138,7 @@ Para regenerar la lista: `git log --oneline refactor..main`
 
 | Commit | Qué hace | Decisión |
 |---|---|---|
-| `98edb35` — `feat(ajustes): recálculo de tarifa por cliente y período` | Herramienta en Configuración (solo rol god) que recalcula las operaciones de un cliente y período contra su tarifa vigente, con vista previa y simulacro. Corrió en producción: Logistica Patagonia S.A., octubre 2026, 59 operaciones por $1.148.100 y 7 informes de liquidación ajustados. | **A portar y rediseñar.** Ver "Deuda abierta — herramienta de recálculo de tarifas" más abajo. |
+| `98edb35` — `feat(ajustes): recálculo de tarifa por cliente y período` | Herramienta en Configuración (solo rol god) que recalcula las operaciones de un cliente y período contra su tarifa vigente, con vista previa y simulacro. Corrió en producción: Logistica Patagonia S.A., octubre 2026, 59 operaciones por $1.148.100 y 7 informes de liquidación ajustados. | **Reimplementado** en `refactor` sobre el modelo nuevo como recálculo por vigencia (frente vigencia de tarifas y recálculo, 2026-11-24: `OperacionService.recalcularPorVigencia`, `RecalculoVigenciaService` y el panel de Tarifas; `docs/disenos/vigencia-de-tarifas-y-recalculo.md`). Conserva los criterios del original: vista previa, escritura atómica por operación, idempotencia, bloqueo de lo que está en proforma o liquidado. No se porta el de `main`. |
 | `98edb35` (segunda parte del mensaje) — `fix(papelera): restaurar operaciones a su forma de alta real` | `resetearOperacionAFormaDeAlta()` y una guarda que bloquea la restauración si quedan `InformeOp` huérfanos. | **Ya cubierto.** `refactor` tiene su equivalente en `5672836`. El problema de huérfanos no se da en el modelo nuevo. |
 | `3378cc7` — `fix: ignorar node_modules en cualquier nivel del repo` | Regla de `.gitignore`. | **Portado** (ver `.gitignore` en `refactor`). |
 | `74ca1eb` — `Merge hotfix errorProveedores: tarifa proveedor en cierre` y `8fec196` — `fix(tarifas): cierre de op con tarifa vigente de chofer/proveedor` | Al actualizar la tarifa especial de un proveedor no se actualizaba la referencia de sus choferes ni sus tarifas, lo que afectaba la obtención de la tarifa en el cálculo del cierre. | **No aplica.** Son defectos del modelo viejo de tarifas y de cálculo. El modelo nuevo reescribió la resolución completa (`RefTarifaHabilitada`, `TarifaEspecial` como patch, `ResolucionTarifaOpService`), así que no se reproducen. |
@@ -143,9 +152,13 @@ Después del backup completo y de deployar este código en `pf-logistics`:
    cargar Especiales de chofer/proveedor.
 3. Entidades: `migrar<Entidad>()` y DESPUÉS `migrarTarifasHabilitadas()`; revisar a
    mano los niveles habilitados que quedaron.
-4. Tarifas, a mano con los forms (rol dev, `vigenciaDesde` retroactiva): General (el
-   linaje se arma con el volcado histórico), Especiales y Personalizadas, en orden
-   cronológico real (la vigencia por fecha depende de eso).
+4. Tarifas, a mano con los forms (`tarifas.editar`, `vigenciaDesde` retroactiva): General
+   (el linaje se arma con el volcado histórico), Especiales y Personalizadas, en orden
+   cronológico real (la vigencia por fecha depende de eso). **Desde el frente vigencia de
+   tarifas el orden es obligatorio:** la guarda de fecha rechaza toda versión que no empiece
+   al menos un día después de la cabeza de su linaje, así que una versión olvidada no se
+   puede insertar después en el medio. Una Especial nueva copia las categorías y la
+   distancia de la General que rige en **su** `vigenciaDesde`: cargar la General antes.
 5. Eventual: previsualizar y confirmar → `registrosOpEventuales`. ANTES, corregir el
    parseo de `fecha` en `TarifaMigrationService` (decisión D7 del frente Lazy loading +
    fechas): en `tarifasEventuales` de Vantruck `fecha` es un string 'YYYY-MM-DD' y el
@@ -328,23 +341,30 @@ correcto hacia adelante) — es deuda del PROCESO de migración de datos legacy 
 producción, que corre aparte y más adelante, cuando se aborde el traspaso completo a
 Vantruck. Registrado acá para que no se pierda de vista al planificar ese proceso.
 
-## Deuda abierta — herramienta de recálculo de tarifas
+## Checklist — migración a Vantruck: frente vigencia de tarifas y recálculo
 
-Existe en `main` (`98edb35`) y no en `refactor`. Funcionalidad en producción, usada sobre
-datos reales.
+Diseño y registro: `docs/disenos/vigencia-de-tarifas-y-recalculo.md`.
 
-**Por qué se escribió:** el cierre tomaba la tarifa vigente al momento de cerrar y no la
-vigente a la fecha de la operación, así que un aumento cargado a mitad de mes dejaba las
-operaciones ya cerradas valorizadas con la tarifa anterior.
-
-**Por qué sigue haciendo falta aunque esa causa esté resuelta:** el modelo nuevo resuelve la
-tarifa por la fecha de la operación, así que el desfasaje no se genera solo. Pero
-`RefTarifaAplicada` queda congelada al cerrar: si se carga una tarifa con vigencia
-retroactiva, las operaciones ya cerradas conservan el valor congelado y nada las corrige.
-
-**Qué hay que hacer:** reimplementarla sobre el modelo nuevo (`RefTarifaAplicada`,
-`valoresNuevos`, `resumenesOp`), no portar la versión de `main`, que además está incompleta
-respecto del diseño que el modelo nuevo necesita. Conservar del original los criterios que
-siguen siendo válidos: vista previa obligatoria antes de escribir, escritura atómica por
-operación, idempotencia y reejecución, bloqueo de operaciones con proforma o con el lado
-cliente ya liquidado, y control de concurrencia por fila.
+1. **Antes de cargar o recalcular nada, consultar los linajes de `pf-logistics`** (la consulta
+   A5 de la auditoría, `docs/auditorias/vigencia-de-tarifas-y-recalculo.md`): raíces,
+   bifurcaciones (dos versiones con el mismo `versionAnteriorId`), versiones retrodatadas
+   (con `vigenciaDesde` anterior a la de su anterior) y versiones de intervalo vacío. Un linaje
+   bifurcado no tiene cabeza única y sus operaciones salen como `'linajeAmbiguo'`; uno
+   retrodatado puede tener dos versiones vigentes en una fecha. Decidir cada caso a mano.
+2. **La referencia de los InformeOp:** sobre los datos migrados, confirmar que el
+   `datosOperacion.tarifaAplicada` de cada InformeOp no anulado coincide con la
+   `tarifaAplicada*` del lado correspondiente de su operación (`tarifaAplicadaCliente` para el
+   InformeOp del cliente, `tarifaAplicadaChofer` para el de chofer o proveedor). La edición de
+   un InformeOp y el recálculo toman la referencia de la operación, no del InformeOp. En demo
+   coinciden los 6686 (2026-11-19) y ningún camino del código cambia la referencia de una
+   cerrada. **Si alguno difiere, entender por qué antes de editarlo o recalcularlo:** cualquiera
+   de los dos gestos le reescribiría la referencia del InformeOp con la de la operación.
+3. **Las abiertas desfasadas por una General al corte:** si se carga una General con vigencia
+   retroactiva, el recálculo por vigencia ("Operaciones desalineadas" en la pantalla de la
+   tarifa) es la herramienta para alinear las operaciones existentes. No corrige un
+   `valoresNuevos` desfasado con la referencia correcta (ver "Restricción — operaciones
+   abiertas al corte" arriba).
+4. **La primera corrida real del recálculo:** `TAMANIO_TANDA` = 100 salió de una medición sobre
+   la conexión de Nico contra demo (punto 4 de la spec: 100 cerradas, unos 50 s; el peor caso
+   queda en el límite de dos minutos). En la primera corrida en producción, mirar el tiempo por
+   operación; si una tanda de cerradas pasa de dos minutos, bajar la constante a 50.

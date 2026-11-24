@@ -299,6 +299,29 @@ reglas, migración) está en la skill `modulo-tarifas`.
   aumentar crea una versión nueva. Eventual no tiene documento de tarifa: los valores se
   cargan por operación (`op.datosTarifaEventual`) y el historial queda en
   `registrosOpEventuales`.
+- **"Parche" vale a nivel del tarifario, no del cálculo:** la Especial toma un subconjunto de
+  las categorías de la General y les cambia el valor, pero **no hay derivación**: cada tarifa
+  tiene sus propios valores y sus aumentos son independientes por diseño (aumentar la General
+  no mueve la Especial). Una operación cuya categoría no está en la Especial toma la General
+  si la entidad tiene ese nivel habilitado.
+- **Vigencia: tres conceptos** (`shared/utils/vigencia-tarifa.util.ts`; diseño:
+  `docs/disenos/vigencia-de-tarifas-y-recalculo.md`). Un linaje es la cadena de versiones
+  unidas por `versionAnteriorId`.
+  - **Cabeza del linaje:** la versión `activo: true`, sobre la que se encadena la próxima
+    (`getTarifaGeneralCabeza`, `getTarifas…Cabeza`). Versionado, unicidad de la General,
+    validadores de nombre, "Editar" y "Aumentar".
+  - **Vigente hoy:** la que rige hoy (`getTarifaGeneralVigenteHoy`, `getLinea…Hoy`). Lo que
+    muestran las pantallas y la ficha. Difiere de la cabeza sólo cuando la cabeza está
+    **programada** (`vigenciaDesde` futura): se muestra la vigente con la marca "Programada
+    desde dd/mm/aaaa" (`lineaVigenteHoy`, una sola implementación).
+  - **Vigente a una fecha:** la que regía en `op.fecha` (`getTarifaGeneralVigente(fecha)`,
+    `getTarifas…Vigentes(id, fecha)`): el motor, la elección de tarifa y la General de la que
+    copia una Especial nueva. `fecha` es obligatoria: cada caller elige concepto.
+  - **Guarda de fecha:** una versión nueva rige desde el día siguiente a la cabeza como mínimo
+    (`rechazoVigenciaNueva`, en `TarifarioService.versionarEnTransaccion` sobre la releída y
+    como `min` y validador en los cuatro forms). Estricta, sin excepciones. La baja de una
+    cabeza programada se rechaza (`motivoSinBajaProgramada`). El input de `vigenciaDesde` lo ve
+    quien tiene `tarifas.editar`, precargado con `max(hoy, mínima)`.
 - **Entidades:** `tarifasHabilitadas: RefTarifaHabilitada[]` (`Chofer`: `| null`, ver
   abajo). `RefTarifaHabilitada` (`interfaces/tarifa-habilitada.ts`) es solo `{ nivel }`
   ('general' | 'especial' | 'personalizada' | 'eventual'), sin id de tarifa: la tarifa
@@ -307,7 +330,10 @@ reglas, migración) está en la skill `modulo-tarifas`.
   factories). Para leerla: `nivelesHabilitados(lista)` (orden fijo personalizada,
   especial, general, eventual). Personalizada: solo Clientes.
 - **Operación:** `tarifaAplicadaCliente/Chofer: RefTarifaAplicada | null` (elegida antes
-  del alta y congelada), `valoresNuevos` (única fuente de valores), `datosTarifaEventual`
+  del alta y congelada en el alta; **la mueve un solo gesto, el recálculo por vigencia**:
+  `OperacionService.recalcularPorVigencia` la re-apunta a la versión del mismo linaje que rige
+  en `op.fecha`, con la misma sección y categoría por orden y nombre —si no coinciden, no la
+  mueve— y sin volver a resolver la jerarquía), `valoresNuevos` (única fuente de valores), `datosTarifaEventual`
   (única marca de eventual: `!== null`), `adExtra` (entrada del adicional extra),
   `tarifaBaseManualCliente/Chofer?`, `multiplicadorCliente/Chofer`.
 
@@ -362,7 +388,7 @@ Por eso `Proforma CH` tiene mayor prioridad visual que `Proforma CL` en el badge
 | `visualizador-objeto/` | `VisualizadorObjetoService` — dispatcher `coleccion -> modal de vista real`, usado por `RegistroLogComponent` y (desde el Frente Papelera) por `PapeleraComponent` vía el parámetro `snapshot` de `verObjeto` |
 | `ficha-entidad/` | `FichaEntidadService.abrir(tipo, id)` (ficha de solo lectura de chofer / proveedor / cliente) y `EdicionEntidadService` ("Editar" desde la ficha, con `import()` dinámico de los modales de alta) — ver la skill `ficha-entidad` |
 | `tarifario/` | Tarifario nuevo: `TarifarioService` (estado y escritura de `tarifas` / `tarifasEspeciales` / `registrosOpEventuales`), factories, `TarifaGuardadoService`, motor `ValoresTarifaService` y `ResolucionTarifaOpService` — ver la skill `modulo-tarifas` |
-| `informes-op/` | `InformeOpService` (+ Factory) — `InformeOpNuevo` en la colección única `informesOp` (un doc por lado de cada operación, con `contraParte`). `armarEscriturasEdicion` (armado sin commit) + `editar` (armado + commit) |
+| `informes-op/` | `InformeOpService` (+ Factory) — `InformeOpNuevo` en la colección única `informesOp` (un doc por lado de cada operación, con `contraParte`). `armarEscriturasEdicion` (armado sin commit; la operación en escritura parcial, `CAMPOS_DE_LA_EDICION_DE_INFORME_OP`; política de log `'porPieza'` o `unaEntrada`; el delta del `totalContraParte` del InformeLiq de la contraparte con `increment`) + `editar` (transaccional: relee la operación y los dos InformeOp, compara contra `operacionVieja` en `CAMPOS_DE_LA_EDICION` y aplica las guardas de estado: operación cerrada, InformeOp libre, contraparte en el estado que corresponde al modo de escritura). `EdicionInformeOpService.calcular`: el cálculo de la edición, fuera del editor |
 | `informes-liq/` | `InformeLiqService` + `InformeLiqFactoryService` — `InformeLiqNuevo` en `informesLiq`: borradores, emisión, edición. Ver la skill `modulo-liquidacion` |
 | `exportacion/` | Renderers GENÉRICOS de `DocumentoTabular` (`generar`) y `LibroTabular` (`generarLibro`, varias hojas con varias tablas) — no saben de qué informe se trata: `PdfTabularService` (jsPDF + autotable), `ExcelTabularService` (exceljs, con Tabla de Excel real cuando la tabla trae `excel`), formatos y logo compartidos. Librerías con import dinámico. Desde el frente Informes, TODO informe tabular de la app sale de acá, por la fachada de su dominio (la única excepción es el Recibo / Orden de pago, que no es una tabla) — ver la skill `exportacion-excel-pdf` |
 | `reportes/resumenes-op/` | Resúmenes mensuales de operaciones (`resumenesOp`): `ResumenOpFactoryService` (pura: aporte de una op, claves, escrituras de cierre/edición/baja, agregados del Recálculo), `ResumenOpConsultaService` (solo lectura, pantallas), `TablaResumenConfigService` (columnas y fórmulas por modo), `ResumenOpExportService` (Excel/PDF) — ver la skill `modulo-reportes` |
@@ -756,7 +782,7 @@ Los módulos con operatorias que afectan varias entidades de forma atómica (alt
 
 **Distinción clave (cuántas entradas de log deja un gesto, tal como está en el código):**
 - *CRUD por entidad y sus cascadas* (Choferes/Clientes/Proveedores con vehículos y legajo, y sus bajas/restauraciones con papelera): **una entrada por escritura real** (un `agregarAlBatch` por cada entidad tocada), todas en el mismo batch — atomicidad sin perder granularidad (skill `subsistema-log`, "Granularidad de LOG preservada" y Frente 2).
-- *Operatoria compleja de Operaciones* (`altaDesdeAsignacion`, `bajaOperacion`, `bajaOperacionCerrada`, `cerrarOperacion`, `restaurarOperacion`): **una entrada por gesto** (la acción principal del usuario), puesta por el coordinador; los movimientos derivados (tablero, InformeOp, resúmenes, comisiones) no loguean por separado y las piezas no loguean. Excepción vigente: `editarOperacion` deja dos entradas, EDITAR de la operación y EDITAR del tablero (las dos las pone el coordinador; el item se arma con `AsignacionService.actualizarItemEnLista`). El cierre en lote no es un gesto con entrada propia: deja un CERRAR por operación cerrada (el de `cerrarOperacion`, con el texto "Cierre de Operación — en lote") y un ERROR por cada falla; el lote en sí no loguea.
+- *Operatoria compleja de Operaciones* (`altaDesdeAsignacion`, `bajaOperacion`, `bajaOperacionCerrada`, `cerrarOperacion`, `restaurarOperacion`, `recalcularPorVigencia`): **una entrada por gesto** (la acción principal del usuario), puesta por el coordinador; los movimientos derivados (tablero, InformeOp, resúmenes, comisiones) no loguean por separado y las piezas no loguean. Excepción vigente: `editarOperacion` deja dos entradas, EDITAR de la operación y EDITAR del tablero (las dos las pone el coordinador; el item se arma con `AsignacionService.actualizarItemEnLista`). El cierre en lote no es un gesto con entrada propia: deja un CERRAR por operación cerrada (el de `cerrarOperacion`, con el texto "Cierre de Operación — en lote") y un ERROR por cada falla; el lote en sí no loguea. El recálculo por vigencia, igual: un EDITAR por operación ("Recálculo por vigencia: <tarifa> desde dd/mm/aaaa", con la operación releída como `anterior`, política `unaEntrada` en una cerrada), ninguno por la corrida ni por la tanda.
 
 **Reglas:**
 - **Log:** según el caso de arriba. En Operaciones, el log vive en el método coordinador, no en las piezas.
@@ -898,6 +924,18 @@ Frente cierre en lote (terminado el 2026-11-17; diseño y registro:
   entera (deuda "El cierre escribe campos que no posee"), así que un campo nuevo también pasa
   por el cierre. Si otro gesto puede cambiarlo, va en esta lista; si no, se dice por qué en el
   comentario de la lista.
+
+  **Y dos listas más, de otros gestos, que tampoco cubre `CamposSinClasificar`** (clasifica
+  para `editarOperacion`): son de escritura parcial, así que un campo que no está en ellas no se
+  escribe, que es el default seguro.
+  - `CAMPOS_DE_LA_EDICION_DE_INFORME_OP`: lo que escribe la edición de un InformeOp
+    (`InformeOpService.armarEscriturasEdicion`). **Si el editor gana un campo, va acá.** Lleva
+    `satisfies readonly CampoDeLaEdicion[]`: un campo que este gesto escribe sin compararlo
+    contra la base no compila. La comparación sigue siendo `CAMPOS_DE_LA_EDICION` entero.
+  - `CAMPOS_DEL_RECALCULO_DE_ABIERTA`: lo que escribe el recálculo por vigencia sobre una
+    abierta (las dos referencias, `valoresNuevos` y la marca en `null`). **Si el recálculo de
+    una abierta gana un campo, va acá.** Sin comparación contra una base: el cálculo sale de la
+    operación releída en la misma transacción.
 - **La marca `listaParaCerrar`** (`MarcaListaParaCerrar { usuario: email, instante: ISO }` o
   `null`; ausente se lee como no marcada; nunca `undefined`) es la declaración del usuario de
   que una operación abierta está lista para el cierre en lote.
@@ -913,8 +951,8 @@ Frente cierre en lote (terminado el 2026-11-17; diseño y registro:
       cambió por algo que no sea sólo `documentacion`;
     - `restaurarOperacion` (su cuarto reset).
   - **Nace `null` en el alta, y el cierre la conserva.**
-  - **Pendiente:** la herramienta de recálculo de tarifas, cuando se porte, también tiene que
-    borrarla (ver "Deuda abierta").
+    - el recálculo por vigencia (`recalcularPorVigencia`), en toda abierta que reescribe,
+      cambien o no los números: aprobaba valores calculados con otra tarifa.
   - **Criterio fijado para la alerta futura** "operaciones sin datos de cierre a X días": ciclo
     `'abierta'`, antigüedad por `fecha` y marca ausente o `null`.
 - **Cierre en lote.** Se entra desde `tablero-op`, con el botón "Cerrar en lote"
@@ -934,6 +972,35 @@ Frente cierre en lote (terminado el 2026-11-17; diseño y registro:
   fallas seguidas cortan el lote. No hay bloqueo entre pestañas: la relectura y la base son el
   lock. La justificación del tope de 100 y de que no haya pausa ni bloqueo es la medición de
   contención del bloque 7 de la spec.
+
+#### Coordinador recalcularPorVigencia y la herramienta (Operaciones)
+
+Frente vigencia de tarifas y recálculo (terminado el 2026-11-24; diseño y registro:
+`docs/disenos/vigencia-de-tarifas-y-recalculo.md`).
+
+- **`OperacionService.recalcularPorVigencia(idOperacion, idsLinaje, msj)`** alinea una
+  operación con el linaje de una tarifa: cada lado en el linaje queda con la versión que rige
+  en `op.fecha`. Transacción: relee la operación (y en una cerrada sus dos InformeOp) y decide
+  con `prepararRecalculo` sobre lo releído, nunca con el alcance.
+  - **Las reglas viven en `prepararRecalculo`** (pública, no lee ni escribe; la usan el
+    coordinador y el alcance, como `rechazoCierre` con el lote): ya alineada → `'yaAlineada'`
+    sin escribir (en cualquier ciclo: es la idempotencia); liquidada, lado no libre, sin
+    versión o con varias en la fecha → excluida; categoría que no coincide por orden y nombre
+    en la versión nueva → `'noCalculable'`. El lado que no se recalcula conserva sus valores
+    guardados (`componerValores`).
+  - **Abierta:** escritura parcial de `CAMPOS_DEL_RECALCULO_DE_ABIERTA`. **Cerrada:** el camino
+    de la edición de un InformeOp, armado con lo releído (`EdicionInformeOpService.calcular` +
+    `armarEscriturasEdicion` con `unaEntrada`): operación, InformeOp con
+    `datosOperacion.tarifaAplicada` re-apuntada, resúmenes, comisiones y el delta del
+    `totalContraParte`. `bloqueadoPorContraparte` no excluye.
+  - Resultado siempre, y todo rechazo pasa por `registrarError`.
+- **La herramienta, `RecalculoVigenciaService`** (molde: `CierreLoteService`; no tiene reglas
+  propias): `calcularAlcance` (sin escrituras; rango `fecha >= desde` sin tope, lectura
+  agrupada de InformeOp y comisiones) y `ejecutarTanda` (en serie, una llamada al coordinador
+  por operación, `TAMANIO_TANDA` = 100, Detener, corte a tres fallas). El panel
+  `ModalRecalculoVigenciaComponent` se abre al guardar una versión (si el alcance no da vacío)
+  o desde "Operaciones desalineadas" (`tarifas.editar`); "Continuar" **reusa el alcance**
+  descontando lo procesado. La medición que fija la tanda está en el punto 4 de la spec.
 
 ## Conocimiento por módulo
 
@@ -966,7 +1033,10 @@ Deuda técnica activa. Actualizar cuando se salda.
 
 - **Región de Cloud Functions en Vantruck** — las funciones de `pf-logistics` siguen en la región default: alinearlas a `southamerica-east1` exige delete + recreate (corte en producción) y agregar `functionsRegion` a `environment.vantruck.ts`. Detalle: skill `migracion-vantruck`.
 - **Bucket de Storage de `pf-logistics`** — antes de llevar Legajos a producción hay que confirmar que el bucket existe, tiene CORS y tiene `storage.rules` desplegadas. Detalle: skill `migracion-vantruck`.
-- **Herramienta de recálculo de tarifas (sólo en `main`)** — existe en producción (`98edb35`) y no en `refactor`; hay que reimplementarla sobre el modelo nuevo porque `RefTarifaAplicada` queda congelada al cerrar y una tarifa con vigencia retroactiva no corrige las operaciones ya cerradas. **Al portarla, tiene que poner en `null` la marca `listaParaCerrar` de cada operación abierta cuyo `valoresNuevos` reescriba:** deja documento y cálculo sincronizados, así que la comparación del cierre no la detecta y el lote cerraría valores que nadie revisó (`docs/disenos/cierre-en-lote.md`, "Quién pone y quién borra la marca"). Detalle: skill `migracion-vantruck`.
+- **Corregir la cabeza del linaje** (frente vigencia de tarifas, 0.7) — la guarda de fecha es estricta: una versión nueva rige desde el día siguiente a la cabeza, nunca el mismo día. Si la cabeza se cargó mal, la corrección rige desde mañana y **los días entre el inicio de la cabeza y la corrección conservan los valores equivocados**. Se descartó permitir la fecha igual porque deja a la cabeza con intervalo vacío y dos versiones del mismo linaje vigentes a la vez. Arreglo, si hace falta: un gesto propio de corrección, no relajar la guarda. Detalle: skill `modulo-tarifas`.
+- **Cancelar una versión programada** (0.8) — no existe: la baja de una cabeza programada se rechaza. **Devolverle `activo: true` a la anterior no alcanza:** `finConSucesoras` la sigue terminando en la `vigenciaDesde` de la programada, porque la sucesora manda. Es un cambio de modelo, no un gesto. Detalle: skill `modulo-tarifas`.
+- **Editar la documentación de una cerrada desincroniza** (contradicción 4 del frente vigencia de tarifas) — el modal de detalle en modo `editar` sobre una cerrada pasa por `editarOperacion`, que reescribe `valoresNuevos` (la documentación entra en el cálculo) **sin tocar InformeOp, `resumenesOp` ni `comisionesVenta`**. El único detector es el aviso `'otroLadoDesfasado'` del recálculo por vigencia, que lo informa y no lo corrige. Detalle: `docs/auditorias/cierre-de-operacion.md`, B1 (nota "Superada").
+- **El editor de InformeOp pisa un cambio concurrente de `observacionInforme`** — `InformeOpService.editar` reemplaza entero el InformeOp editado, y la contraparte cuando está `'activo'`, desde la copia que leyó el editor. Si en el medio alguien cambió **sólo** la `observacionInforme` de uno de los dos, la operación no cambia, ninguna guarda lo nota y la nota se pierde. Vive **sólo en el gesto manual**: el recálculo por vigencia arma el InformeOp desde la relectura dentro de su transacción, así que el frente no se apoya en el agujero. Salida, si molesta: escritura parcial del InformeOp, o comparar la observación contra la base.
 - **Baja y restauración de operaciones — pendientes chicos** — la guarda "el tablero no tiene el item" de `restaurarOperacion` quedó sin probar (falla cerrada; probablemente aparezca en la migración); ops cerradas con `resumenProcesado` falsy (legado) no restan en la baja pero suman al recerrar (verificar si existen, se corrige con el Recálculo de `/migracion`); dos títulos distintos para el éxito de la baja y el tacho de `informe-op-listado` sin deshabilitar mientras `guardando`. Detalle: skill `modulo-operaciones`.
 - **`timestamp` del tablero al anular o reactivar un item** — el camino nuevo no lo actualiza (el legado, `AsignacionService.reactivarItem`, ya eliminado, sí lo hacía). **Antes de arreglarlo, verificar qué lee ese `timestamp`:** si algo lo usa para invalidar caché, una baja o una restauración son invisibles para ese mecanismo. Detalle: skill `modulo-operaciones`.
 - **Preguntas abiertas de baja y restauración** — coherencia en datos entre `op.estado` y los InformeOp; items del tablero sin `idOperacion` coincidente. (Dos preguntas que figuraban acá las contestó la auditoría `docs/auditorias/cierre-de-operacion.md`: `firestore.rules` no impone nada según el estado de la op —no referencia `resource.data` ni `request.resource.data` en ninguna regla—, y `lockLiquidacion` es campo muerto, ver la entrada siguiente.) Detalle: skill `modulo-operaciones`.
@@ -980,7 +1050,7 @@ Deuda técnica activa. Actualizar cuando se salda.
   - **Los dos mensajes de 1.1 quedaron sin decidir.** Sin valores calculables, `validarCierre` rechaza con `MENSAJE_SIN_VALORES` sin los `errores` del recálculo. Las dos `tarifaAplicada*` nulas sin ser eventual salen por el `throw` de `ResumenOpFactoryService` dentro de `armarCierre`, no por una guarda con su motivo. La spec proponía otros textos y no se aplicaron para no cambiar lo que ve el cierre individual (`docs/disenos/cierre-en-lote.md`, 1.1).
 - **El rechazo del coordinador no está tipado** (frente cierre en lote, bloque 7) — `cerrarOperacion` devuelve sus rechazos como texto. Por eso el lote no puede distinguir "otra pestaña ya la cerró" de una falla real. Una operación cerrada desde otra pestaña sale como omitida sólo si el listener ya trajo el cierre; si no, la rechaza el coordinador (InformeOp existente o relectura cerrada) y cuenta como fallo. **Consecuencia:** dos lotes sobre selecciones superpuestas pueden cortar por tres fallas seguidas con el texto "red, permisos o contención", que ahí es un diagnóstico equivocado. No se pierde nada (lo cerrado queda cerrado, el resto abierto y sin cambios) y un segundo intento lo resuelve. **Arreglo, si alguna vez molesta:** que `cerrarOperacion` devuelva un motivo distinguible cuando encuentra la operación ya cerrada, y que el lote lo cuente como omisión. No replicar la regla en el lote. Detalle: `docs/disenos/cierre-en-lote.md`, bloque 7.
 - **El lote no emite el evento "se cerraron N operaciones"** — se dejó afuera a propósito porque es aditivo y no existe la capa de eventos. **Cuando exista**, el lugar es el final de `CierreLoteService.ejecutar`, con el `ResumenEjecucionLote`: cantidad de cerradas, fallas y omitidas. No va por operación: cada cierre ya deja su CERRAR en `registroLog`. Detalle: `docs/disenos/cierre-en-lote.md`, "Fuera de alcance".
-- **El cierre escribe campos que no posee** — `OperacionService.cerrarOperacion` escribe todos los campos de primer nivel de la copia que recibe (km, multiplicadores, documentación, etc.), no sólo los suyos (`estado`, `resumenProcesado`, `informeOpCliente/Chofer`). La dirección de fondo es que los dos coordinadores escriban sólo lo que poseen y tomen el resto del documento releído; `editarOperacion` ya lo hace (bloque 2 del frente cierre en lote): toma `estado`, `informeOpCliente/Chofer` y `resumenProcesado` del documento releído (`CAMPOS_TOMADOS_DEL_DOCUMENTO`) y compara los que escribe contra la base que le pasa el caller (`CAMPOS_DE_LA_EDICION`, `shared/utils/cierre-op.util.ts`). El cierre no puede todavía porque en modo `cerrar` **es** el guardado del form de `ModalDetalleOpComponent`: lo que el usuario tipea ahí nunca pasa por `editarOperacion`. Arreglo real, frente propio: desacoplar guardar de cerrar en el modal. Mientras tanto la protección es la concurrencia optimista de `cerrarOperacion` (base obligatoria, `CAMPOS_AJENOS_AL_CIERRE`; `docs/disenos/cierre-en-lote.md`, 1.5). **No "arreglar" la asimetría haciendo que el cierre tome esos campos de la relectura:** descartaría lo que el usuario acaba de cargar en el modal.
+- **El cierre escribe campos que no posee** — `OperacionService.cerrarOperacion` escribe todos los campos de primer nivel de la copia que recibe (km, multiplicadores, documentación, etc.), no sólo los suyos (`estado`, `resumenProcesado`, `informeOpCliente/Chofer`). La dirección de fondo es que los coordinadores escriban sólo lo que poseen y tomen el resto del documento releído; `editarOperacion` ya lo hace (bloque 2 del frente cierre en lote), y la edición de un InformeOp también (frente vigencia de tarifas: escritura parcial de `CAMPOS_DE_LA_EDICION_DE_INFORME_OP`): toma `estado`, `informeOpCliente/Chofer` y `resumenProcesado` del documento releído (`CAMPOS_TOMADOS_DEL_DOCUMENTO`) y compara los que escribe contra la base que le pasa el caller (`CAMPOS_DE_LA_EDICION`, `shared/utils/cierre-op.util.ts`). El cierre no puede todavía porque en modo `cerrar` **es** el guardado del form de `ModalDetalleOpComponent`: lo que el usuario tipea ahí nunca pasa por `editarOperacion`. Arreglo real, frente propio: desacoplar guardar de cerrar en el modal. Mientras tanto la protección es la concurrencia optimista de `cerrarOperacion` (base obligatoria, `CAMPOS_AJENOS_AL_CIERRE`; `docs/disenos/cierre-en-lote.md`, 1.5). **No "arreglar" la asimetría haciendo que el cierre tome esos campos de la relectura:** descartaría lo que el usuario acaba de cargar en el modal.
 - **Deuda menor del tablero de asignaciones** — el borrador del tablero se pierde con F5. Detalle: skill `modulo-operaciones`.
 - **operaciones-editor / Tarifas** — estilos SCSS de tarifa duplicados sin consolidar, y el patrón `@if` obligatorio para bindear tarifas nullable. Detalle: skill `modulo-operaciones`.
 - **Fix de altura del modal limitado a `tablero-op`** — el ajuste que estira `carga-asignacion` dentro del modal vive en `tablero-op.component.scss`: otro caller que abra ese modal tiene que replicarlo. Detalle: skill `modulo-operaciones`.

@@ -5,6 +5,11 @@ Fecha: 2026-11-18 · Rama: `refactor` · Auditoría: `docs/auditorias/vigencia-d
 **Actualizada el 2026-11-18** con las decisiones del chat de diseño sobre las objeciones de la
 sección 0 y los puntos que estaban marcados para discutir. No queda ningún punto abierto.
 
+**Frente cerrado el 2026-11-24** (`2545d10`–`807fac8` y el cierre documental): los cuatro
+bloques implementados y verificados en demo, la medición del punto 4 hecha (`TAMANIO_TANDA` =
+100) y las correcciones del punto 8 aplicadas. Estado vigente: CLAUDE.md y las skills
+`modulo-tarifas` y `modulo-operaciones`; esta spec queda como registro.
+
 Las referencias del tipo "A3", "B2" o "C2" son secciones de esa auditoría, y "contradicción N"
 es la N de su lista. Los hechos de código que releva no se repiten acá.
 
@@ -814,7 +819,7 @@ es una versión borrada a mano. Igual se trata como motivo y no como excepción.
 **Decisión: el tope es tamaño de TANDA, no límite de la corrida.**
 
 - **El alcance** se calcula y se muestra entero, sin tope.
-- **"Ejecutar"** corre la primera tanda (`TAMANIO_TANDA`, provisional 100).
+- **"Ejecutar"** corre la primera tanda (`TAMANIO_TANDA` = 100, fijado por la medición de abajo).
 - **Al terminar una tanda con operaciones pendientes,** el panel no se cierra y ofrece
   "Continuar con las siguientes N". **Reusa el alcance** que ya leyó, descontando las
   operaciones procesadas (`alcanceRestante`: recalculadas, con falla u omitidas; las sin
@@ -855,6 +860,43 @@ ya se midió.
   sirven), y una versión nueva de la General.
 - El tamaño de tanda sale de esa medición. **Criterio:** una tanda tiene que durar como mucho
   unos dos minutos, para que Detener y el progreso sigan siendo útiles.
+
+**Resultado de la medición (2026-11-24, demo, con el panel; `TAMANIO_TANDA = 100` definitivo):**
+
+- **Escenario:** 209 operaciones del generador del 21/11 al 24/11 —120 abiertas y 89 cerradas—
+  y una versión de la General desde el 21/11 (`WSBRYDHWz2dQEMxAXPbh`, punto 8). Tiempos sacados
+  del `registroLog`: 209 EDITAR "Recálculo por vigencia: General desde 21/11/2026", uno por
+  operación, un solo usuario y ningún ERROR.
+
+| Tanda | Operaciones | Duración | Por operación |
+|---|---|---|---|
+| 1 | 100 abiertas | 20,8 s | abierta: promedio 0,21 s, mediana 0,17 s, máximo 1,16 s |
+| 2 (cortada con Detener) | 27: 20 abiertas y 7 cerradas | 5,8 s | abierta 0,18 s; cerrada 0,35 s de promedio |
+| 3 ("Continuar") | 82 cerradas | 40,8 s | cerrada: promedio 0,50 s, mediana 0,35 s, p90 1,01 s, máximo 1,19 s |
+
+- **Decide:** 100 por tanda. Una tanda de abiertas tarda unos 20 s; una de cerradas, unos 50 s
+  con el promedio medido, y el peor caso (todas al máximo) queda en unos 2 minutos, justo en el
+  límite del criterio. **No hace falta pausa entre operaciones:** ninguna falla, y la serie con
+  `await` ya es el ritmo que aguantan los documentos compartidos.
+- **"Continuar" reusó el alcance:** la tanda 3 procesó exactamente las 82 que quedaban
+  (209 − 100 − 27), sin repetir ninguna.
+- **El 10 % de cerradas que llega a 1 s no depende del contenido de la operación.** Las 20 con
+  comisiones y las 68 sin ellas tienen la misma distribución, y ninguna tenía la contraparte en
+  liquidación. La explicación más probable es la **contención sobre el documento compartido**:
+  todas las cerradas del mismo mes incrementan el mismo documento general de `resumenesOp`, y a
+  0,35–0,50 s por operación son dos o tres escrituras por segundo sobre un mismo documento, por
+  encima del límite blando de Firestore. Los reintentos por contención dan picos sueltos sin
+  correlación con el contenido. Encaja con los 0,62 s por operación (p50 entre cierres) del
+  cierre en lote, que escribe los mismos resúmenes (`docs/disenos/cierre-en-lote.md`,
+  "Medición de contención"). Los reintentos no dejan rastro en los datos, así que no está
+  probado.
+- **Consecuencias:** no subir la tanda por encima de 100, porque el problema empeora con más
+  escrituras por segundo sobre el mismo documento. Si los picos alguna vez se vuelven fallas, la
+  palanca es el resumen compartido, no el recálculo.
+- **Alcance de la medición:** es sobre la conexión de Nico contra demo. Con 100 cerradas el peor
+  caso queda en el límite de dos minutos, así que la primera vez que lo corra el usuario real
+  conviene mirar el tiempo por operación; bajar a 50 es cambiar una constante
+  (`RecalculoVigenciaService.TAMANIO_TANDA`).
 
 ### 5. Entradas de log — una por operación
 
@@ -947,7 +989,11 @@ acciones en todos los módulos que escribe el recálculo.
 
 ### 8. Correcciones de documentación que el frente deja para su cierre
 
-**No se aplican ahora.**
+**Aplicadas el 2026-11-24, en el cierre del frente.** Además de esta lista, el cierre registró en
+CLAUDE.md la deuda del editor de InformeOp que pisa un cambio concurrente de
+`observacionInforme` (bloque 2, "Qué cambia"), corrigió la skill `ficha-entidad` (los getters
+sin fecha que ya no existen) y la entrada de comparaciones de rol de `botones-y-permisos`, y
+puso la nota "Superada" también en esta auditoría del frente.
 
 - **CLAUDE.md:**
   - **"Deuda abierta", entrada "Herramienta de recálculo de tarifas":** sale, porque este frente
@@ -1032,6 +1078,15 @@ acciones en todos los módulos que escribe el recálculo.
     en los dos lados. Desde el 20/09 los precios de TASA Logistica están un 10 % arriba en demo,
     con sus InformeOp y resúmenes; la 3159 perdió su marca de "lista para cerrar" (decisión 11).
     Sin vendedores: no tocó comisiones.
+  - **"Deuda abierta", datos de demo (medición del punto 4):** el 2026-11-24 se cargó una versión
+    de la **General** (`WSBRYDHWz2dQEMxAXPbh`, sobre `Ho1Xfbo2KylWR7aehlYJ`): aumento del **1 %**,
+    **vigente desde el 21/11/2026**, y se recalcularon con el panel las **209 operaciones** del
+    generador del 21/11 al 24/11 (120 abiertas, 89 cerradas). **Por qué 1 % y no valores
+    idénticos, como planeaba la spec:** con valores idénticos los deltas de resúmenes y
+    comisiones dan cero y la medición habría dado un piso, no el costo real de la superficie de
+    escritura. **Costo asumido:** esas 209 operaciones y sus agregados (InformeOp, `resumenesOp`,
+    `comisionesVenta`) quedaron un 1 % más altos en demo desde el 21/11, y toda operación nueva
+    de esas fechas con la General toma la versión del 1 %.
 - **Skill `modulo-operaciones`:**
   - en la tabla de escritores de la marca, la fila del recálculo ya no está "sin portar";
   - el recálculo por vigencia es el segundo escritor de `tarifaAplicada*` después del alta, y el
@@ -1256,6 +1311,14 @@ releído:
 - **Desde `editar`, el `totalContraParte` del InformeLiq de la contraparte se actualiza.** Antes
   quedaba viejo, y ahora deja una entrada EDITAR más.
 - **Una excepción del armado vuelve como error** en vez de escaparse.
+
+**Lo que queda, registrado como deuda (2026-11-19, decidido en el chat del bloque 2):** el
+InformeOp editado, y la contraparte cuando está `'activo'`, se siguen reemplazando enteros desde
+la copia que leyó el editor. Un cambio concurrente de **sólo** `observacionInforme` se pisa sin
+que ninguna guarda lo note (la operación no cambia). Vive únicamente en el gesto manual: el
+recálculo del bloque 3 arma el InformeOp desde la relectura dentro de su transacción, así que el
+frente no se apoya en el agujero. Salida, si molesta: escritura parcial del InformeOp, o comparar
+la observación. En CLAUDE.md → "Deuda abierta".
 
 **Verificación:**
 

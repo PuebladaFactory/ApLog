@@ -66,6 +66,13 @@ avance: `claude/diseno-tarifas-cierre.md` (Project).
   entidad (`entidadTipo` + `idEntidadDueño`), solo con las categorías elegidas; un
   `valor` por categoría (la columna del lado de esa entidad) y `adicionalAcompaniante`.
   `alcance`: `entidad` o `entidadCliente` (chofer/proveedor: rige solo con ese cliente).
+  **"Parche" vale a nivel del tarifario, no del cálculo:** toma un subconjunto de las
+  categorías de la General y les cambia el valor, pero no hay derivación: cada tarifa tiene
+  sus propios valores y sus aumentos son independientes por diseño (aumentar la General no
+  mueve la Especial). Una operación cuya categoría no está en la Especial toma la General si
+  la entidad tiene ese nivel habilitado. Al crearla, el form copia las categorías candidatas
+  y la distancia de la General que rige en **su** `vigenciaDesde` (decisión 19 del frente
+  vigencia de tarifas), y lo que copia queda en la Especial para siempre.
 - General: singleton (una sola activa; `crearTarifa` lo valida). Personalizada: solo
   Clientes, varias vigentes posibles, y define LOS DOS lados (el lado chofer espeja la
   misma referencia). Especial: varias vigentes por entidad. Eventual: sin documento de
@@ -75,7 +82,8 @@ avance: `claude/diseno-tarifas-cierre.md` (Project).
   (registros migrados).
 - `RefTarifaAplicada` (`interfaces/ref-tarifa-aplicada.ts`): `idTarifa`, `nivel`,
   `nombreTarifa`, `seccion`/`nombreSeccion`, `categoria`/`nombreCategoria` — referencia
-  congelada de la tarifa usada en un lado de la operación.
+  congelada **en el alta** de la tarifa usada en un lado de la operación. La mueve un solo
+  gesto, el recálculo por vigencia (abajo).
 
 ### Versionado append-only y vigencia por fecha
 - Editar o aumentar = documento nuevo con `versionAnteriorId` = el anterior; el
@@ -89,12 +97,33 @@ avance: `claude/diseno-tarifas-cierre.md` (Project).
 - Vigencia POR FECHA (`shared/utils/vigencia-tarifa.util.ts`, puro): una versión rige
   en la fecha F si `vigenciaDesde <= F < fin`; `fin` = `vigenciaDesde` de la versión
   que la reemplaza; sin sucesora y dada de baja, su `fechaActualizacion`; sin sucesora y
-  activa, sin fin. `getTarifaGeneralVigente(fecha?)`,
-  `getTarifasPersonalizadasVigentes(id, fecha?)` y `getTarifasEspecialesVigentes(id,
-  fecha?)`: sin fecha, las activas hoy (pantallas de Tarifas); con fecha, las vigentes
-  ese día (operaciones: candidatos y acompañante eventual a `op.fecha`). Un aumento con
-  `vigenciaDesde` futura no rige hasta esa fecha.
-- `vigenciaDesde` manual (fechas retroactivas): solo rol `dev`, para la migración.
+  activa, sin fin. Un aumento con `vigenciaDesde` futura no rige hasta esa fecha.
+- **Tres conceptos** (frente vigencia de tarifas y recálculo, 2026-11;
+  `docs/disenos/vigencia-de-tarifas-y-recalculo.md`, "Modelo"). `fecha` es obligatoria en
+  los getters de vigencia: cada caller elige concepto.
+  - **Cabeza del linaje** (la `activo: true`, sobre la que se encadena la próxima):
+    `getTarifaGeneralCabeza`, `getTarifasPersonalizadasCabeza`, `getTarifasEspecialesCabeza`.
+    Versionado, unicidad de la General, validadores de nombre, "Editar" y "Aumentar".
+  - **Vigente hoy:** `getTarifaGeneralVigenteHoy` y `getLineaGeneralHoy` /
+    `getLineasPersonalizadasHoy` / `getLineasEspecialesHoy` (una línea por cabeza, con la
+    vigente hoy y la marca, `lineaVigenteHoy`). Pantallas de Tarifas, ficha, modal de
+    vehículo. Con una cabeza **programada** se muestra la vigente con la marca "Programada
+    desde dd/mm/aaaa" (o "Rige desde" si la única versión es futura) y "Ver la programada";
+    "Editar" y "Aumentar" encadenan sobre la programada y el form lo avisa.
+  - **Vigente a una fecha:** `getTarifaGeneralVigente(fecha)`,
+    `getTarifasPersonalizadasVigentes(id, fecha)`, `getTarifasEspecialesVigentes(id, fecha)`:
+    el motor (candidatos y acompañante eventual a `op.fecha`), el tablero y la carga de
+    asignaciones (categorías a su fecha), y la General de la que copia una Especial.
+  - `getLinaje(idTarifa, nivel)`: todas las versiones del linaje (`linajeDe`).
+- **Guarda de fecha (estricta, sin excepciones):** una versión nueva rige desde el día
+  siguiente a la cabeza como mínimo (`minimaVigenciaNueva` / `rechazoVigenciaNueva`). La
+  real es la de `TarifarioService.versionarEnTransaccion`, sobre la anterior releída; los
+  cuatro forms la repiten como `min` y validador. Igual o antes dejaría a la cabeza con
+  intervalo vacío y dos versiones del linaje vigentes a la vez.
+- **La baja de una cabeza programada se rechaza** (`darDeBajaEnTransaccion`,
+  `motivoSinBajaProgramada`); las pantallas dejan "Dar de baja" deshabilitado con el motivo.
+- `vigenciaDesde` manual: el input lo ve quien tiene `tarifas.editar` (`PermisosService`;
+  antes era un `esRol('dev')`), precargado con `vigenciaPrecargada` = `max(hoy, mínima)`.
 
 ### Servicios (`servicios/tarifario/`)
 | Servicio | Responsabilidad |
@@ -104,6 +133,7 @@ avance: `claude/diseno-tarifas-cierre.md` (Project).
 | `TarifaGuardadoService` | Guardado centralizado de forms y aumentos (crear o versión nueva) y bajas, con sus avisos |
 | `ValoresTarifaService` | Motor: `listarCandidatosLado`, `resolverSeccionCategoria`, `armarRefManual`, `calcularAlta`, `calcularCierre`, `armarRegistroEventual` |
 | `ResolucionTarifaOpService` | Reglas compartidas por `operaciones-editor` y el generador (ver la skill `herramientas-demo`) |
+| `RecalculoVigenciaService` (en `servicios/operaciones/`, no acá: cerraría el ciclo con `OperacionService`) | La herramienta del recálculo por vigencia: `calcularAlcance` y `ejecutarTanda` (ver "Recálculo por vigencia") |
 
 ### Motor (`ValoresTarifaService`)
 - **Elección (antes del alta):** `operaciones-editor` y el generador, vía
@@ -132,6 +162,29 @@ avance: `claude/diseno-tarifas-cierre.md` (Project).
   transacción. `bajaOperacionCerrada` lo anula (query por `idOperacion` fuera de la
   transacción, relectura y anulación adentro, misma anulación que el par de InformeOp).
 
+### Recálculo por vigencia (frente vigencia de tarifas y recálculo)
+- **Qué hace:** alinea el linaje de una tarifa desde una fecha (nunca "aplica una versión"):
+  cada lado de una operación cuya referencia está en el linaje queda con la versión que rige en
+  su `op.fecha`, con la misma sección y categoría (por orden **y** nombre, `refReapuntada`; si
+  no coinciden, la operación queda excluida como `'noCalculable'`). No vuelve a resolver la
+  jerarquía. Recalcula con el mismo motor (`calcularCierre`).
+- **Regla de alcance:** abiertas y cerradas; cada lado que se recalcula tiene que estar libre
+  (sin proforma ni liquidación); el lado que no se recalcula conserva sus valores guardados y,
+  si en seco daría otro número, se avisa (`'otroLadoDesfasado'`). `bloqueadoPorContraparte` no
+  excluye. `contraParte.monto` y el `totalContraParte` del InformeLiq de la contraparte se
+  actualizan en cualquier estado del informe. La marca de "lista para cerrar" se borra en
+  toda abierta que reescribe.
+- **Piezas:** coordinador `OperacionService.recalcularPorVigencia` (reglas en
+  `prepararRecalculo`; ver la skill `modulo-operaciones`), herramienta
+  `RecalculoVigenciaService` (alcance sin tope superior; tandas de `TAMANIO_TANDA` = 100,
+  fijado por medición), panel `ModalRecalculoVigenciaComponent` (`raiz/tarifas/`): se abre al
+  guardar una versión si el alcance no da vacío, y desde "Operaciones desalineadas"
+  (`tarifas.editar`). "Continuar" reusa el alcance. Un EDITAR por operación ("Recálculo por
+  vigencia: <tarifa> desde dd/mm/aaaa").
+- **Criterio del frente:** la herramienta no mueve valores bajo revisión ni ya liquidados, ni
+  campos de la operación compartidos entre los dos lados; sí mantiene al día las cifras de
+  referencia que los espejan.
+
 ### Operaciones
 - `operaciones-editor`: candidatos por lado, selector de sección/categoría, toggle
   Eventual (`OperacionFactoryService.aplicarEventual`, mantiene el invariante
@@ -149,7 +202,12 @@ avance: `claude/diseno-tarifas-cierre.md` (Project).
   marcados) e Historial (linajes).
 - Viewers, forms, aumento (único / segmentado / manual; en Especial, único / manual;
   redondeo hasta miles; `metadataAumento` queda en la versión), duplicar (nombre único
-  entre vigentes), "Ver historial" y dar de baja.
+  entre vigentes; plantilla: la versión que se está viendo, vigente hoy o programada),
+  "Ver historial" y dar de baja (deshabilitado con el motivo si la cabeza está programada).
+- Con una cabeza programada, la vista muestra la vigente hoy con la marca y "Ver la
+  programada"; el form de "Editar" o "Aumentar" avisa que encadena sobre la programada.
+- "Operaciones desalineadas" (`tarifas.editar`): el panel del recálculo por vigencia, desde
+  la versión que se está viendo.
 - Helpers del historial: `shared/utils/historial-tarifa.util.ts` (`deltaTarifa`,
   `deltaTarifaEspecial`, `textoAumentoTarifa`), expuestos en los componentes como
   propiedades.
@@ -225,6 +283,22 @@ esas reglas (siguen vigentes); el editor ya no inyecta `ChoferService` /
   `op.proveedor`, chofer si directo), filtro síncrono sobre `getVehiculosActuales()`.
 
 ## Deuda abierta — Tarifas (tras el cierre del frente)
+- **Corregir la cabeza del linaje** (frente vigencia de tarifas, 0.7): la guarda es estricta,
+  así que una cabeza cargada mal se corrige desde mañana y **los días entre su inicio y la
+  corrección conservan los valores equivocados**. Se descartó permitir la fecha igual (deja la
+  cabeza con intervalo vacío y dos versiones vigentes a la vez). Si hace falta, un gesto propio
+  de corrección, no relajar la guarda.
+- **Cancelar una versión programada** (0.8): no existe; la baja se rechaza. Devolverle
+  `activo: true` a la anterior no alcanza, porque `finConSucesoras` la sigue terminando en la
+  `vigenciaDesde` de la programada (la sucesora manda). Es cambio de modelo.
+- **Datos de demo del frente vigencia de tarifas** (versiones cargadas para probar; cambian
+  números de demo): Personalizada "x Km" (`1JVbjTUqlAZE0eBVpzmo`) y Especial de cliente
+  "Gemez" (`r65JjOhA1FvQkQU4NPJS`), +10 % desde el 01/12/2026 sobre Gemez SA; General
+  `Ho1Xfbo2KylWR7aehlYJ` desde el 20/11/2026 con valores idénticos; Personalizada "TASA-GBA"
+  (`oTcp7VcuMBA2wTLjfK4s`) +10 % desde el 20/09/2026, con 10 operaciones de TASA Logistica SA
+  recalculadas; General `WSBRYDHWz2dQEMxAXPbh` +1 % desde el 21/11/2026, con 209 operaciones
+  del generador recalculadas (la medición de la tanda). Detalle y motivos:
+  `docs/disenos/vigencia-de-tarifas-y-recalculo.md`, punto 8.
 - **Renombrar `ResolucionTarifaOpService.choferesDisponibles` / `vehiculosDisponibles`**
   (y los métodos homónimos de `operaciones-editor` que los envuelven). Devuelven
   CANDIDATOS para resolver la tarifa (los choferes del proveedor, los vehículos de la

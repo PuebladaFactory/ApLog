@@ -2859,3 +2859,44 @@ commit (ver la deuda "CHANGELOG con huecos" en CLAUDE.md). Auditoría:
 y pruebas manuales en demo con `admin`, `user` y `demo`. Quedan en demo 200 operaciones de
 marzo de 2026 cerradas por la medición. Si se limpian, después hay que correr el Recálculo de
 resúmenes.
+
+## Frente vigencia de tarifas y recálculo (Noviembre 2026)
+
+`2545d10`–`807fac8` y el cierre documental. Una sola entrada para todo el frente, con el mismo
+criterio que el del cierre en lote. Auditoría: `docs/auditorias/vigencia-de-tarifas-y-recalculo.md`;
+diseño y registro por bloque: `docs/disenos/vigencia-de-tarifas-y-recalculo.md`.
+- **Tres conceptos de la vigencia** (bloque 1): cabeza del linaje (sobre qué se encadena),
+  vigente hoy (qué se muestra) y vigente a una fecha (el motor). `fecha` es obligatoria en los
+  getters de vigencia. Las pantallas de Tarifas, la ficha y el modal de vehículo muestran la
+  vigente hoy, con la marca "Programada desde" cuando la cabeza todavía no rige; el tablero y
+  la carga de asignaciones toman las categorías de la General vigente a su fecha.
+- **Guarda de fecha estricta:** una versión nueva rige desde el día siguiente a la cabeza, en
+  la transacción y en los cuatro forms. La baja de una cabeza programada se rechaza. El input
+  de `vigenciaDesde` pasa de `dev` a `tarifas.editar`, precargado con `max(hoy, mínima)`.
+- **La Especial copia de la General que rige en su fecha:** con la fecha primero en el form;
+  si cambia y rige otra General, rearma sin preguntar o con confirmación si hay valores
+  cargados.
+- **La edición de un InformeOp, endurecida** (bloque 2): el cálculo sale del componente a
+  `EdicionInformeOpService.calcular`; `InformeOpService.editar` pasa a ser transaccional, con
+  relectura, rechazo ante una edición concurrente y guardas de estado; la operación se escribe
+  parcial (`CAMPOS_DE_LA_EDICION_DE_INFORME_OP`); el `totalContraParte` del InformeLiq de la
+  contraparte se actualiza con `increment`; una excepción del armado vuelve como error; sin el
+  punto doble en "Error al guardar la edición".
+- **El recálculo por vigencia** (bloques 3 y 4): `OperacionService.recalcularPorVigencia`
+  alinea una operación con el linaje desde una fecha (abierta: escritura parcial y la marca en
+  `null`; cerrada: el camino de la edición de un InformeOp, con lo releído y una entrada de log
+  por operación); `RecalculoVigenciaService` calcula el alcance y ejecuta en tandas; el panel
+  se abre al guardar una versión o desde "Operaciones desalineadas". Reemplaza la herramienta
+  de `main` (`98edb35`), que no se porta. Detener del panel y del cierre en lote, fijo arriba.
+- **Medición de la tanda en demo:** 209 operaciones (120 abiertas, 89 cerradas); 100 abiertas
+  en 20,8 s, cerradas a 0,50 s de promedio (unos 50 s por tanda de 100). Fija
+  `TAMANIO_TANDA` = 100, sin pausa entre operaciones.
+- **Deuda nueva** (CLAUDE.md → "Deuda abierta"): corregir la cabeza del linaje, cancelar una
+  versión programada, la documentación de una cerrada que desincroniza los agregados, y el
+  editor de InformeOp que pisa un cambio concurrente de `observacionInforme`. Sale, saldada,
+  la herramienta de recálculo de tarifas.
+
+**Verificación:** por bloque, los cuatro pasos del hook y pruebas manuales en demo con `dev`,
+`admin` y `user`. Quedan en demo versiones de prueba que cambian números (las de Gemez SA, la de
+TASA-GBA y la General del 1 % desde el 21/11) y 209 operaciones del generador del 21/11 al 24/11;
+detalle en el punto 8 de la spec.

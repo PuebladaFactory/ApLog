@@ -46,6 +46,7 @@ y probó en demo. Diseño y decisiones V1–V23: doc de proyecto
 |---|---|---|
 | Cierre | `OperacionService.cerrarOperacion` | `escriturasCierre(op)`: monto y saldo += X, `anulada` false |
 | Edición de InformeOp | `InformeOpService.armarEscriturasEdicion` | `escriturasEdicion(opVieja, opNueva)`: la diferencia |
+| Recálculo por vigencia de una cerrada | `OperacionService.recalcularPorVigencia` (vía `armarEscriturasEdicion`) | `escriturasEdicion(opVieja, opNueva)`: la diferencia; si la comisión ya se liquidó, el saldo queda como ajuste para la próxima liquidación, y el panel lo avisa antes (`'comisionLiquidada'`) |
 | Baja de op cerrada | `OperacionService.bajaOperacionCerrada` | `escriturasBaja(op)`: −X, `anulada` true |
 | Restauración | — | no toca (al cerrarla de nuevo suma) |
 

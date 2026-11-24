@@ -830,10 +830,15 @@ no tiene cards), `vencimientos`, `papelera` y `registro-log` — los dos último
 - **7 llamadas a `esRol()` que gatean UI** (la lista de la deuda de arriba está completa
   *para ese símbolo*). Hay 2 más legítimas: el log que excluye a `dev` y la lectura de
   `/users`.
-- **8 comparaciones de rol directas, sin `esRol` ni `PermisosService`:** el `<li>` de
-  Migración en el sidebar (`$usuario.role === 'dev'`) y 7 componentes de Tarifas
-  (`['dev','admin'].includes(usuario.role)` y `esDev`). **El barrido del símbolo `esRol(`
-  no las encuentra:** la clase es más amplia que el símbolo.
+- ~~**8 comparaciones de rol directas, sin `esRol` ni `PermisosService`**~~ — ya no queda
+  ninguna de las que listaba esta entrada (verificado el 2026-11-24): el `<li>` de Migración
+  del sidebar usa `*appPermiso="'desarrollo.ver'"`, los `['dev','admin'].includes(usuario.role)`
+  de Tarifas pasaron a `PermisosService` (`621832b`) y los cuatro `esDev` del input de
+  `vigenciaDesde` de los forms de Tarifas, a `tarifas.editar` (frente vigencia de tarifas).
+  Las comparaciones de `role` que quedan en `GestionUsuariosComponent` y `ModalUsuarioComponent`
+  no son un gate de permiso: son la regla de jerarquía de usuarios, espejo en la UI de
+  `exigirObjetivoEditable`. **La lección sigue valiendo:** el barrido del símbolo `esRol(` no
+  encuentra las comparaciones directas; la clase es más amplia que el símbolo.
 - **5 `[ngClass]` con rol** (`pointer-events: none`): los tres botones "Visibles", el dropup
   de `tablero-legajos` y la pestaña de `cargarDoc` — más el `svg` de restaurar de
   `papelera`, donde `puedeRestaurar` mezcla regla de negocio y rol.

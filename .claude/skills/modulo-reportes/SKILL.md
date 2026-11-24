@@ -74,16 +74,25 @@ Todo se hizo y probó en demo. Diseño y decisiones R1–R16: doc de proyecto
 |---|---|---|
 | Cierre | `OperacionService.cerrarOperacion`, ahora en `commitEnTransaccion`: lee la op fresca y aborta si no está 'abierta' o ya tiene `resumenProcesado` (guarda real contra doble cierre); `existeParaOperacion` queda como pre-chequeo (es una query). Escribe op + par de InformeOp + comisiones de venta (`comisionesVenta`, desde el Frente Vendedores) + log CERRAR + resúmenes | `escriturasSuma(op, +1)` |
 | Edición de InformeOp (activo o dentro de un InformeLiq) | `InformeOpService.armarEscriturasEdicion` (`editar` / `InformeLiqService.editarInformeOp`) | `escriturasEdicion(opVieja, opNueva)` |
+| Recálculo por vigencia de una cerrada | `OperacionService.recalcularPorVigencia` (vía `armarEscriturasEdicion`, política `unaEntrada`) | `escriturasEdicion(opVieja, opNueva)` |
 | Baja de op cerrada | `OperacionService.bajaOperacionCerrada` | `escriturasSuma(op, −1)` si `resumenProcesado` |
 | Restauración | — | no toca (la op vuelve 'abierta'; al cerrarla de nuevo suma) |
 | Liquidar / emitir / facturar / revertir | — | no tocan (no cambian montos de la op) |
 
-- Editor de InformeOp (`InformeOpEditorComponent`): después de
-  `calcularCierre` reutiliza `ValoresOpClienteService` /
-  `ValoresOpChoferService` (calculadoras puras sobre `valoresNuevos`) y guarda
-  en el InformeOp la tarifaBase multiplicada (igual que el cierre). Con la
-  contraparte congelada (proforma/liquidada), el lado contrario de
-  `valoresNuevos` vuelve al de la op original.
+- Edición de InformeOp: el cálculo vive en `EdicionInformeOpService.calcular`
+  (frente vigencia de tarifas, bloque 2; antes estaba en
+  `InformeOpEditorComponent.confirmar`). Después de `calcularCierre` reutiliza
+  `ValoresOpClienteService` / `ValoresOpChoferService` (calculadoras puras sobre
+  `valoresNuevos`) y guarda en el InformeOp la tarifaBase multiplicada (igual que
+  el cierre). Con la contraparte congelada (proforma/liquidada/anulada), el lado
+  contrario de `valoresNuevos` vuelve al de la op original (`componerValores`).
+- **Recálculo por vigencia** (`OperacionService.recalcularPorVigencia`) sobre una
+  cerrada: mismo camino que la edición de InformeOp, así que los resúmenes se
+  corrigen con `escriturasEdicion(opVieja, opNueva)` en la misma transacción. Las
+  cerradas del mismo mes escriben el mismo documento general de `resumenesOp`: es
+  la contención que explica los picos de la medición de la tanda (punto 4 de
+  `docs/disenos/vigencia-de-tarifas-y-recalculo.md`), y la razón para no subir la
+  tanda de 100.
 - ~~Editores viejos (`editar-tarifa-op`, `editar-inf-op`)~~ — borrados en el
   cierre de Tarifas.
 

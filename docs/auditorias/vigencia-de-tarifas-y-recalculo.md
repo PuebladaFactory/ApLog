@@ -1,5 +1,7 @@
 # Auditoría — vigencia de tarifas y recálculo de operaciones existentes
 
+> **Superada (2026-11-24, frente vigencia de tarifas y recálculo, `2545d10`–`807fac8`):** ya no valen que las pantallas, la ficha, el tablero y el modal de vehículo resuelvan "lo actual" con la versión activa (ahora hay tres conceptos: cabeza, vigente hoy y vigente a una fecha, con `fecha` obligatoria en los getters), que no haya guarda de fecha al versionar (ahora es estricta: un día después de la cabeza, en la transacción y en los forms), que la baja de una programada la deje con intervalo vacío (ahora se rechaza), que no exista herramienta para corregir operaciones ya dadas de alta (existen `OperacionService.recalcularPorVigencia`, `RecalculoVigenciaService` y su panel), y los comentarios de las contradicciones 6 y 7 y el encabezado de `ref-tarifa-aplicada.ts` (corregidos); la contradicción 1 (la referencia se congela en el alta, no al cerrar) salió de CLAUDE.md y de la skill `migracion-vantruck`, y la 3 quedó como aclaración. Estado actual: CLAUDE.md ("Sistema de tarifas", "Coordinador recalcularPorVigencia y la herramienta", "Deuda abierta"), skills `modulo-tarifas` y `modulo-operaciones`, y `docs/disenos/vigencia-de-tarifas-y-recalculo.md`.
+
 Fecha: 2026-11-18 · Rama: refactor
 
 ## Alcance

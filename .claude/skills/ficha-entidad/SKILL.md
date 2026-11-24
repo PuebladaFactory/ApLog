@@ -49,8 +49,11 @@ Personalizadas (clientes) y Especiales en tabla (nombre, modo, vigente desde, ca
 Alcance solo en especiales de chofer/proveedor). Si hay vigentes de un nivel no
 habilitado, se listan con un aviso. Reglas: chofer → niveles con
 `ProveedorService.resolverTarifasHabilitadasChofer` (chofer de proveedor: "heredados del
-proveedor", especiales del proveedor); vigentes con los getters de `TarifarioService` sin
-fecha (la misma regla que la pantalla de Tarifas). "Ver en Tarifas" cierra y navega a la
+proveedor", especiales del proveedor); la vigente hoy de cada linaje con
+`TarifarioService.getLineaGeneralHoy` / `getLineasPersonalizadasHoy` / `getLineasEspecialesHoy`
+(la misma regla que la pantalla de Tarifas, frente vigencia de tarifas). Si el linaje tiene una
+versión programada, la fila lleva la marca "Programada desde dd/mm/aaaa" (o "Rige desde" si la
+única versión es futura) y "Ver programada" despliega sus valores (`filaLineaFicha`). "Ver en Tarifas" cierra y navega a la
 pestaña del nivel (Tarifas no tiene enlace a una tarifa puntual).
 
 **Detalle de valores (FI7):** cada tarifa (General, Personalizadas, Especiales) tiene "Ver

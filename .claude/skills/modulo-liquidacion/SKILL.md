@@ -57,10 +57,18 @@ Ediciones:
   borrador o emitido): recalcula `descuentoTotal`/`total`/`valoresFinancieros`
   sin pisar `totalCobrado`.
 - `editarInformeOp(resultado)`: toma `InformeOpService.armarEscriturasEdicion`
-  SIN commitear, recalcula por delta el InformeLiq propio y el de la
-  contraparte (solo `totalContraParte`) y hace un solo `commitBatch`.
+  SIN commitear, recalcula por delta el InformeLiq propio y hace un solo
+  `commitBatch`. El `totalContraParte` del InformeLiq de la **contraparte** lo
+  arma el armador (frente vigencia de tarifas, bloque 2): `increment` del delta,
+  con el monto espejo de la contraparte **leído al guardar**
+  (`InformeOpService.conContraparteReleida`), y un EDITAR sin diff con el delta
+  en el texto. No es transaccional: la ventana de carrera es la del editor
+  abierto. La operación se escribe parcial (`CAMPOS_DE_LA_EDICION_DE_INFORME_OP`).
 - Ruteo de UI: un InformeOp 'activo' se edita en InformeOpListado
-  (`InformeOpService.editar`); uno en 'proforma' solo desde Borradores →
+  (`InformeOpService.editar`: transaccional, relee la operación y los dos
+  InformeOp, rechaza una edición concurrente —"La operación N cambió desde que la
+  abriste"— y una contraparte que cambió de estado con el editor abierto, y
+  actualiza el `totalContraParte` del InformeLiq de la contraparte); uno en 'proforma' solo desde Borradores →
   detalle (`InformeLiqService.editarInformeOp`); 'liquidado' → pantalla de
   emitidos de Facturación (detalle con `modulo='facturacion'`).
 

@@ -41,7 +41,10 @@ interface Candidata {
 @Injectable({ providedIn: 'root' })
 export class RecalculoVigenciaService {
 
-  /** Tamaño de TANDA, no límite de la corrida (punto 4). Provisional: sale de la medición. */
+  /** Tamaño de TANDA, no límite de la corrida (punto 4). Fijado por la medición del
+   *  2026-11-24 (docs/disenos/vigencia-de-tarifas-y-recalculo.md, punto 4): 100 cerradas
+   *  tardan unos 50 s. No subirlo: las cerradas del mismo mes escriben el mismo resumen y
+   *  más escrituras por segundo empeoran la contención. Bajar a 50 es cambiar esta constante. */
   static readonly TAMANIO_TANDA = 100;
 
   /** Fallas seguidas que cortan la tanda: una es un accidente, tres son el

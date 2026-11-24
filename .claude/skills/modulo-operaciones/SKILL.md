@@ -586,6 +586,46 @@ abrir el modal). No es una transición de la máquina de estados: no escribe `es
 - **`Resultado` en todos los caminos**; todo rechazo dentro del `try` pasa por `registrarError`
   y vuelve como "Error al guardar la edición: <motivo>.".
 
+## Contrato vigente — `recalcularPorVigencia` y la edición de una cerrada
+
+Frente vigencia de tarifas y recálculo (2026-11; diseño y registro:
+`docs/disenos/vigencia-de-tarifas-y-recalculo.md`). La regla de negocio vive en la skill
+`modulo-tarifas` ("Recálculo por vigencia"); acá, lo que toca la operación.
+
+- **`OperacionService.recalcularPorVigencia(idOperacion, idsLinaje, msj)`**: transacción
+  por operación. Relee la operación y decide con `prepararRecalculo` (pública, sin lecturas ni
+  escrituras; también la usa el alcance de `RecalculoVigenciaService`, como `rechazoCierre` el
+  lote). En orden: ya alineada → `'yaAlineada'` sin escribir, **en cualquier ciclo** (es la
+  idempotencia, y una liquidada alineada no cuenta como falla); liquidada → excluida; el plan
+  excluye (`planDeLados`: sin versión en la fecha, varias, lado no libre) → excluida;
+  `refReapuntada` sin la misma sección y categoría → `'noCalculable'`; el motor sin valores →
+  `'noCalculable'`. El lado que no se recalcula conserva lo guardado (`componerValores`).
+  - **Abierta:** escritura parcial de `CAMPOS_DEL_RECALCULO_DE_ABIERTA` (las dos referencias,
+    `valoresNuevos` y la marca en `null`) y un EDITAR con la releída como `anterior`. No pasa
+    por `editarOperacion` (no reescribe el documento ni el tablero).
+  - **Cerrada:** relee los dos InformeOp; los del lado a recalcular tienen que estar `'activo'`
+    y sin `idInfLiq` (si no, `'inconsistente'`; `bloqueadoPorContraparte` no se mira). El
+    resultado lo arma `EdicionInformeOpService.calcular` **con lo releído** y las escrituras
+    `InformeOpService.armarEscriturasEdicion` con `{ unaEntrada: { anterior } }`.
+  - Concurrencia: con el lote, ninguno pisa al otro (`tarifaAplicada*` y `valoresNuevos` están
+    en `CAMPOS_AJENOS_AL_CIERRE`); con la edición manual de una abierta, `editarOperacion`
+    rechaza con "cambió desde que la abriste (tarifa del cliente, …, valores)".
+- **Escritores de las referencias:** `tarifaAplicada*` la escriben el alta y, después, sólo el
+  recálculo por vigencia. `datosOperacion.tarifaAplicada` de un InformeOp la escribe su
+  creación (el cierre) y, después, el recálculo (0.3); la edición manual la copia de la
+  operación, que en una cerrada nunca cambió por otro camino.
+- **Editar un InformeOp de una cerrada** (`InformeOpService.editar`, el lápiz de
+  `InformeOpListadoComponent`) es transaccional desde el bloque 2 de ese frente: relee la
+  operación y los dos InformeOp; rechaza si la operación ya no está cerrada, si cambió en
+  `CAMPOS_DE_LA_EDICION` desde que se abrió el editor, si el InformeOp editado dejó de estar
+  libre, o si la contraparte cambió a un estado que pide otro modo de escritura (por ejemplo,
+  pasó a un borrador con el editor abierto). Escribe la operación parcial
+  (`CAMPOS_DE_LA_EDICION_DE_INFORME_OP`), los EDITAR toman su `anterior` de lo releído, y el
+  `totalContraParte` del InformeLiq de la contraparte se actualiza con `increment`. Deuda: el
+  InformeOp editado (y la contraparte activa) se reemplazan enteros desde la copia del editor,
+  así que un cambio concurrente de sólo `observacionInforme` se pisa (CLAUDE.md, "Deuda
+  abierta"); el recálculo no tiene ese agujero.
+
 ## La marca de lista para cerrar
 
 `Operacion.listaParaCerrar?: MarcaListaParaCerrar | null` (`{ usuario: email, instante: ISO }`,
@@ -635,6 +675,9 @@ en lote. Ausente o `null` = no marcada; nunca `undefined`. Diseño completo:
     absorbidas por los reintentos del SDK (medición en el bloque 7 de la spec).
   - Detener se evalúa entre operaciones.
   - Mientras corre, el modal tiene progreso i de N y `beforeunload`, y no se puede cerrar.
+    Detener va junto a la barra de progreso, fija arriba del cuerpo (`sticky`), y el modal se
+    abre anclado arriba (sin `centered`): centrado, crecía hacia arriba y abajo con cada fila y
+    el botón se corría (2026-11-24; lo mismo en el panel del recálculo por vigencia).
   - El resultado no se guarda: cada cierre deja su CERRAR en `registroLog`.
 - **`TableroOpComponent.puedeCerrar`** compara `row._raw.estado.ciclo === 'abierta'`, no la
   etiqueta. El lote depende de él. `puedeEditar` y `puedeEliminar` siguen por etiqueta (deuda en
@@ -647,6 +690,7 @@ en lote. Ausente o `null` = no marcada; nunca `undefined`. Diseño completo:
 | `OperacionService.editarOperacion` | `marcaResultante(base, actual, editada)`: el gesto se lee contra la base; la heredada se borra si `valoresNuevos` cambió por algo que no sea `documentacion`. Sin log propio (va en el EDITAR de la edición) |
 | `OperacionService.restaurarOperacion` | `null` siempre (cuarto reset) |
 | `OperacionService.cerrarOperacion` | La escribe como viene en la copia: una cerrada con marca es inofensiva |
+| `OperacionService.recalcularPorVigencia` (abierta) | `null` siempre, cambien o no los números: aprobaba valores calculados con otra tarifa (decisión 11 del frente vigencia de tarifas). Escritura parcial (`CAMPOS_DEL_RECALCULO_DE_ABIERTA`) con un EDITAR "Recálculo por vigencia: …" |
 
 Clasificación frente al chequeo de tipos del bloque 2: `CAMPOS_CALCULADOS_EN_LA_EDICION`
 (`shared/utils/cierre-op.util.ts`), la tercera categoría junto a `CAMPOS_DE_LA_EDICION` y
