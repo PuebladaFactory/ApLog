@@ -5,7 +5,9 @@ import { ConId } from 'src/app/interfaces/conId';
 import { MedioMovimientoFin, MovimientoFin, PREFIJO_MOVIMIENTO_FIN, TipoMedioFin } from 'src/app/interfaces/movimiento-fin';
 import { toISODateString } from 'src/app/servicios/fechas/date-range.service';
 import { MovimientoFinService } from 'src/app/servicios/finanzas-nueva/movimiento-fin.service';
+import { ladoDe } from 'src/app/shared/utils/cuentas-finanzas.util';
 import { fechaComprobanteLegible } from 'src/app/shared/utils/factura-electronica.util';
+import { sentidoDeEntidadLiq } from 'src/app/shared/utils/finanzas.util';
 import {
   DatosCierreSaldo, DatosDevolucion, ETIQUETA_MEDIO, ETIQUETA_MOTIVO_AJUSTE, ETIQUETA_TIPO_MOVIMIENTO,
   MotivoCierreSaldo, UMBRAL_CERRAR_DIFERENCIA, etiquetaConceptoMovimiento, motivosCierrePara,
@@ -79,8 +81,10 @@ export class SaldoSinImputarComponent implements OnInit {
     return etiquetaConceptoMovimiento(this.movimiento);
   }
 
-  get esCliente(): boolean {
-    return this.movimiento.entidad.tipo === 'cliente';
+  /** El movimiento es del lado que cobra (nos deben): decide el texto del
+   *  cierre. Sale del sentido, no del tipo de contraparte. */
+  get esLadoCobrar(): boolean {
+    return ladoDe(sentidoDeEntidadLiq(this.movimiento.entidad.tipo)) === 'cobrar';
   }
 
   /** "un PAGO (OPG) al cliente" / "un COBRO (RC) del chofer". */

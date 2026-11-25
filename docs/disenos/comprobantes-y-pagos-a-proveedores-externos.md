@@ -1,0 +1,482 @@
+# Comprobantes y pagos a proveedores externos
+
+Spec del frente. Escrita en el chat de diseño; el código pasa por Claude Code.
+
+Reemplaza al nombre provisorio "movimientos financieros ajenos a la logística", que describía
+mal el alcance: dos de las tres facturas de muestra son combustible, que de ajeno a la
+logística no tiene nada. Lo que define al frente no es que el gasto sea ajeno a la operación,
+sino que **la contraparte no es un cliente, un chofer ni un proveedor de choferes**.
+
+Fuentes verificadas: `docs/auditorias/finanzas-contraparte-y-movimientos-no-logisticos.md`
+(relevamiento del módulo), tres facturas reales del usuario (YPF, Bizers/Destefano y Pan
+American/Axion) y dos rondas de preguntas al usuario final.
+
+---
+
+## 1. Por qué existe el frente, y por qué va antes de la migración
+
+En Vantruck el usuario **no usa el módulo Facturación**: el servicio que le da la app llega
+hasta la generación del `InformeLiq`. Los valores contables —cuánto facturó, cobró, pagó y
+cuánto le deben— los lleva en un Excel propio que después convierte en un dashboard chico.
+
+Finanzas viene a cubrir ese hueco. Sin los movimientos cuya contraparte no es una de las tres
+entidades, no lo cubre: todos los meses quedan movimientos sin registro y la app convive con
+el Excel en vez de reemplazarlo.
+
+**Decisión tomada: el diseño y la implementación van antes de la migración a Vantruck.** El
+motivo que decidió no es la prioridad del pedido sino el corte: la migración incluye un
+empalme único entre el registro de la app y el registro real de la empresa (la apertura de
+saldos, punto 4 del checklist de Finanzas). Si la funcionalidad no existe ese día, hace falta
+un segundo empalme sobre datos ya vivos, más caro y más riesgoso. Costo asumido
+explícitamente: **la fecha del corte se corre lo que dure este frente.**
+
+### 1.1 Lo que el usuario hace hoy (relevado, no supuesto)
+
+- Carga gastos de proveedores. El 95 % con factura; algún proveedor se paga sin factura y
+  **igual lo carga para tener el registro**.
+- El criterio práctico es "todo lo que tenga que transferir".
+- **No carga sueldos** ni los gastos que van por la tarjeta.
+- Por cada gasto anota: el detalle de lo que se hizo, **el mes al que corresponde el
+  servicio** (un transporte de noviembre que el proveedor factura en diciembre), **la fecha de
+  la factura** y **la fecha en que se pagó**.
+
+Ese último punto es el que más define el modelo: el usuario ya lleva tres fechas y ya separa
+el comprobante del pago. El diseño le pone nombres a lo que hace, no le impone una estructura.
+
+---
+
+## 2. La decisión estructural: el comprobante no es el movimiento
+
+El primer borrador del modelo puso la factura **adentro** del movimiento financiero. Eso ata
+una factura a un pago, en un solo acto y por el importe total, y se rompe con: factura que se
+paga a fin de mes, pago en dos veces, un pago que cubre dos facturas, o un anticipo anterior a
+la factura.
+
+El módulo ya resolvió esto con otra separación: **`InformeLiqNuevo` es la deuda,
+`MovimientoFin` es la plata.** Toda la maquinaria de Finanzas —imputaciones, `sinImputar`,
+`estadoFinanciero`, cuenta corriente, Mayor, antigüedad— cuelga de ahí. Lo que el borrador
+describía era, en ese vocabulario, un `InformeLiq`.
+
+Dos hechos de la auditoría cierran la discusión:
+
+- `validarDatosMovimiento` rechaza un movimiento `normal` sin imputaciones, y los únicos
+  movimientos sin imputar que admite son anticipo y préstamo. **No existe hoy un movimiento
+  sin imputaciones que se considere cerrado**: "sin imputar" significa "pendiente de aplicar".
+- La antigüedad existe **sólo** sobre `InformeLiqNuevo` facturados. Los movimientos con saldo
+  no tienen tramos, ni estado, ni vencido.
+
+Un seguro cargado como movimiento suelto aparecería en A pagar como **saldo a favor del
+asegurador**, con neto negativo, y a los 60 días dispararía la alerta de anticipos sin
+compensar. Nunca entraría en Antigüedad.
+
+**Por lo tanto:** no hay tipo de movimiento nuevo. `MovimientoFin.tipo` sigue siendo
+`cobro | pago | ajuste`, y pagar el seguro es un `pago`, igual que pagarle a un chofer: mismo
+numerador OPG, mismos medios, misma anulación, misma Orden de pago. Lo nuevo es un
+**documento**, en su propia colección, que ocupa el lugar del `InformeLiq`.
+
+---
+
+## 3. Criterio de alcance: modelo general, features específicas
+
+Regla adoptada para todo el frente, para no repetir la discusión en cada decisión:
+
+- **Generalidad en el modelo** (que la estructura pueda expresar el caso): barata ahora,
+  carísima después, porque retrofitearla obliga a recargar historia. **Se hace toda.**
+- **Generalidad en las features** (construir la pantalla, el flujo y las reglas del caso):
+  cara ahora, barata después, porque agregarla no rompe lo ya cargado. **Se hace sólo lo
+  pedido.**
+
+La prueba cuando aparece una duda: ¿es *una forma que el modelo no puede expresar*, o *una
+comodidad sobre una forma que sí puede*? Lo primero se construye ahora; lo segundo, cuando
+alguien lo pida.
+
+Costo concreto de construir de más en este proyecto: cada colección nueva se paga en
+`moduloDe()`, `permitido()`, el fixture `matriz-esperada.json` y `matrizBase`, los cuatro
+tienen que coincidir o el hook de Stop bloquea el build. Una colección especulativa es un
+impuesto permanente sobre todo cambio de permisos futuro. Y el presupuesto que se gasta es la
+fecha del corte.
+
+---
+
+## 4. Decisiones (PE)
+
+| # | Decisión |
+|---|---|
+| **PE-1** | **Nombres.** `ProveedorExterno` / `proveedoresExternos`, `ComprobanteExterno` / `comprobantesExternos`, `CategoriaComprobante` / `categoriasComprobante`. Elegidos para no colisionar con `Proveedor`, que en este dominio significa proveedor de choferes. Cambiarlos es barato **ahora** y caro después: nombran colección, módulo de reglas, celdas de permisos y entrada de menú. |
+| **PE-2** | **Dos objetos nuevos**, no uno: la entidad y el comprobante. El pago reusa `MovimientoFin`. |
+| **PE-3** | **El comprobante lo carga el usuario**, no lo calcula la app. Consecuencias en §6.3. |
+| **PE-4** | **El sentido vive en el comprobante** (`sentido: 'egreso' \| 'ingreso'`), no en el tipo de contraparte. Decisión estructural, no feature: hoy `ladoDe` y `tipoMovimientoPara` resuelven con `tipo === 'cliente' ? … : …`, y dejar cableado "contraparte externa ⇒ siempre pago" obliga, el día del primer ingreso, a tocar las cuatro pestañas, `armarCuentas`, el Mayor y los datos ya cargados. |
+| **PE-5** | **`TipoEntidadFin` deja de ser alias de `InformeLiqNuevo['tipo']`.** Hoy lo es, así que ampliarlo diría que un `InformeLiq` puede ser de un proveedor externo, que es falso. Se separan: `TipoEntidadLiq` (el del informe) y `TipoContraparteFin` (el de Finanzas). **La separación de nombres va en B1; el cuarto valor se agrega en B5**, cuando ya existe el comprobante que da el sentido. Ensancharlo antes deja cinco sitios sin respuesta posible y la única forma de compilar sería una rama que lanza en runtime: eso es una mina, no una guarda. Con los nombres separados, el ensanche de B5 es una línea y el compilador frena exactamente donde hay que decidir. |
+| **PE-6** | **`TipoDocumentoImputable` suma `'comprobanteExterno'`, en B5.** Tenía que crecer igual para `'saldoInicial'` de la apertura de la migración: se hace una vez y se recorren sus consumidores una vez. No se agrega antes porque sus consumidores son filtros por igualdad, no `switch`: agregarlo sin el comprobante no rompería nada y pasaría desapercibido (ver PE-16). |
+| **PE-7** | **Los impuestos del comprobante son una lista abierta**, no campos fijos. Fundamento en §5.1. |
+| **PE-8** | **Categorías: catálogo editable con snapshot congelado**, patrón `CategoriaDocumentacion` (`idCategoria` estable + `titulo` congelado en el comprobante). Un solo nivel. El usuario crea las suyas; se entrega con semilla. |
+| **PE-9** | **La categoría va en el comprobante**, con la de la entidad como valor por defecto. El mecánico cobra mano de obra y repuestos; el contador cobra honorarios y además paga un impuesto. |
+| **PE-10** | **Periodicidad descriptiva en la entidad + `periodo` y `naturaleza` en el comprobante.** Sin tercer objeto (una "obligación recurrente"). Fundamento en §5.3. |
+| **PE-11** | **La razón social se congela en el comprobante**, no se lee de la entidad. Previsto para el registro de razones sociales múltiples del frente de Facturación, sin construirlo acá. |
+| **PE-12** | **Es una sección de Finanzas, no un módulo aparte.** Comparte colección de movimientos, cuentas, antigüedad y Mayor. El ABM de proveedores externos es pantalla propia dentro de Finanzas. |
+| **PE-13** | **Se extrae una interfaz mínima compartida (`DocumentoConSaldo`)**, en vez de que el comprobante reuse `ValoresFinancierosLiq` entero. Verificado en el código: `armarCuentas` sólo lee `.saldo` (vía `normalizarValoresFinancieros`), más fecha, estado, tipo y entidad; está tipada a `InformeLiqNuevo` por comodidad, no por necesidad. Con la interfaz mínima el comprobante usa nombres honestos (`totalPagado`) y los utils conservan un solo camino. **Revisada tras verificar:** la primera versión de esta decisión obligaba al comprobante a cargar `totalCobrado` y `totalCompensado`, que no le corresponden. |
+| **PE-14** | **Nota de crédito = comprobante de sentido opuesto** para la misma contraparte. Netea en la cuenta sin mecanismo especial. Imputar una NC contra una factura puntual queda fuera del primer alcance. |
+| **PE-16** | **Convención de exhaustividad del frente.** Lo que **despacha comportamiento** según el tipo de documento o de contraparte se escribe como reparto exhaustivo con chequeo `never`; lo que **filtra un tipo a propósito** sigue siendo un filtro, con un comentario que nombre lo que deja afuera. Sale de un hallazgo del relevamiento de B1: `MovimientoFinService.anular` reparte las reversiones con `filter(rev => rev.tipo === 'informeLiq')`, así que una reversión de un tipo nuevo **se saltearía en silencio** — ni la devuelve a su documento ni falla. Dejar ese reparto exhaustivo **antes** de que el tipo crezca es lo que hace que el ensanche de B5 no compile hasta estar resuelto. |
+| **PE-15** | **Referencia opcional al vehículo** en el comprobante. El cliente pidió textual "el seguro de una camioneta", y con combustible de por medio habilita costo por unidad. Campo opcional: barato ahora, y agregarlo después obliga a recargar historia. **Omitido por error en la primera versión de esta spec.** |
+
+---
+
+## 5. Fundamentos de las decisiones que no son obvias
+
+### 5.1 Impuestos (PE-7)
+
+Las tres facturas reales del usuario:
+
+| | YPF | Bizers | Pan American |
+|---|---|---|---|
+| Neto | 22.628,85 | 468.000,00 | 237.891,45 |
+| IVA | 21 % → 4.752,05 | **5 %** → 23.400,00 | 21 % → 49.957,20 |
+| Percepción IVA | 3 % → 678,87 | — | 7.136,74 |
+| Percepción IIBB | 3 % CABA → 678,87 | — | 1 % Mendoza → 2.378,91 |
+| ITC | — | — | 38.966,86 |
+| CO2 | — | — | 4.441,25 |
+| Tasas municipales / Sellos | — | — | campos presentes, en 0 |
+| **Total** | **28.738,64** | **491.400,00** | **340.772,41** |
+
+Tres cosas salen de ahí:
+
+1. **La cantidad de conceptos es abierta.** Pan American trae siete además del neto, y dos de
+   ellos (ITC, CO2) no son percepciones sino impuestos internos del combustible. Con campos
+   fijos (`iva`, `retenciones`, `otro`) esa factura no entra, y el próximo impuesto obliga a
+   tocar el esquema.
+2. **El juego de alícuotas de IVA es 0 / 2,5 / 5 / 10,5 / 21 / 27.** Bizers factura al 5 %, y
+   su propia plantilla trae los cinco casilleros impresos. Una factura puede tener líneas a
+   distintas alícuotas.
+3. **Conviene marcar qué impuesto es recuperable.** El IVA y las percepciones se descuentan
+   después contra las propias declaraciones; el ITC y el CO2, en principio, son costo. Es un
+   atributo del catálogo de tipos de impuesto, no de cada factura. **Cuál va en cada categoría
+   lo define el contador, no esta spec.**
+
+**Percepciones ≠ retenciones**, y es la confusión que hay que evitar en la UI:
+
+- **Percepción:** la agrega el proveedor en la factura (YPF y Pan American son agentes de
+  percepción). → va en el **comprobante**.
+- **Retención:** la practica quien paga, al pagar. → va en el **movimiento**, y ya existe:
+  `MedioMovimientoFin` tiene `'retencion'` con impuesto, jurisdicción y certificado.
+
+Un proveedor externo cobra, no paga, así que no retiene. El caso simétrico —que retengan al
+usuario— aparece cuando la contraparte es un cliente que paga, y el modelo ya lo cubre por el
+lado de los cobros. **Si la empresa debe actuar como agente de retención en cada caso es una
+pregunta para el contador; la app registra lo que él indique, no lo decide.**
+
+### 5.2 El comprobante sin factura
+
+El usuario carga proveedores que se pagan sin factura "para tener el registro". El modelo lo
+admite con `tipoComprobante: 'sinComprobante'` y el bloque fiscal vacío; el pago imputa igual.
+
+Consecuencia para los informes: tienen que poder **separar los comprobantes con respaldo
+fiscal de los que no**, porque son dos conjuntos con destinatarios distintos y el contador
+necesita el primero.
+
+### 5.3 Periodicidad sin tercer objeto (PE-10)
+
+La periodicidad no es un atributo del proveedor: la misma aseguradora tiene una póliza mensual
+y un endoso de una vez. Eso parece pedir un tercer objeto (una obligación recurrente), pero el
+valor real de la recurrencia **no es evitar tipear doce veces: es detectar la ausencia** —
+"este mes no se cargó el seguro"—, que es justo lo que mantiene la fidelidad del registro.
+
+Y la ausencia se deriva sin tercer objeto, con dos campos:
+
+- `periodicidad` en la entidad (`'mensual' | 'eventual'`), descriptiva.
+- `periodo` y `naturaleza` (`'abono' | 'eventual'`) en el comprobante.
+
+"¿Está el abono de noviembre de esta entidad?" = ¿hay comprobante con `periodo` = 2026-11 y
+`naturaleza` = `'abono'`? El endoso no la confunde. Y de paso habilita el informe que el
+usuario va a querer: costo fijo mensual contra gastos extraordinarios del mes.
+
+`naturaleza` **no es** la categoría: el endoso y la prima son los dos "seguros".
+
+Confirmación lateral: la factura de Bizers declara "MED Nov 2026" en el concepto. El propio
+proveedor informa el período.
+
+---
+
+## 6. Modelo
+
+### 6.1 `ProveedorExterno` (colección `proveedoresExternos`)
+
+```
+idProveedorExterno   string (doc id)
+nombreComercial      string          // como lo llama el usuario: "Destefano", "Axion"
+razonSocial          string          // la de la factura: "Bizers S.R.L."
+cuit                 number
+condicionIva         'responsableInscripto' | 'monotributo' | 'exento'
+                     | 'consumidorFinal' | 'noCategorizado'
+idCategoria          string          // categoría por defecto de sus comprobantes
+categoria            string          // snapshot del título
+periodicidad         'mensual' | 'eventual'
+domicilio            string | null
+telefono             string | null
+email                string | null
+contacto             string | null   // persona de contacto
+observaciones        string | null
+activo               boolean
+```
+
+`nombreComercial` y `razonSocial` separados porque el caso real ya apareció: el usuario lo
+conoce como Destefano y la factura dice Bizers S.R.L.
+
+**No recibe** ficha de entidad (está hecha para vehículos, legajo y tarifas), tarifas ni
+legajo. **Sí recibe** cuenta corriente y antigüedad, que salen de la maquinaria compartida.
+
+### 6.2 `ComprobanteExterno` (colección `comprobantesExternos`)
+
+```
+idComprobante        string (doc id)
+numero               string          // el del proveedor, tal cual: "A-00003-00010167"
+tipoComprobante      'factura' | 'notaCredito' | 'notaDebito' | 'recibo'
+                     | 'boleta' | 'otro' | 'sinComprobante'
+letra                'A' | 'B' | 'C' | 'M' | null
+sentido              'egreso' | 'ingreso'
+entidad              { id, nombreComercial, razonSocial, cuit }   // snapshot congelado
+fecha                'YYYY-MM-DD'    // fecha del comprobante
+periodo              'YYYY-MM'       // mes al que corresponde el servicio
+vencimiento          'YYYY-MM-DD' | null
+idCategoria          string
+categoria            string          // snapshot congelado
+naturaleza           'abono' | 'eventual'
+valores              { neto, impuestos: LineaImpuesto[], total }
+idVehiculo           string | null   // PE-15: seguro o combustible de una unidad
+vehiculo             string | null   // snapshot del dominio
+valoresFinancieros   { total, totalPagado, totalAjustado, saldo }   // satisface DocumentoConSaldo
+estadoFinanciero     'pendiente' | 'parcial' | 'pagado' | 'incobrable'
+observaciones        string | null   // detalle de lo que se hizo — lo usa el usuario
+estado               'vigente' | 'anulado'
+anulacion            Anulacion | null
+usuario              string
+archivo              (reservado, fuera del primer alcance)
+```
+
+```
+LineaImpuesto  { tipo: TipoImpuesto, detalle: string | null,
+                 alicuota: number | null, importe: number }
+
+TipoImpuesto   'iva' | 'percepcionIva' | 'percepcionIibb' | 'itc' | 'co2'
+               | 'sellos' | 'tasaMunicipal' | 'otro'
+```
+
+**Invariante:** `neto + Σ impuestos.importe = total`. Se valida antes de guardar — es la única
+defensa contra que un dígito mal tipeado desvíe la cuenta corriente.
+
+Las tres fechas del Excel del usuario quedan: `periodo` (mes del servicio), `fecha` (la
+factura) y la fecha del pago, que vive en el `MovimientoFin`.
+
+### 6.3 Qué cambia porque el comprobante se carga a mano (PE-3)
+
+- **La numeración no es nuestra.** Sale de la factura del proveedor; `NumeradorService` no
+  interviene. Hace falta validación de unicidad por entidad, para que no se cargue dos veces
+  la misma factura: es el error más común de la carga manual.
+- **Los totales se verifican** contra el invariante de §6.2.
+- **La máquina de estados es simple:** `vigente | anulado`, más el `estadoFinanciero` derivado
+  de los mismos campos de saldo que usa el informe. No hay borrador, emitido ni revertido.
+- **La puerta de `'facturado'` no aplica.** Hoy `validarDocumentoImputable` exige que el
+  `InformeLiq` esté en `'facturado'` antes de admitir un cobro o un pago. El comprobante
+  externo **es** la factura: es pagable desde que se carga. Esa función necesita una rama por
+  tipo de documento — sin eso, el gasto no se puede pagar nunca.
+- **Sin papelera**, por consistencia con `movimientosFin`: sólo anulación, conservando número.
+
+### 6.4 Cambios a tipos y piezas existentes
+
+| Pieza | Cambio |
+|---|---|
+| `TipoEntidadFin` | Se parte en `TipoEntidadLiq` (informe, tres valores) y `TipoContraparteFin` (Finanzas, cuatro). `EntidadMovimientoFin.tipo` pasa al segundo |
+| `TipoDocumentoImputable` | Suma `'comprobanteExterno'` |
+| `ladoDe`, `tipoMovimientoPara` | Dejan de decidir sólo por el tipo de contraparte. Para las tres entidades el sentido se mantiene por compatibilidad; para `proveedorExterno` sale del `sentido` del comprobante. La validación pasa a ser: **el tipo de movimiento tiene que coincidir con el sentido de los documentos que imputa** |
+| `validarDocumentoImputable` | Rama por tipo de documento: `informeLiq` exige `'facturado'`; `comprobanteExterno` exige `'vigente'` |
+| `FinanzasConsultaService.obtenerEntidad` | Hoy resuelve **cualquier** tipo que no sea cliente ni chofer contra `proveedores` (rama `else` del ternario): con un tipo nuevo iría a la colección equivocada. Pasa a mapeo explícito, con el default fallando visible |
+| `CuentaEntidadComponent` | `TIPOS_VALIDOS` suma el tipo nuevo; hoy cualquier otro valor muestra "Cuenta inválida" y la cuenta sería inalcanzable |
+| `ETIQUETA_TIPO_ENTIDAD` | Suma la entrada; hoy es un `Record` de tres y en Excel/PDF la columna "Tipo" saldría en blanco, sin error |
+| `armarCuentas`, `cuenta-entidad.util` | Aceptan documentos de las dos colecciones (de ahí PE-13). No enumeran tipos de entidad, así que la contraparte nueva cae sola del lado correcto |
+| `RegistrarMovimientoComponent.armarOpciones` | Suma los proveedores externos activos a la lista de contrapartes |
+
+### 6.5 Lo que se toca junto (o el build se cae)
+
+- `firestore.rules` → `moduloDe()`: `proveedoresExternos` y `comprobantesExternos` → módulo
+  `'finanzas'`. Sin entrada explícita quedan **denegadas por defecto**.
+- `matriz-esperada.json` y `PermisosService.matrizBase`: los tres archivos coinciden o fallan
+  los tests.
+- Ruta: la sección vive dentro de `finanzas`, que ya declara `lee: ['finanzas', 'entidades']`.
+- `COLECCIONES_REGISTRO_LOG`: suma las dos colecciones nuevas **y `movimientosFin`**, que hoy
+  falta (deuda ya registrada en CLAUDE.md).
+- `LimpiezaDemoService`: suma las dos colecciones.
+- `AccionLog`: ALTA / EDITAR / ANULAR sobre comprobantes y proveedores externos. Los pagos ya
+  usan PAGAR / COBRAR.
+
+---
+
+## 7. Fuera de alcance, y por qué
+
+Registrado para que dentro de seis meses no parezca un olvido.
+
+- **Liquidación de haberes.** El usuario no carga sueldos. Si quiere ver cuánta plata se fue en
+  sueldos en el mes, **el modelo genérico ya lo permite** (comprobante `'sinComprobante'`,
+  categoría Sueldos, su pago). Lo otro —empleado por empleado, con básico, antigüedad, aportes,
+  contribuciones, SUSS, obra social, aguinaldo— es otro dominio, con CUIL en vez de CUIT y pago
+  por lote bancario. Se construye o no se construye; no se deja insinuado.
+- **Resumen de tarjeta con ítems.** Cargar el resumen mensual como un gasto más ya entra. El
+  detalle —N ítems con su fecha, proveedor y categoría, **cuotas**, intereses, y una contraparte
+  que es el banco y no el proveedor de cada ítem— es otro documento y otra cuenta corriente.
+- **Cartera de cheques con ciclo de vida.** Deuda previa del módulo, no de este frente.
+- **Razones sociales múltiples por entidad.** Pedido del usuario que pertenece a Facturación.
+  Acá sólo se deja el congelamiento de PE-11 para no tener que recargar historia después.
+- **Imputar una nota de crédito contra una factura puntual** (PE-14).
+- **Adjuntar el PDF del comprobante.** Storage está activo y el patrón existe
+  (`StorageArchivosService`); el campo queda reservado.
+
+---
+
+## 8. Cruces con la deuda del módulo
+
+- **Plazo de pago por entidad** (uno de los cuatro ítems): el usuario calcula el atraso **a la
+  fecha de la factura**, y la auditoría confirma que la app ya hace exactamente eso
+  (`fechaBaseAntiguedad` toma `factura.fecha` primero y sólo entran los facturados). Puede
+  estar resolviendo un problema que el usuario no tiene: **preguntar antes de construirlo.**
+  Las tres facturas sí traen vencimiento (YPF 15 días, Pan American 7, Bizers fecha explícita),
+  así que el campo se guarda, pero la antigüedad no depende de él todavía.
+- **Inconsistencia detectada de paso:** la columna "+60 días" usa `DIAS_ALERTA_ANTIGUEDAD` para
+  los dos lados, mientras que los umbrales de "a pagar" son 15/30. Esa columna no coincide con
+  lo que la misma pantalla llama vencido.
+- **Pago de liquidaciones de vendedores (V-a):** este frente le saca dos de los tres
+  obstáculos (contraparte fuera de las tres, tipo de documento imputable). Queda el tercero,
+  que es de Vendedores: `LiquidacionVenta` no tiene valores financieros ni saldo, su estado es
+  binario emitida/pagada. **Abre la puerta, no lo resuelve.**
+- **Compensaciones fuera de las liquidaciones** (devolución del usuario, otro frente): **no
+  bloquea a este frente.** Verificado: el comprobante externo no necesita el valor
+  `'compensacion'` de `OrigenImputacionFin` ni el campo `totalCompensado`, y con la interfaz
+  mínima de PE-13 deja de compartir la forma completa de `ValoresFinancierosLiq`. Lo que queda
+  es solapamiento de archivos en B5 (la guarda de `anular` menciona compensaciones) y en el
+  Mayor: higiene de secuencia, no dependencia de diseño. Si `'compensacion'` queda sin
+  escritor, ése es el momento natural de decidir si se retira o se conserva como historia.
+- **El bloque fiscal es compartido.** Si el `InformeLiq` es siempre sin IVA y el tipo de factura
+  se resuelve al vincular, la factura vinculada necesita el mismo bloque de §6.2. Se diseña una
+  vez, acá; aplicarlo a la vinculación es trabajo del frente de Facturación. Construirlo dos
+  veces deja dos modelos de impuestos divergentes en la misma app.
+
+---
+
+## 9. Preguntas abiertas
+
+1. **Volumen.** ¿Cuántos comprobantes por mes? Dos de las tres facturas de muestra son
+   combustible, que para una empresa de transporte puede ser frecuente. **No bloquea el
+   arranque:** B1 a B6 son iguales con diez o con doscientos. Decide dos cosas, las dos al
+   final — si B7 calcula en memoria o necesita agregado con `fusionar` + `increment` (patrón
+   `resumenesOp`), y si hace falta un B9 de carga masiva recurrente.
+   Dos precisiones sobre la versión anterior de esta pregunta: la importación **histórica** no
+   es de este frente, es la apertura de saldos de la migración; y el conjunto ABIERTO no crece
+   con el volumen si los comprobantes se pagan — crece el histórico, que se consulta por rango
+   y no por listener.
+2. **Módulo de permisos.** PE-12 pone las dos colecciones en `'finanzas'`. Si el ABM de
+   proveedores externos terminara fuera de Finanzas, revisar.
+3. **Semilla de categorías.** Propuesta, de las facturas y los ejemplos del usuario:
+   Combustible · Seguros · Honorarios profesionales · Suscripciones y servicios · Alquiler ·
+   Impuestos y tasas · Mantenimiento y reparaciones. El usuario agrega las suyas.
+4. **Qué impuestos son recuperables** (§5.1, punto 3): una consulta al contador, una sola vez.
+
+---
+
+## 10. Plan de bloques
+
+Cada bloque deja el código compilando. Granularidad por radio de impacto: los dos primeros
+tocan tipos que propagan, el resto son agregados.
+
+| # | Bloque | Qué deja |
+|---|---|---|
+| **B1** | Separación de tipos, sin ensanchar | Rompe el alias: `TipoEntidadLiq` (informe) y `TipoContraparteFin` (Finanzas) declarados aparte, con los mismos tres valores por ahora, y cada sitio clasificado en uno de los dos. `SentidoFin` + `sentidoDeEntidadLiq`, y **toda la clase de §10.1** deja de deducir el lado del tipo de entidad. Reparto de `anular` exhaustivo (PE-16). Cero cambios de comportamiento y cero código muerto |
+| **B2** | Catálogo de categorías | `CategoriaComprobante` + servicio, patrón `CategoriaDocumentacion`. Reglas, fixture y `matrizBase` juntos. Pantalla de ABM del catálogo |
+| **B3** | Proveedores externos | Interfaz, servicio, factory, ABM y listado. Reglas, fixture y `matrizBase` |
+| **B4** | Comprobantes | Interfaz con el bloque fiscal, factory, alta / edición / anulación con el invariante de totales y la unicidad por entidad. Listado con filtros por período y categoría |
+| **B5** | El pago, y el ensanche | Acá crecen los dos tipos: `TipoContraparteFin` suma `'proveedorExterno'` y `TipoDocumentoImputable` suma `'comprobanteExterno'`. El compilador frena en los sitios que B1 dejó clasificados y cada uno recibe su respuesta real. `validarDocumentoImputable` pasa a unión discriminada. `registrar`, `anular`, `imputarSaldo`, ajustes y Orden de pago sobre la contraparte nueva |
+| **B6** | Cuentas, antigüedad y Mayor | `armarCuentas` y los utils de cuenta aceptando las dos colecciones; `obtenerEntidad`, `TIPOS_VALIDOS` y `ETIQUETA_TIPO_ENTIDAD` |
+| **B7** | Informe por categoría y período | Lo que el usuario reemplaza del dashboard del Excel: gastos por categoría y por mes, con el corte entre comprobantes con respaldo fiscal y sin él, y entre abono y eventual |
+| **B8** | Exportación, log y cierre documental | Libros de Excel/PDF, `COLECCIONES_REGISTRO_LOG`, `LimpiezaDemoService`, CLAUDE.md, la skill `modulo-finanzas` y el checklist de migración de este frente |
+| **B9** | Carga masiva (condicional) | Sólo si el volumen de §9.1 lo justifica. No es la importación histórica de la migración: es una herramienta recurrente |
+
+### 10.1 La clase completa de "decide el lado comparando contra `'cliente'`"
+
+Relevado en el PASO 0 de B1. Son sitios de Finanzas que deducen el lado o el sentido sin
+nombrar el tipo, así que ensanchar la unión **no los rompe**: un proveedor externo caería del
+lado "pagar" sin error y sin aviso.
+
+**Decisión (2026-11-24): la clase entera se resuelve en B1, no en B5.** Es la lección del
+barrido por símbolo — la clase es más ancha que el símbolo, y dejar la mitad para después
+significa que en B5 el compilador frena en cinco lugares mientras otros seis siguen decidiendo
+en silencio. Las conversiones son mecánicas y preservan el comportamiento:
+
+| Sitio | Qué decide hoy con `=== 'cliente'` | Bloque |
+|---|---|---|
+| `ladoDe` (`cuentas-finanzas.util`) | El lado de la cuenta | B1 |
+| `tipoMovimientoPara` (`movimiento-fin.util`) | Cobro o pago | B1 |
+| `presentarSaldo` (`cuenta-entidad.util`) | "nos debe" / "le debemos" | B1 |
+| `motivosAjustePara` (`movimiento-fin.util`) | Incobrable sólo para cliente → sólo del lado que cobra. Mismo comportamiento hoy, y mejor semántica: un incobrable es plata que no vamos a cobrar | B1 |
+| El texto de error de `validarDatosMovimiento` | Redacción | B1 |
+| `armarLibroCuenta` (`exportacion-finanzas.util`) | Los textos de la hoja | B1 |
+| `CuentaEntidadComponent.esCliente` | ≈ 9 textos de la plantilla. Se renombra: el getter significa "lado que cobra", no "es un cliente" | B1 |
+| `SaldoSinImputarComponent.esCliente` | Ídem | B1 |
+| `obtenerEntidad` (`FinanzasConsultaService`) | **No es un sentido:** es contra qué colección se resuelve la entidad. Necesita la cuarta colección | B6 |
+
+**Invariante verificable al cerrar B1:** dentro de Finanzas, ningún `=== 'cliente'` decide lado
+ni sentido. El único lugar donde el tipo de entidad se convierte en sentido es
+`sentidoDeEntidadLiq`.
+
+**Estado: hecho en B1 (2026-11-24).** Quedan dos `=== 'cliente'` en Finanzas y ninguno decide
+lado: la conversión misma (`sentidoDeEntidadLiq`, en `finanzas.util`) y `obtenerEntidad`, que
+elige colección y va en B6. Los dos `esCliente` pasaron a llamarse `esLadoCobrar`. Con la
+clase convertida, estos sitios dejaron de ser invisibles: en B5 los frena el compilador, igual
+que a los de §10.2.
+
+**Decisión tomada en B1 sobre el lado informe:** las ~12 uniones literales
+`'cliente' | 'chofer' | 'proveedor'` escritas a mano en Liquidación y Facturación
+(`informe-liq.service`, `informe-liq-factory`, `liquidacion-nueva`, los filtros de borradores,
+emitidos, facturados y revertidos, `columnas-liquidacion`, el numerador, `TipoLiqCircuito`)
+**no se convierten a `TipoEntidadLiq`**. Nunca usaron el alias, convertirlas no agrega ninguna
+protección del compilador, y el tipo del informe no va a crecer — que es justamente el punto
+de PE-5. Queda escrito para que en B5 no se "descubra" y se convierta de paso.
+
+### 10.2 Los cinco sitios que sí frena el compilador, y su respuesta real
+
+También del PASO 0. Hoy piden el sentido a la contraparte; con el ensanche de B5 dejan de
+poder, y cada uno tiene una respuesta distinta — por eso no sirve una función única que
+deduzca el sentido de la contraparte:
+
+| Sitio | De dónde sale el sentido | Bloque |
+|---|---|---|
+| `CuentaEntidadComponent`, `ladoDe(this.tipo)` | El lado de la **cuenta**, no del documento: con egresos e ingresos a la vez (una nota de crédito), lo más probable es el signo del neto | B6 |
+| `armarCuentas` → `cuentaDe(mov.entidad.tipo, …)` | Ídem | B6 |
+| `flujoDelMes` → `ladoDe(m.entidad.tipo)` (sólo ajustes; cobros y pagos ya se clasifican por el tipo de movimiento) | De los documentos que el ajuste imputa | B5 |
+| `RegistrarMovimientoComponent` → `tipoMovimientoPara(this.entidad.tipo)` | Del comprobante elegido, o de la elección del usuario si no imputa | B5 |
+| `validarDatosMovimiento` → `tipoMovimientoPara(d.entidad.tipo)` | Regla nueva: el tipo de movimiento tiene que coincidir con el sentido de los documentos que imputa | B5 |
+
+**El checklist de migración de este frente se escribe en B8, no después.** Si queda para
+cuando llegue el corte, este frente crea deuda nueva justo antes de la migración — que es
+exactamente lo que ya costó cinco entradas falsas en el frente anterior.
+
+---
+
+## Avance
+
+- Spec escrita (2026-11-23). Sin código.
+- Revisada el mismo día, tras verificar `cuentas-finanzas.util.ts` e `informe-liq-nuevo.ts`:
+  PE-13 reescrita (interfaz mínima en vez de reuso de la forma completa), PE-15 agregada
+  (vehículo), y **las dos supuestas trabas se cayeron**: ni el volumen ni las compensaciones
+  bloquean B1.
+- Segunda revisión (2026-11-23), tras el PASO 0 de B1: **B1 se achica y el ensanche de los dos
+  tipos se mueve a B5** (PE-5, PE-6), se agrega PE-16 por el hallazgo del reparto silencioso de
+  `anular`, y se registran en §10.1 y §10.2 los sitios que el compilador no va a marcar y los
+  cinco que sí. El relevamiento también corrigió la baseline de tests: no son 173.
+- **No poner cantidades de tests en la documentación.** La cifra de la auditoría del 12/11
+  quedó vieja en once días; que la diga `npm run test:ci`, no un archivo.
+- Tercera revisión (2026-11-24), tras el PASO 0 corrido en el chat que corresponde: **la clase
+  de §10.1 se resuelve entera en B1**, no la mitad en B1 y la mitad en B5. Se suma
+  `armarLibroCuenta`, que no estaba relevado. El invariante de cierre de B1 pasa a ser
+  greppable: ningún `=== 'cliente'` decide lado ni sentido dentro de Finanzas.
+- Dos reportes de PASO 0 sobre el mismo código dieron números distintos (advertencias del build
+  y cantidad de callers) porque uno salió de un chat con otro árbol de trabajo. **Los números
+  los da el árbol donde se va a aplicar el cambio**, y no se escriben en la instrucción.
+- B1 queda listo para instruir.
+- El frente de recálculo de tarifas cierra primero, con sus pruebas: un cambio verificado no se
+  mezcla con uno sin verificar en la misma pasada.

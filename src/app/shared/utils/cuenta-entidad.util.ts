@@ -1,5 +1,5 @@
 import { EstadoFinancieroLiq, InformeLiqNuevo } from 'src/app/interfaces/informe-liq-nuevo';
-import { MovimientoFin, TipoEntidadFin } from 'src/app/interfaces/movimiento-fin';
+import { MovimientoFin, SentidoFin } from 'src/app/interfaces/movimiento-fin';
 import { fechaBaseAntiguedad } from 'src/app/shared/utils/cuentas-finanzas.util';
 import { esDevolucion, esSobreSaldo, movimientoOrigenDe } from 'src/app/shared/utils/movimiento-fin.util';
 import { diasEntreONulo } from 'src/app/shared/utils/fecha.util';
@@ -150,27 +150,27 @@ export interface LineaMayor {
 }
 
 /** Saldo presentado al usuario (F5c): importe siempre positivo + qué
- *  significa según el lado. Saldo > 0: la entidad nos debe (cliente) o le
- *  debemos (chofer / proveedor); < 0: saldo a favor del otro lado. */
+ *  significa según el sentido. Saldo > 0: la entidad nos debe ('ingreso')
+ *  o le debemos ('egreso'); < 0: saldo a favor del otro lado. */
 export interface SaldoPresentado {
   importe: number;
   texto: string;
   clase: 'saldo-deuda-cobrar' | 'saldo-deuda-pagar' | 'saldo-favor' | 'saldo-cero';
 }
 
-export function presentarSaldo(saldo: number, tipo: TipoEntidadFin): SaldoPresentado {
+export function presentarSaldo(saldo: number, sentido: SentidoFin): SaldoPresentado {
   if (esCero(saldo)) return { importe: 0, texto: 'saldado', clase: 'saldo-cero' };
-  const cliente = tipo === 'cliente';
+  const ingreso = sentido === 'ingreso';
   if (saldo > 0) {
     return {
       importe: redondear2(saldo),
-      texto: cliente ? 'nos debe' : 'le debemos',
-      clase: cliente ? 'saldo-deuda-cobrar' : 'saldo-deuda-pagar',
+      texto: ingreso ? 'nos debe' : 'le debemos',
+      clase: ingreso ? 'saldo-deuda-cobrar' : 'saldo-deuda-pagar',
     };
   }
   return {
     importe: redondear2(-saldo),
-    texto: cliente ? 'a favor del cliente' : 'a favor nuestro',
+    texto: ingreso ? 'a favor del cliente' : 'a favor nuestro',
     clase: 'saldo-favor',
   };
 }
@@ -343,6 +343,7 @@ export function armarHistoriaComprobante(
   }
   for (const m of movimientos) {
     for (const i of m.imputaciones ?? []) {
+      // Por documento.id sin mirar el tipo: toma las imputaciones a este 'informeLiq'; un 'movimientoFin' tiene otro id.
       if (i.documento.id !== liq.idInfLiq) continue;
       const anulada = m.estado !== 'vigente';
       const que = i.origen === 'compensacion'

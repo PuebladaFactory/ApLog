@@ -11,7 +11,7 @@
     class="btn btn-success ms-auto"
     [disabled]="!nombre || cargando || noExiste"
     (click)="registrar()"
-  >{{ esCliente ? 'Registrar cobro' : 'Registrar pago' }}</button>
+  >{{ esLadoCobrar ? 'Registrar cobro' : 'Registrar pago' }}</button>
   <button
     *appPermiso="'finanzas.agregar'"
     type="button"
@@ -56,7 +56,7 @@
     <div class="col-6 col-lg">
       <div class="card tarjeta h-100">
         <div class="card-body">
-          <div class="tarjeta-label">{{ esCliente ? 'Saldo a favor del cliente' : 'Anticipos / saldo a favor' }}</div>
+          <div class="tarjeta-label">{{ esLadoCobrar ? 'Saldo a favor del cliente' : 'Anticipos / saldo a favor' }}</div>
           <div class="tarjeta-valor">{{ resumen.saldoAFavor | formatearValor: '$' }}</div>
         </div>
       </div>
@@ -133,7 +133,7 @@
             <th>Comprobante</th>
             <th>Detalle</th>
             <th class="text-end">Liquidado</th>
-            <th class="text-end">{{ esCliente ? 'Cobrado' : 'Pagado' }}</th>
+            <th class="text-end">{{ esLadoCobrar ? 'Cobrado' : 'Pagado' }}</th>
             <th class="text-end">Saldo</th>
             <th style="width: 4rem;"></th>
           </tr>
@@ -203,17 +203,17 @@
     </ng-template>
     <p class="text-muted small">
       <b>Liquidado:</b> liquidaciones emitidas, a la fecha de emisión (las sin factura, marcadas).
-      <b>{{ esCliente ? 'Cobrado' : 'Pagado' }}:</b> {{ esCliente ? 'cobros' : 'pagos y anticipos' }} y ajustes, por su total.
+      <b>{{ esLadoCobrar ? 'Cobrado' : 'Pagado' }}:</b> {{ esLadoCobrar ? 'cobros' : 'pagos y anticipos' }} y ajustes, por su total.
       Las compensaciones (en gris) no mueven el saldo: el anticipo ya se descontó al entregarse.
       Una devolución o un cierre de saldo (ajuste) van en Liquidado: suben el saldo porque la entidad deja de tener
       saldo a favor o anticipo.
       El <b>saldo</b> de cada línea es el de la cuenta después de esa línea:
-      @if (esCliente) {
+      @if (esLadoCobrar) {
         <span class="saldo-deuda-cobrar">nos debe</span> /
       } @else {
         <span class="saldo-deuda-pagar">le debemos</span> /
       }
-      <span class="saldo-favor">{{ esCliente ? 'a favor del cliente' : 'a favor nuestro' }}</span>.
+      <span class="saldo-favor">{{ esLadoCobrar ? 'a favor del cliente' : 'a favor nuestro' }}</span>.
       Sin rango, el saldo final es el saldo de la cuenta.
     </p>
   } @else {
@@ -230,8 +230,8 @@
   }
 
   <p class="text-muted small mt-2">
-    <b>Saldo de la cuenta</b> = facturado abierto + emitido sin facturar − {{ esCliente ? 'saldo a favor' : 'anticipos / saldo a favor' }}.
-    Lo emitido sin facturar todavía no se puede {{ esCliente ? 'cobrar' : 'pagar' }}.
+    <b>Saldo de la cuenta</b> = facturado abierto + emitido sin facturar − {{ esLadoCobrar ? 'saldo a favor' : 'anticipos / saldo a favor' }}.
+    Lo emitido sin facturar todavía no se puede {{ esLadoCobrar ? 'cobrar' : 'pagar' }}.
     La antigüedad se cuenta desde la fecha de la factura.
   </p>
 }

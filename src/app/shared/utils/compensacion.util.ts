@@ -87,6 +87,7 @@ export function normalizarCompensaciones(solicitudes: CompensacionSolicitada[] |
  *  que se edita). 0 si nada. */
 export function compensadoEnInforme(mov: Pick<MovimientoFin, 'imputaciones'>, idInfLiq: string | null): number {
   if (!idInfLiq) return 0;
+  // Por documento.id sin mirar el tipo: 'compensacion' sólo se escribe sobre un 'informeLiq'; los 'movimientoFin' no llevan ese origen.
   return redondear2((mov.imputaciones ?? [])
     .filter(i => i.origen === 'compensacion' && i.documento.id === idInfLiq)
     .reduce((acc, i) => acc + i.importe, 0));
@@ -156,6 +157,7 @@ export function fijarCompensacion(
   saldoAntes: number,
   fecha: string,
 ): CamposImputacionMovimiento {
+  // Por documento.id sin mirar el tipo: 'compensacion' sólo se escribe sobre un 'informeLiq'; los 'movimientoFin' no llevan ese origen.
   const restantes = (mov.imputaciones ?? [])
     .filter(i => !(i.origen === 'compensacion' && i.documento.id === doc.idInfLiq));
   const nuevas: ImputacionFin[] = esCero(importe) ? [] : [{
@@ -178,6 +180,7 @@ export function quitarCompensacion(
   mov: Pick<MovimientoFin, 'numero' | 'total' | 'imputaciones'>,
   idInfLiq: string,
 ): CamposImputacionMovimiento {
+  // Por documento.id sin mirar el tipo: 'compensacion' sólo se escribe sobre un 'informeLiq'; los 'movimientoFin' no llevan ese origen.
   const restantes = (mov.imputaciones ?? [])
     .filter(i => !(i.origen === 'compensacion' && i.documento.id === idInfLiq));
   return acumularImputaciones({ numero: mov.numero, total: mov.total, imputaciones: restantes }, []);

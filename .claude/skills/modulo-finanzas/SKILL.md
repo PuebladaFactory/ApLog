@@ -33,6 +33,35 @@ y `g1…g4b`.
   `imputaciones[]`, `idsDocumentos` (array-contains), `totalImputado`,
   `sinImputar` (saldo a favor / anticipo), `motivoAjuste`, `estado`
   vigente | anulado + `anulacion`.
+- **Contraparte y sentido** (frente comprobantes y pagos a proveedores
+  externos, B1; spec `docs/disenos/comprobantes-y-pagos-a-proveedores-externos.md`,
+  PE-4, PE-5 y PE-16):
+  - `EntidadMovimientoFin.tipo` es `TipoContraparteFin`
+    (`interfaces/movimiento-fin.ts`), un tipo **independiente** de
+    `TipoEntidadLiq` (`interfaces/informe-liq-nuevo.ts`, el de
+    `InformeLiqNuevo.tipo`). Hoy tienen los mismos tres valores, pero no es un
+    alias a propósito: la contraparte de Finanzas va a sumar contrapartes que
+    tienen cuenta y movimientos pero nunca un InformeLiq (el proveedor
+    externo, en B5). Ampliar el tipo del informe diría que se las puede
+    liquidar, que es falso. No volver a declararlo como alias.
+  - **El lado de la cuenta se deriva del sentido, no del tipo de entidad.**
+    `SentidoFin` ('ingreso' | 'egreso'). `ladoDe` (cuentas-finanzas.util),
+    `tipoMovimientoPara` y `motivosAjustePara` (movimiento-fin.util),
+    `presentarSaldo` (cuenta-entidad.util), los textos de `armarLibroCuenta` y
+    los getters `esLadoCobrar` de `CuentaEntidadComponent` y
+    `SaldoSinImputarComponent` reciben o calculan un sentido. El único lugar
+    donde un tipo de entidad se convierte en sentido es
+    `sentidoDeEntidadLiq` (finanzas.util), que recibe un `TipoEntidadLiq`:
+    cuando la contraparte se ensanche, cada caller deja de compilar y tiene
+    que decidir de dónde sale el sentido (en el comprobante, no en el tipo).
+    Excepción: `FinanzasConsultaService.obtenerEntidad` sigue mirando el tipo,
+    porque no decide un sentido sino contra qué colección resolver la entidad.
+  - **Reparto exhaustivo de documentos:** lo que despacha comportamiento según
+    `TipoDocumentoImputable` es un reparto con chequeo `never`
+    (`repartirReversiones`, que usa `MovimientoFinService.anular`): si la
+    unión suma un valor, no compila hasta darle su rama. Lo que filtra un tipo
+    a propósito sigue siendo un filtro, con un comentario que dice qué deja
+    afuera.
 - Imputación con documento generalizado (§9.3):
   `documento: { tipo: 'informeLiq' | 'movimientoFin', id }` y `origen`
   'directa' | 'saldo' | 'compensacion' | 'cierre' | 'devolucion'. Cierres y

@@ -11,7 +11,7 @@ import { fechaBaseAntiguedad } from 'src/app/shared/utils/cuentas-finanzas.util'
 import { fechaComprobanteLegible } from 'src/app/shared/utils/factura-electronica.util';
 import { diasEntreONulo } from 'src/app/shared/utils/fecha.util';
 import {
-  TOLERANCIA_IMPORTE, normalizarValoresFinancieros, redondear2,
+  TOLERANCIA_IMPORTE, normalizarValoresFinancieros, redondear2, sentidoDeEntidadLiq,
 } from 'src/app/shared/utils/finanzas.util';
 import {
   AYUDA_MOTIVO_AJUSTE, DatosAjusteFin, ETIQUETA_MOTIVO_AJUSTE, MotivoAjusteElegible, UMBRAL_CERRAR_DIFERENCIA,
@@ -70,7 +70,7 @@ export class RegistrarAjusteComponent implements OnInit {
   ) {}
 
   ngOnInit(): void {
-    this.motivos = motivosAjustePara(this.entidad.tipo);
+    this.motivos = motivosAjustePara(sentidoDeEntidadLiq(this.entidad.tipo));
     // Por defecto bonificación: incobrable se elige a propósito.
     this.motivo = this.motivoInicial && this.motivos.includes(this.motivoInicial) ? this.motivoInicial : 'bonificacion';
     this.filas = this.informes

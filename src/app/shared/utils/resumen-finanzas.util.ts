@@ -1,10 +1,10 @@
 import { InformeLiqNuevo } from 'src/app/interfaces/informe-liq-nuevo';
-import { MovimientoFin } from 'src/app/interfaces/movimiento-fin';
+import { MovimientoFin, TipoContraparteFin } from 'src/app/interfaces/movimiento-fin';
 import { CuentaEntidadFin, ladoDe } from 'src/app/shared/utils/cuentas-finanzas.util';
 import { esDevolucion } from 'src/app/shared/utils/movimiento-fin.util';
 import { nombreEntidadRef } from 'src/app/shared/utils/entidad-informe.util';
 import { diasEntreONulo, finDeMes } from 'src/app/shared/utils/fecha.util';
-import { esCero, normalizarValoresFinancieros, redondear2 } from 'src/app/shared/utils/finanzas.util';
+import { esCero, normalizarValoresFinancieros, redondear2, sentidoDeEntidadLiq } from 'src/app/shared/utils/finanzas.util';
 
 /** Resumen de Finanzas (F6b) — utils PUROS. Flujo de un mes, evolución de
  *  los últimos meses y alertas. Calculado al consultar (sin agregados).
@@ -125,7 +125,7 @@ export function flujoDelMes(movimientos: MovimientoFin[], mes: string): FlujoMes
         f.cantidadAnticipos++;
       }
       f.retencionesPracticadas += retencionesDe(m);
-    } else if (ladoDe(m.entidad.tipo) === 'cobrar') {
+    } else if (ladoDe(sentidoDeEntidadLiq(m.entidad.tipo)) === 'cobrar') {
       f.ajustesCobrar += m.total;
     } else {
       f.ajustesPagar += m.total;
@@ -179,7 +179,7 @@ export function armarEvolucion(
     const fila = filas.get(mesDe(liq.factura.fecha));
     if (!fila) continue;
     const total = normalizarValoresFinancieros(liq.valoresFinancieros, liq.valores.total).total;
-    if (ladoDe(liq.tipo) === 'cobrar') fila.facturadoCobrar += total;
+    if (ladoDe(sentidoDeEntidadLiq(liq.tipo)) === 'cobrar') fila.facturadoCobrar += total;
     else fila.facturadoPagar += total;
   }
   for (const m of movimientos) {
@@ -213,7 +213,7 @@ export function armarEvolucion(
 // ---------------------------------------------------------------------------
 
 export interface ItemAlerta {
-  tipo: CuentaEntidadFin['tipo'];
+  tipo: TipoContraparteFin;
   idEntidad: string;
   nombre: string;
   importe: number;

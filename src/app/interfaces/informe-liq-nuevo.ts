@@ -2,6 +2,11 @@ import { RefCliente, RefChofer, RefProveedor } from './operacion';
 import { Anulacion } from './anulacion';
 import { InformeOpNuevo } from './informe-op-nuevo';
 
+/** Las tres entidades que pueden ser parte de un InformeLiq. NO incluye las
+ *  contrapartes que sólo existen en Finanzas: un proveedor externo no se
+ *  liquida (ver TipoContraparteFin en interfaces/movimiento-fin.ts). */
+export type TipoEntidadLiq = 'cliente' | 'chofer' | 'proveedor';
+
 /** Informe de liquidación — modelo nuevo (camino paralelo a InformeLiq).
  *  Colección única `informesLiq`: el borrador (ex "proforma") y el emitido
  *  son el MISMO documento en distintos estados — emitir un borrador es una
@@ -13,7 +18,7 @@ import { InformeOpNuevo } from './informe-op-nuevo';
 export interface InformeLiqNuevo {
   idInfLiq: string;
 
-  tipo: 'cliente' | 'chofer' | 'proveedor';
+  tipo: TipoEntidadLiq;
   // Snapshot de la entidad — el mismo objeto que InformeOpNuevo.entidad de
   // los InformeOp que lo componen (copiado tal cual, no re-mapeado).
   entidad: RefCliente | RefChofer | RefProveedor;

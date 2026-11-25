@@ -5,7 +5,7 @@ import { InformeLiqNuevo } from 'src/app/interfaces/informe-liq-nuevo';
 import { Chofer } from 'src/app/interfaces/chofer';
 import { Cliente } from 'src/app/interfaces/cliente';
 import { Proveedor } from 'src/app/interfaces/proveedor';
-import { MovimientoFin, TipoEntidadFin } from 'src/app/interfaces/movimiento-fin';
+import { MovimientoFin, TipoContraparteFin } from 'src/app/interfaces/movimiento-fin';
 import { DbFirestoreService } from 'src/app/servicios/database/db-firestore.service';
 import { toISODateString } from 'src/app/servicios/fechas/date-range.service';
 import { InformeLiqConsultaService } from 'src/app/servicios/informes-liq/informe-liq-consulta.service';
@@ -107,7 +107,7 @@ export class FinanzasConsultaService {
    *  hayan quedado en 0) + el aviso de otros borradores que los eligieron
    *  (F35). Ver armarCompensables. */
   async obtenerCompensables(
-    entidad: { tipo: TipoEntidadFin; id: string },
+    entidad: { tipo: TipoContraparteFin; id: string },
     idInfLiq: string | null,
     idsActuales: string[],
   ): Promise<CompensableFin[]> {
@@ -126,7 +126,7 @@ export class FinanzasConsultaService {
    *  automático; el tipo se filtra en memoria). Incluye borradores,
    *  revertidos y anulados: la pantalla decide qué mostrar. */
   observarCuentaEntidad(
-    tipo: TipoEntidadFin,
+    tipo: TipoContraparteFin,
     idEntidad: string,
   ): Observable<{ informes: ConId<InformeLiqNuevo>[]; movimientos: ConId<MovimientoFin>[] }> {
     const informes$ = this.db.observarPorCampo<InformeLiqNuevo>(this.COL_LIQ, 'entidad.id', idEntidad).pipe(
@@ -144,7 +144,7 @@ export class FinanzasConsultaService {
    *  (clientes / choferes / proveedores) — para una cuenta que todavía no
    *  tiene informes ni movimientos. null si el documento no existe. */
   async obtenerEntidad(
-    tipo: TipoEntidadFin,
+    tipo: TipoContraparteFin,
     id: string,
   ): Promise<{ nombre: string; cuit: number | null; activo: boolean } | null> {
     if (tipo === 'chofer') {

@@ -7,7 +7,7 @@ import { Subject, switchMap, takeUntil } from 'rxjs';
 import Swal from 'sweetalert2';
 import { ConId } from 'src/app/interfaces/conId';
 import { InformeLiqNuevo } from 'src/app/interfaces/informe-liq-nuevo';
-import { EntidadMovimientoFin, TipoEntidadFin } from 'src/app/interfaces/movimiento-fin';
+import { EntidadMovimientoFin, SentidoFin, TipoContraparteFin } from 'src/app/interfaces/movimiento-fin';
 import { AccionListado, ColumnaListado, EventoAccionListado, OrdenListado } from 'src/app/interfaces/tabla-listado';
 import { toISODateString } from 'src/app/servicios/fechas/date-range.service';
 import { FinanzasConsultaService } from 'src/app/servicios/finanzas-nueva/finanzas-consulta.service';
@@ -21,7 +21,7 @@ import {
 import { CuentaEntidadFin, ladoDe } from 'src/app/shared/utils/cuentas-finanzas.util';
 import { nombreEntidadRef } from 'src/app/shared/utils/entidad-informe.util';
 import { fechaComprobanteLegible } from 'src/app/shared/utils/factura-electronica.util';
-import { TRAMOS_ANTIGUEDAD } from 'src/app/shared/utils/finanzas.util';
+import { TRAMOS_ANTIGUEDAD, sentidoDeEntidadLiq } from 'src/app/shared/utils/finanzas.util';
 import { MotivoAjusteElegible, UMBRAL_CERRAR_DIFERENCIA } from 'src/app/shared/utils/movimiento-fin.util';
 import { AccionesMovimientoService } from '../acciones-movimiento.service';
 import { FilaMovimiento, accionesMovimientos, columnasMovimientos } from '../listado-movimientos';
@@ -31,7 +31,7 @@ import { RegistrarAjusteComponent } from '../modales/registrar-ajuste/registrar-
 
 type FilaComprobante = FilaComprobanteCuenta<ConId<InformeLiqNuevo>>;
 
-const TIPOS_VALIDOS: readonly TipoEntidadFin[] = ['cliente', 'chofer', 'proveedor'];
+const TIPOS_VALIDOS: readonly TipoContraparteFin[] = ['cliente', 'chofer', 'proveedor'];
 
 const ETIQUETA_ESTADO: Readonly<Record<InformeLiqNuevo['estado'], string>> = {
   borrador: 'Borrador',
@@ -66,7 +66,7 @@ const ETIQUETA_ESTADO: Readonly<Record<InformeLiqNuevo['estado'], string>> = {
 })
 export class CuentaEntidadComponent implements OnInit, OnDestroy {
 
-  tipo: TipoEntidadFin = 'cliente';
+  tipo: TipoContraparteFin = 'cliente';
   idEntidad = '';
   nombre = '';
   cuit: number | null = null;
@@ -132,8 +132,14 @@ export class CuentaEntidadComponent implements OnInit, OnDestroy {
     return this.consulta.filtrosCuentaEntidad;
   }
 
-  get esCliente(): boolean {
-    return this.tipo === 'cliente';
+  get sentido(): SentidoFin {
+    return sentidoDeEntidadLiq(this.tipo);
+  }
+
+  /** La cuenta está del lado que cobra (nos deben): decide los textos de la
+   *  pantalla. Sale del sentido, no del tipo de contraparte. */
+  get esLadoCobrar(): boolean {
+    return ladoDe(this.sentido) === 'cobrar';
   }
 
   ngOnInit(): void {
@@ -142,7 +148,7 @@ export class CuentaEntidadComponent implements OnInit, OnDestroy {
     this.route.paramMap
       .pipe(
         switchMap(params => {
-          const tipo = params.get('tipo') as TipoEntidadFin;
+          const tipo = params.get('tipo') as TipoContraparteFin;
           this.idEntidad = params.get('id') ?? '';
           this.tipo = TIPOS_VALIDOS.includes(tipo) ? tipo : 'cliente';
           this.error = TIPOS_VALIDOS.includes(tipo) && this.idEntidad ? null : 'Cuenta inválida.';
@@ -251,7 +257,7 @@ export class CuentaEntidadComponent implements OnInit, OnDestroy {
 
   /** Saldo en palabras y con color según el lado (F5c). */
   presentar(saldo: number): SaldoPresentado {
-    return presentarSaldo(saldo, this.tipo);
+    return presentarSaldo(saldo, this.sentido);
   }
 
   /** Etiqueta de color por tipo de línea del Mayor (F5c). */
@@ -334,7 +340,7 @@ export class CuentaEntidadComponent implements OnInit, OnDestroy {
       idEntidad: this.idEntidad,
       nombre: this.nombre,
       cuit: this.cuit ?? 0,
-      lado: ladoDe(this.tipo),
+      lado: ladoDe(this.sentido),
       saldoFacturado: this.resumen.saldoFacturado,
       cantidadFacturados: this.resumen.cantidadFacturados,
       saldoMas60: 0,
@@ -471,7 +477,7 @@ export class CuentaEntidadComponent implements OnInit, OnDestroy {
       { key: 'total', label: 'Total', valor: f => f.total, orden: f => f.total, tipo: 'moneda' },
       { key: 'compensado', label: 'Compensado', valor: f => f.compensado, orden: f => f.compensado, tipo: 'moneda' },
       {
-        key: 'cobrado', label: this.esCliente ? 'Cobrado' : 'Pagado', valor: f => f.cobrado, orden: f => f.cobrado,
+        key: 'cobrado', label: this.esLadoCobrar ? 'Cobrado' : 'Pagado', valor: f => f.cobrado, orden: f => f.cobrado,
         tipo: 'moneda',
       },
       { key: 'ajustado', label: 'Ajustado', valor: f => f.ajustado, orden: f => f.ajustado, tipo: 'moneda' },

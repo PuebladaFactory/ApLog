@@ -1,11 +1,21 @@
-import { EstadoFinancieroLiq, ValoresFinancierosLiq } from 'src/app/interfaces/informe-liq-nuevo';
-import { MedioMovimientoFin } from 'src/app/interfaces/movimiento-fin';
+import { EstadoFinancieroLiq, TipoEntidadLiq, ValoresFinancierosLiq } from 'src/app/interfaces/informe-liq-nuevo';
+import { MedioMovimientoFin, SentidoFin } from 'src/app/interfaces/movimiento-fin';
 
 /** Utils PUROS del Frente Finanzas (sin Firestore ni Angular).
  *  Importes: siempre redondeados a centavos y comparados con tolerancia —
  *  nunca igualdad exacta de flotantes (el módulo viejo fallaba por eso).
  *  Fechas de negocio: strings 'YYYY-MM-DD', sin new Date(string) (en
  *  Argentina corre el día). Diseño: claude/diseno-finanzas.md. */
+
+/** Para las tres entidades del informe el sentido SÍ se deduce del tipo: un
+ *  cliente nos debe, un chofer o un proveedor nos cobran. Para la contraparte
+ *  que llega en B5 no se deduce — lo declara su comprobante (PE-4). Es el
+ *  ÚNICO lugar de Finanzas donde el tipo de entidad se convierte en sentido:
+ *  el lado de la cuenta, el tipo de movimiento, los textos del saldo y los
+ *  motivos de ajuste salen del sentido. */
+export function sentidoDeEntidadLiq(tipo: TipoEntidadLiq): SentidoFin {
+  return tipo === 'cliente' ? 'ingreso' : 'egreso';
+}
 
 /** Medio centavo: por debajo, un importe se considera cero. */
 export const TOLERANCIA_IMPORTE = 0.005;

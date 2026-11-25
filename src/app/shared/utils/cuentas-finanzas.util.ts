@@ -1,9 +1,10 @@
 import { InformeLiqNuevo } from 'src/app/interfaces/informe-liq-nuevo';
-import { MovimientoFin, TipoEntidadFin } from 'src/app/interfaces/movimiento-fin';
+import { MovimientoFin, SentidoFin, TipoContraparteFin } from 'src/app/interfaces/movimiento-fin';
 import { nombreEntidadRef } from 'src/app/shared/utils/entidad-informe.util';
 import { diasEntreONulo } from 'src/app/shared/utils/fecha.util';
 import {
-  TRAMOS_ANTIGUEDAD, TramoAntiguedad, esCero, normalizarValoresFinancieros, redondear2, tramoAntiguedad,
+  TRAMOS_ANTIGUEDAD, TramoAntiguedad, esCero, normalizarValoresFinancieros, redondear2, sentidoDeEntidadLiq,
+  tramoAntiguedad,
 } from 'src/app/shared/utils/finanzas.util';
 
 /** Cuentas por entidad del Frente Finanzas — cuenta corriente CALCULADA al
@@ -11,8 +12,8 @@ import {
  *  recibe los documentos abiertos y devuelve una fila por entidad.
  *  Diseño: claude/diseno-finanzas.md §4.3, §4.5. */
 
-/** A cobrar: clientes (nos deben). A pagar: choferes y proveedores (les
- *  debemos). */
+/** A cobrar: lo que nos deben (sentido 'ingreso': hoy, clientes). A pagar:
+ *  lo que les debemos (sentido 'egreso': hoy, choferes y proveedores). */
 export type LadoCuenta = 'cobrar' | 'pagar';
 
 /** Antigüedad a partir de la cual el saldo se muestra como "+60 días". Sin
@@ -23,7 +24,7 @@ export const DIAS_ALERTA_ANTIGUEDAD = 60;
 export interface CuentaEntidadFin {
   /** `${tipo}_${idEntidad}` — clave única (sin colisiones entre tipos). */
   clave: string;
-  tipo: TipoEntidadFin;
+  tipo: TipoContraparteFin;
   idEntidad: string;
   nombre: string;
   cuit: number;
@@ -73,8 +74,9 @@ export function tramosEnCero(): Record<TramoAntiguedad, number> {
   return { '0-30': 0, '31-60': 0, '61-90': 0, '90+': 0 };
 }
 
-export function ladoDe(tipo: TipoEntidadFin): LadoCuenta {
-  return tipo === 'cliente' ? 'cobrar' : 'pagar';
+/** El lado sale del sentido, no del tipo de contraparte (PE-4). */
+export function ladoDe(sentido: SentidoFin): LadoCuenta {
+  return sentido === 'ingreso' ? 'cobrar' : 'pagar';
 }
 
 /** Fecha desde la que se cuenta la antigüedad de un InformeLiq: la de la
@@ -100,12 +102,12 @@ export function armarCuentas(
   /** Acumuladores del promedio ponderado por cuenta: Σ saldo × días y Σ saldo. */
   const ponderado = new Map<string, { suma: number; base: number }>();
 
-  const cuentaDe = (tipo: TipoEntidadFin, id: string, nombre: string, cuit: number): CuentaEntidadFin => {
+  const cuentaDe = (tipo: TipoContraparteFin, id: string, nombre: string, cuit: number): CuentaEntidadFin => {
     const clave = `${tipo}_${id}`;
     let cuenta = mapa.get(clave);
     if (!cuenta) {
       cuenta = {
-        clave, tipo, idEntidad: id, nombre, cuit, lado: ladoDe(tipo),
+        clave, tipo, idEntidad: id, nombre, cuit, lado: ladoDe(sentidoDeEntidadLiq(tipo)),
         saldoFacturado: 0, cantidadFacturados: 0, saldoMas60: 0, tramos: tramosEnCero(), diasMasAntiguo: null,
         diasPromedio: null, saldoVencido: 0, cantidadCriticas: 0,
         sinFacturar: 0, cantidadSinFacturar: 0, saldoAFavor: 0, neto: 0,

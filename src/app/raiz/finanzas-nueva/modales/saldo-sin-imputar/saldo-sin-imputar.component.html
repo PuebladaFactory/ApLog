@@ -38,7 +38,7 @@
   @if (modo === 'cerrar') {
     <p class="text-muted small">
       Un ajuste (AJ) da por terminado el saldo sin que se mueva plata:
-      {{ esCliente ? 'el cliente no va a usar su saldo a favor.' : 'el anticipo o préstamo no se va a recuperar.' }}
+      {{ esLadoCobrar ? 'el cliente no va a usar su saldo a favor.' : 'el anticipo o préstamo no se va a recuperar.' }}
     </p>
     <div class="row g-3">
       <div class="col-md-4">

@@ -18,7 +18,7 @@ import { CuentaEntidadFin, LadoCuenta, fechaBaseAntiguedad } from 'src/app/share
 import { fechaComprobanteLegible } from 'src/app/shared/utils/factura-electronica.util';
 import { diasEntreONulo } from 'src/app/shared/utils/fecha.util';
 import {
-  distribuirFifo, esCero, normalizarValoresFinancieros, redondear2, TOLERANCIA_IMPORTE,
+  distribuirFifo, esCero, normalizarValoresFinancieros, redondear2, sentidoDeEntidadLiq, TOLERANCIA_IMPORTE,
 } from 'src/app/shared/utils/finanzas.util';
 import {
   DatosMovimientoFin, ETIQUETA_MEDIO, normalizarDatosMovimiento, tipoMovimientoPara, validarDatosMovimiento,
@@ -276,7 +276,7 @@ export class RegistrarMovimientoComponent implements OnInit {
   private armarDatos(): DatosMovimientoFin | null {
     if (!this.entidad) return null;
     return {
-      tipo: tipoMovimientoPara(this.entidad.tipo),
+      tipo: tipoMovimientoPara(sentidoDeEntidadLiq(this.entidad.tipo)),
       entidad: this.entidad,
       fecha: this.fecha,
       concepto: this.concepto,

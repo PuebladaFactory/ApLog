@@ -16,7 +16,8 @@ import {
   DatosAjusteFin, DatosCierreSaldo, DatosDevolucion, DatosMovimientoFin, ETIQUETA_MOTIVO_AJUSTE, ETIQUETA_TIPO_MOVIMIENTO,
   ImputacionSolicitada, acumularImputaciones, acumuladoDeMovimiento, armarAjuste, armarCierreSaldo, armarDevolucion,
   armarImputacion, armarMovimiento, imputacionSobreMovimiento, normalizarCierreSaldo, normalizarDatosAjuste,
-  normalizarDatosMovimiento, normalizarDevolucion, normalizarSolicitudes, quitarImputacionesDe, reversionesDe,
+  normalizarDatosMovimiento, normalizarDevolucion, normalizarSolicitudes, quitarImputacionesDe, repartirReversiones,
+  reversionesDe,
   tipoDevolucionDe, validarAnulable, validarCierreSaldo, validarDatosAjuste, validarDatosMovimiento,
   validarDevolucion, validarDocumentoImputable, validarImporteAjuste, validarImputacionSaldo,
 } from 'src/app/shared/utils/movimiento-fin.util';
@@ -338,12 +339,14 @@ export class MovimientoFinService {
         if (error) throw new Error(error);
 
         const reversiones = reversionesDe(mov.imputaciones ?? []);
-        const leidos = await Promise.all(reversiones.filter(rev => rev.tipo === 'informeLiq').map(async rev => ({
+        // Reparto exhaustivo por tipo de documento (PE-16): un tipo nuevo no compila sin su rama.
+        const reparto = repartirReversiones(reversiones);
+        const leidos = await Promise.all(reparto.informeLiq.map(async rev => ({
           rev,
           liq: await this.db.leerEnTransaccion<InformeLiqNuevo>(tx, this.COL_LIQ, rev.idDocumento),
         })));
         // F7b: un cierre de saldo o una devolución apuntan a OTRO movimiento.
-        const originales = await Promise.all(reversiones.filter(rev => rev.tipo === 'movimientoFin').map(async rev => ({
+        const originales = await Promise.all(reparto.movimientoFin.map(async rev => ({
           rev,
           orig: await this.db.leerEnTransaccion<MovimientoFin>(tx, this.COLECCION, rev.idDocumento),
         })));

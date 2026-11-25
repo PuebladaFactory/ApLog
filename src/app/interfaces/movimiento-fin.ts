@@ -1,5 +1,4 @@
 import { Anulacion } from './anulacion';
-import { InformeLiqNuevo } from './informe-liq-nuevo';
 
 /** Movimiento financiero — camino nuevo del Frente Finanzas. Colección
  *  `movimientosFin` (paralela a `movimientos` del módulo viejo, que queda
@@ -51,7 +50,16 @@ export interface MovimientoFin {
 }
 
 export type TipoMovimientoFin = 'cobro' | 'pago' | 'ajuste';
-export type TipoEntidadFin = InformeLiqNuevo['tipo'];
+/** Contrapartes posibles de un movimiento financiero. Hoy coincide con
+ *  TipoEntidadLiq, pero es un tipo INDEPENDIENTE a propósito: en B5 suma
+ *  'proveedorExterno', que tiene cuenta corriente y movimientos pero nunca
+ *  un InformeLiq. No volver a declararlo como alias del tipo del informe. */
+export type TipoContraparteFin = 'cliente' | 'chofer' | 'proveedor';
+/** Sentido de la plata respecto de la empresa: 'ingreso' (nos deben / nos
+ *  pagan) o 'egreso' (les debemos / les pagamos). El lado de la cuenta y el
+ *  tipo de movimiento se derivan del sentido, nunca del tipo de contraparte
+ *  (ver sentidoDeEntidadLiq en shared/utils/finanzas.util.ts). */
+export type SentidoFin = 'ingreso' | 'egreso';
 export type ConceptoMovimientoFin = 'normal' | 'anticipo' | 'prestamo';
 export type MotivoAjusteFin = 'incobrable' | 'bonificacion' | 'redondeo' | 'apertura' | 'otro';
 export type TipoMedioFin = 'efectivo' | 'transferencia' | 'cheque' | 'echeq' | 'retencion' | 'otro';
@@ -66,7 +74,7 @@ export const PREFIJO_MOVIMIENTO_FIN: Readonly<Record<TipoMovimientoFin, string>>
 };
 
 export interface EntidadMovimientoFin {
-  tipo: TipoEntidadFin;
+  tipo: TipoContraparteFin;
   id: string;
   razonSocial: string;              // chofer: "Apellido Nombre"
   cuit: number;

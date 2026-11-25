@@ -62,6 +62,7 @@ export class AccionesMovimientoService {
   /** Pide el motivo (obligatorio) y delega en MovimientoFinService.anular. */
   async anular(m: ConId<MovimientoFin>, alProcesar?: (procesando: boolean) => void): Promise<void> {
     const tipo = ETIQUETA_TIPO_MOVIMIENTO[m.tipo].toLowerCase();
+    // Filtro a propósito: cuenta sólo documentos 'informeLiq'; los 'movimientoFin' (espejos F7b) no son comprobantes.
     const comprobantes = new Set(m.imputaciones.filter(i => i.documento.tipo === 'informeLiq').map(i => i.documento.id)).size;
     const origen = movimientoOrigenDe(m);
     const r = await Swal.fire({

@@ -1,12 +1,12 @@
 import { InformeLiqNuevo, ValoresFinancierosLiq } from 'src/app/interfaces/informe-liq-nuevo';
 import {
   ConceptoMovimientoFin, EntidadMovimientoFin, EstadoMovimientoFin, ImpuestoRetencionFin, ImputacionFin,
-  MedioMovimientoFin, MotivoAjusteFin, MovimientoFin, OrigenImputacionFin, TipoDocumentoImputable, TipoEntidadFin,
+  MedioMovimientoFin, MotivoAjusteFin, MovimientoFin, OrigenImputacionFin, SentidoFin, TipoDocumentoImputable,
   TipoMedioFin, TipoMovimientoFin,
 } from 'src/app/interfaces/movimiento-fin';
 import { diasEntre, esFechaNegocio } from 'src/app/shared/utils/fecha.util';
 import {
-  AcumuladoFinanciero, esCero, importesIguales, redondear2, totalMedios, TOLERANCIA_IMPORTE,
+  AcumuladoFinanciero, esCero, importesIguales, redondear2, sentidoDeEntidadLiq, totalMedios, TOLERANCIA_IMPORTE,
 } from 'src/app/shared/utils/finanzas.util';
 
 /** Armado y validación PUROS de movimientos de Finanzas (sin Firestore ni
@@ -40,9 +40,10 @@ export const ETIQUETA_MEDIO: Readonly<Record<TipoMedioFin, string>> = {
   otro: 'Otro',
 };
 
-/** Cliente → cobro (plata que entra); chofer/proveedor → pago. */
-export function tipoMovimientoPara(tipoEntidad: TipoEntidadFin): 'cobro' | 'pago' {
-  return tipoEntidad === 'cliente' ? 'cobro' : 'pago';
+/** Ingreso → cobro (plata que entra); egreso → pago. Sale del sentido, no
+ *  del tipo de contraparte (PE-4). */
+export function tipoMovimientoPara(sentido: SentidoFin): 'cobro' | 'pago' {
+  return sentido === 'ingreso' ? 'cobro' : 'pago';
 }
 
 /** Medio listo para persistir: importe redondeado, textos recortados y en
@@ -83,8 +84,9 @@ export function normalizarDatosMovimiento(d: DatosMovimientoFin): DatosMovimient
  *  en la transacción). Recibe datos YA normalizados. Devuelve el mensaje de
  *  error o null. */
 export function validarDatosMovimiento(d: DatosMovimientoFin, hoy: string): string | null {
-  if (d.tipo !== tipoMovimientoPara(d.entidad.tipo)) {
-    return d.entidad.tipo === 'cliente'
+  const sentido = sentidoDeEntidadLiq(d.entidad.tipo);
+  if (d.tipo !== tipoMovimientoPara(sentido)) {
+    return sentido === 'ingreso'
       ? 'A un cliente se le registra un cobro, no un pago.'
       : 'A un chofer o proveedor se le registra un pago, no un cobro.';
   }
@@ -379,7 +381,8 @@ export interface ReversionDocumento {
  *  varias imputaciones del movimiento: la directa y las de saldo
  *  posteriores). Orden de aparición. El servicio decide por `tipo`: a un
  *  InformeLiq le devuelve el saldo; a un movimiento (F7b) le quita la
- *  imputación espejo. */
+ *  imputación espejo. No filtra por tipo: devuelve las de todos los tipos
+ *  y las reparte repartirReversiones. */
 export function reversionesDe(imputaciones: ImputacionFin[]): ReversionDocumento[] {
   const porDocumento = new Map<string, ReversionDocumento>();
   for (const i of imputaciones) {
@@ -396,6 +399,29 @@ export function reversionesDe(imputaciones: ImputacionFin[]): ReversionDocumento
     }
   }
   return [...porDocumento.values()].filter(r => !esCero(r.importe));
+}
+
+export interface RepartoReversiones {
+  informeLiq: ReversionDocumento[];
+  movimientoFin: ReversionDocumento[];
+}
+
+/** Reversiones de `anular`, repartidas por tipo de documento (PE-16):
+ *  informeLiq → se le devuelve el saldo al informe; movimientoFin (F7b) → se
+ *  le quita la imputación espejo al movimiento original. Reparto EXHAUSTIVO:
+ *  si TipoDocumentoImputable suma un valor, no compila hasta darle su rama
+ *  (antes eran dos filter por igualdad, y una reversión de un tipo nuevo se
+ *  salteaba en silencio). Conserva el orden de aparición dentro de cada tipo. */
+export function repartirReversiones(reversiones: ReversionDocumento[]): RepartoReversiones {
+  const reparto: RepartoReversiones = { informeLiq: [], movimientoFin: [] };
+  for (const rev of reversiones) {
+    switch (rev.tipo) {
+      case 'informeLiq': reparto.informeLiq.push(rev); break;
+      case 'movimientoFin': reparto.movimientoFin.push(rev); break;
+      default: rev.tipo satisfies never;
+    }
+  }
+  return reparto;
 }
 
 // ---------------------------------------------------------------------------
@@ -477,10 +503,11 @@ export interface DatosAjusteFin {
   observaciones: string;
 }
 
-/** Motivos permitidos por tipo de entidad: incobrable solo para clientes
- *  (lo que nos deben); bonificación, redondeo y otro para todos. */
-export function motivosAjustePara(tipoEntidad: TipoEntidadFin): MotivoAjusteElegible[] {
-  return tipoEntidad === 'cliente'
+/** Motivos permitidos según el sentido: incobrable solo del lado que cobra
+ *  (un incobrable es plata que no vamos a cobrar); bonificación, redondeo y
+ *  otro para todos. */
+export function motivosAjustePara(sentido: SentidoFin): MotivoAjusteElegible[] {
+  return sentido === 'ingreso'
     ? ['incobrable', 'bonificacion', 'redondeo', 'otro']
     : ['bonificacion', 'redondeo', 'otro'];
 }
@@ -506,7 +533,7 @@ export function normalizarDatosAjuste(d: DatosAjusteFin): DatosAjusteFin {
  *  datos YA normalizados. Devuelve el mensaje de error o null. */
 export function validarDatosAjuste(d: DatosAjusteFin, hoy: string): string | null {
   if (!d.entidad?.id) return 'Falta la entidad.';
-  if (!motivosAjustePara(d.entidad.tipo).includes(d.motivo)) {
+  if (!motivosAjustePara(sentidoDeEntidadLiq(d.entidad.tipo)).includes(d.motivo)) {
     return d.motivo === 'incobrable'
       ? 'Incobrable es solo para clientes (lo que nos deben).'
       : 'Motivo de ajuste inválido.';
@@ -600,7 +627,8 @@ type MovimientoConSaldo = Pick<MovimientoFin, 'estado' | 'numero' | 'tipo' | 'fe
 
 /** Imputación propia de un cierre / devolución hacia el movimiento
  *  original (las espejo del original, origen 'cierre' | 'devolucion',
- *  también apuntan a un movimiento pero NO cuentan). */
+ *  también apuntan a un movimiento pero NO cuentan). Filtro a propósito:
+ *  selecciona sólo documentos 'movimientoFin'; los 'informeLiq' quedan afuera. */
 function esImputacionSobreSaldo(i: ImputacionFin): boolean {
   return i.documento.tipo === 'movimientoFin' && i.origen !== 'cierre' && i.origen !== 'devolucion';
 }

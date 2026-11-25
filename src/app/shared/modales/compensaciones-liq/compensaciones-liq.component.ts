@@ -1,7 +1,6 @@
 import { Component, Input, OnInit } from '@angular/core';
 import { NgbActiveModal } from '@ng-bootstrap/ng-bootstrap';
-import { CompensacionLiq } from 'src/app/interfaces/informe-liq-nuevo';
-import { TipoEntidadFin } from 'src/app/interfaces/movimiento-fin';
+import { CompensacionLiq, TipoEntidadLiq } from 'src/app/interfaces/informe-liq-nuevo';
 import { FinanzasConsultaService } from 'src/app/servicios/finanzas-nueva/finanzas-consulta.service';
 import {
   CompensableFin, ETIQUETA_CONCEPTO_COMPENSACION, MAX_COMPENSACIONES, errorNeto, totalCompensacionesDe,
@@ -31,7 +30,7 @@ interface FilaCompensable {
 })
 export class CompensacionesLiqComponent implements OnInit {
 
-  @Input() tipo!: TipoEntidadFin;
+  @Input() tipo!: TipoEntidadLiq;
   @Input() idEntidad!: string;
   @Input() nombreEntidad = '';
   /** null = informe nuevo (todavía no existe). */
