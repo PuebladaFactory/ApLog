@@ -387,6 +387,7 @@ tocan tipos que propagan, el resto son agregados.
 | # | Bloque | Qué deja |
 |---|---|---|
 | **B1** | Separación de tipos, sin ensanchar | Rompe el alias: `TipoEntidadLiq` (informe) y `TipoContraparteFin` (Finanzas) declarados aparte, con los mismos tres valores por ahora, y cada sitio clasificado en uno de los dos. `SentidoFin` + `sentidoDeEntidadLiq`, y **toda la clase de §10.1** deja de deducir el lado del tipo de entidad. Reparto de `anular` exhaustivo (PE-16). Cero cambios de comportamiento y cero código muerto |
+| **B1b** | Identidad del documento imputable | Las imputaciones pasan a identificarse por `tipo + id`, no sólo por `id`: `reversionesDe`, `quitarImputacionesDe` e `idsDocumentos` (§10.3). Mecánico y no-op con los ids de hoy. Va antes del ensanche, no con él |
 | **B2** | Catálogo de categorías | `CategoriaComprobante` + servicio, patrón `CategoriaDocumentacion`. Reglas, fixture y `matrizBase` juntos. Pantalla de ABM del catálogo |
 | **B3** | Proveedores externos | Interfaz, servicio, factory, ABM y listado. Reglas, fixture y `matrizBase` |
 | **B4** | Comprobantes | Interfaz con el bloque fiscal, factory, alta / edición / anulación con el invariante de totales y la unicidad por entidad. Listado con filtros por período y categoría |
@@ -451,6 +452,34 @@ deduzca el sentido de la contraparte:
 | `RegistrarMovimientoComponent` → `tipoMovimientoPara(this.entidad.tipo)` | Del comprobante elegido, o de la elección del usuario si no imputa | B5 |
 | `validarDatosMovimiento` → `tipoMovimientoPara(d.entidad.tipo)` | Regla nueva: el tipo de movimiento tiene que coincidir con el sentido de los documentos que imputa | B5 |
 
+### 10.3 Precondición dura de B5: imputaciones que se identifican sólo por `documento.id`
+
+Hallazgo del cierre de B1, y la razón de que exista B1b. Hoy no rompe nada porque los ids son
+automáticos de Firestore y no colisionan entre colecciones. Rompe **en el momento exacto en
+que aparece un tercer tipo de documento**, y más todavía si la apertura de la migración crea
+`saldoInicial` con el id de la entidad:
+
+| Pieza | Qué hace hoy | Qué pasaría con ids repetidos entre colecciones |
+|---|---|---|
+| `reversionesDe` | Agrupa sólo por id y se queda con el `tipo` de la primera imputación | Fusiona dos documentos de distinto tipo en una reversión con el tipo equivocado |
+| `quitarImputacionesDe` | Borra toda imputación con ese id | Borra la del otro documento |
+| `idsDocumentos` (para `array-contains`) | Guarda ids sin tipo | Trae documentos del tipo equivocado |
+
+No confunden tipos: `armarHistoriaComprobante` (compara contra `liq.idInfLiq`) y los filtros de
+`compensacion.util` (los cubre el origen `'compensacion'`, que sólo existe sobre `informeLiq`).
+
+**Se arregla antes del ensanche, no junto con él** — misma lógica que el reparto exhaustivo de
+`anular` (PE-16): la guarda va primero, para que la cosa contra la que guarda no pueda entrar
+sin ella. Por eso es B1b y no parte de B5.
+
+### 10.4 Para revisar en B5 — `obtenerCompensables`
+
+B1 lo clasificó como `TipoContraparteFin`, junto con los otros dos parámetros de
+`FinanzasConsultaService`. Probablemente esté mal: los compensables son anticipos que se
+aplican a una **liquidación**, y un proveedor externo no tiene liquidación, así que su
+parámetro debería ser `TipoEntidadLiq`. No se cambió en B1 porque no es un no-op y porque
+el frente de compensaciones puede hacer desaparecer la función entera. Revisarlo ahí.
+
 **El checklist de migración de este frente se escribe en B8, no después.** Si queda para
 cuando llegue el corte, este frente crea deuda nueva justo antes de la migración — que es
 exactamente lo que ya costó cinco entradas falsas en el frente anterior.
@@ -477,6 +506,12 @@ exactamente lo que ya costó cinco entradas falsas en el frente anterior.
 - Dos reportes de PASO 0 sobre el mismo código dieron números distintos (advertencias del build
   y cantidad de callers) porque uno salió de un chat con otro árbol de trabajo. **Los números
   los da el árbol donde se va a aplicar el cambio**, y no se escriben en la instrucción.
-- B1 queda listo para instruir.
+- **B1 cerrado y verificado (2026-11-24).** `TipoEntidadFin` no existe más; `TipoEntidadLiq` y
+  `TipoContraparteFin` declarados aparte con los mismos tres valores; `SentidoFin` +
+  `sentidoDeEntidadLiq` en `finanzas.util`; la clase entera de §10.1 convertida; reparto
+  exhaustivo de `anular` (`repartirReversiones`, con interfaz propia). Build con las mismas
+  advertencias; tests 422 → 431. Las tres mutaciones fallaron como debían.
+- Del cierre de B1 sale **B1b** (§10.3) y la revisión de `obtenerCompensables` (§10.4).
+- B2 queda listo para instruir, después de B1b.
 - El frente de recálculo de tarifas cierra primero, con sus pruebas: un cambio verificado no se
   mezcla con uno sin verificar en la misma pasada.
