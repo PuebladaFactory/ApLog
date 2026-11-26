@@ -109,7 +109,7 @@ fecha del corte.
 | **PE-5** | **`TipoEntidadFin` deja de ser alias de `InformeLiqNuevo['tipo']`.** Hoy lo es, así que ampliarlo diría que un `InformeLiq` puede ser de un proveedor externo, que es falso. Se separan: `TipoEntidadLiq` (el del informe) y `TipoContraparteFin` (el de Finanzas). **La separación de nombres va en B1; el cuarto valor se agrega en B5**, cuando ya existe el comprobante que da el sentido. Ensancharlo antes deja cinco sitios sin respuesta posible y la única forma de compilar sería una rama que lanza en runtime: eso es una mina, no una guarda. Con los nombres separados, el ensanche de B5 es una línea y el compilador frena exactamente donde hay que decidir. |
 | **PE-6** | **`TipoDocumentoImputable` suma `'comprobanteExterno'`, en B5.** Tenía que crecer igual para `'saldoInicial'` de la apertura de la migración: se hace una vez y se recorren sus consumidores una vez. No se agrega antes porque sus consumidores son filtros por igualdad, no `switch`: agregarlo sin el comprobante no rompería nada y pasaría desapercibido (ver PE-16). |
 | **PE-7** | **Los impuestos del comprobante son una lista abierta**, no campos fijos. Fundamento en §5.1. |
-| **PE-8** | **Categorías: catálogo editable con snapshot congelado**, patrón `CategoriaDocumentacion` (`idCategoria` estable + `titulo` congelado en el comprobante). Un solo nivel. El usuario crea las suyas; se entrega con semilla. |
+| **PE-8** | **Categorías: catálogo editable con snapshot congelado**, patrón `CategoriaDocumentacion`: id de documento estable + el texto congelado en quien la usa. **Nombres, corregidos contra el precedente (2026-11-26):** el catálogo tiene **`nombre`**; lo que congelan el proveedor externo y el comprobante se llama **`categoria`**. Un solo nivel. El usuario crea las suyas con el uso; su Excel no tiene ninguna clasificación que importar, así que se arranca con la semilla de §9.3 cargada a mano. |
 | **PE-9** | **La categoría va en el comprobante**, con la de la entidad como valor por defecto. El mecánico cobra mano de obra y repuestos; el contador cobra honorarios y además paga un impuesto. |
 | **PE-10** | **Periodicidad descriptiva en la entidad + `periodo` y `naturaleza` en el comprobante.** Sin tercer objeto (una "obligación recurrente"). Fundamento en §5.3. |
 | **PE-11** | **La razón social se congela en el comprobante**, no se lee de la entidad. Previsto para el registro de razones sociales múltiples del frente de Facturación, sin construirlo acá. |
@@ -465,8 +465,29 @@ que aparece un tercer tipo de documento**, y más todavía si la apertura de la 
 | `quitarImputacionesDe` | Borra toda imputación con ese id | Borra la del otro documento |
 | `idsDocumentos` (para `array-contains`) | Guarda ids sin tipo | Trae documentos del tipo equivocado |
 
-No confunden tipos: `armarHistoriaComprobante` (compara contra `liq.idInfLiq`) y los filtros de
-`compensacion.util` (los cubre el origen `'compensacion'`, que sólo existe sobre `informeLiq`).
+**Corregido en B1b:** la versión anterior de esta sección decía que `armarHistoriaComprobante`
+no confundía tipos. Era falso — compara sólo `documento.id` contra `liq.idInfLiq`, así que se
+confundiría con la misma colisión. Apareció en el barrido de B1b y no en el de B1: una premisa
+tomada de una auditoría propia sigue siendo una inferencia. Los filtros de `compensacion.util`
+sí estaban cubiertos por el origen `'compensacion'`, que sólo existe sobre `informeLiq`, y aun
+así se pasaron a `mismoDocumento` para que la identidad tenga una sola definición.
+
+**Estado: hecho en B1b (2026-11-26).** `reversionesDe`, `quitarImputacionesDe`,
+`armarHistoriaComprobante` y los filtros de `compensacion.util` identifican con
+`mismoDocumento` (tipo + id). Sin cambios en lo que se escribe a Firestore.
+
+### 10.3.1 Lo que B1b dejó abierto: `idsDocumentos` no tiene ningún lector
+
+Relevado en B1b. Es un campo persistido de primer nivel en cada documento de `movimientosFin`,
+lo escriben cinco constructores de `movimiento-fin.util` (`armarMovimiento`,
+`acumularImputaciones`, `armarAjuste`, `armarCierreSaldo`, `armarDevolucion`), y **no hay una
+sola consulta `array-contains`** en `src`, en `functions/src` ni en `firestore.indexes.json`.
+El comentario que lo justificaba describía una intención, no un uso.
+
+En B5 se decide una de dos: aparece el lector para el que fue pensado, o se retira. Retirarlo
+cambia lo que se escribe, así que iría con la apertura de la migración y no suelto. Mientras
+tanto se escribe en cada movimiento — almacenamiento, que es el recurso que este proyecto
+mira, gastado en un campo que nadie lee.
 
 **Se arregla antes del ensanche, no junto con él** — misma lógica que el reparto exhaustivo de
 `anular` (PE-16): la guarda va primero, para que la cosa contra la que guarda no pueda entrar
@@ -512,6 +533,18 @@ exactamente lo que ya costó cinco entradas falsas en el frente anterior.
   exhaustivo de `anular` (`repartirReversiones`, con interfaz propia). Build con las mismas
   advertencias; tests 422 → 431. Las tres mutaciones fallaron como debían.
 - Del cierre de B1 sale **B1b** (§10.3) y la revisión de `obtenerCompensables` (§10.4).
-- B2 queda listo para instruir, después de B1b.
+- **B1b cerrado y verificado (2026-11-26).** `mismoDocumento` como única definición de
+  identidad, en `reversionesDe`, `quitarImputacionesDe`, `armarHistoriaComprobante` y los
+  filtros de `compensacion.util`. Nada de lo que se escribe a Firestore cambió de forma. Tests
+  431 → 436. Las dos mutaciones fallaron como debían. Dejó abierto §10.3.1.
+- **B2 cerrado y verificado (2026-11-26).** Colección `categoriasComprobante` mapeada a
+  `'finanzas'` en `moduloDe()`, servicio con el patrón de `NoDisponibilidadService` (lo
+  arrancan las pantallas, no `HomeComponent`), baja lógica por gesto, log en el mismo batch.
+  Sin UI: el ABM es un modal y llega en B3. El fixture y `matrizBase` quedaron intactos (380 y
+  20 celdas) porque están indexados por módulo. Tests 436 → 452; reglas contra el emulador
+  20/20. Deuda nueva registrada en CLAUDE.md: `invariante-rutas.spec.ts` sólo recorre tres
+  routings y deja once de feature afuera — hoy ninguno declara `roles`, así que no hay ninguna
+  ruta sin verificar todavía.
+- B3 queda listo para instruir.
 - El frente de recálculo de tarifas cierra primero, con sus pruebas: un cambio verificado no se
   mezcla con uno sin verificar en la misma pasada.

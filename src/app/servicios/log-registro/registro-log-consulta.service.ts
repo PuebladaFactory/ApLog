@@ -16,6 +16,7 @@ export const COLECCIONES_REGISTRO_LOG = [
   'legajos',
   'documentacionHistorial',
   'categoriasDocumentacion',
+  'categoriasComprobante',
   'operaciones',
   'asignaciones',
   'noDisponibilidades',

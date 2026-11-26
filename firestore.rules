@@ -98,6 +98,10 @@ service cloud.firestore {
         // OPG, ajustes AJ), sucesora de 'movimientos'. Solo dev/admin
         // escriben; demo lee.
         'movimientosFin': 'finanzas',
+        // Frente comprobantes y pagos a proveedores externos (B2): catálogo de
+        // categorías de comprobante. Mismo perfil que movimientosFin: dev/admin
+        // todo, demo lee. Sin esta entrada queda denegada por defecto.
+        'categoriasComprobante': 'finanzas',
 
         // Legado SIN escritores en código vivo — solo lectura a propósito. Sin
         // escritura remanente, el propósito original del bucket (que una

@@ -78,11 +78,11 @@ Ruteo (frente Lazy loading + fechas):
 - `RaizModule` declara solo el shell; cada feature es un chunk lazy desde `raiz-routing`
   (y `/migracion`, `DesarrolloModule`).
 - `RoleGuard`: `canMatch` en las rutas de `raiz-routing` (13, un rol sin acceso no descarga
-  el chunk) y `canActivate` en **sólo 8** rutas internas: las 5 hijas de `ajustes-routing`
-  y las 3 rutas `alta` de choferes/clientes/proveedores. **Las demás rutas internas no
-  tienen guard propio y heredan sólo el `canMatch` del padre** — incluidas las de Finanzas,
-  Legajos, Liquidación, Facturación, Operaciones, Reportes, Tarifas, Vendedores y
-  `/migracion`, y `listado` en los tres listados CRUD. Los dos devuelven
+  el chunk) y `canActivate` en **sólo 6** rutas internas: las 5 hijas de `ajustes-routing`
+  y `cargarDoc` de `legajos-routing`. **Las demás rutas internas no tienen guard propio y
+  heredan sólo el `canMatch` del padre** — incluidas las de Finanzas, el resto de Legajos,
+  Liquidación, Facturación, Operaciones, Reportes, Tarifas, Vendedores y `/migracion`, y
+  `listado` en los tres listados CRUD (sus routings no tienen ruta `alta`). Los dos devuelven
   `Promise<true | UrlTree>` (esperan a que la sesión esté reconciliada, ver "Autenticación
   y roles"); nunca `false` en `canMatch` (el router seguiría buscando y caería en `'**'`).
 
@@ -594,6 +594,14 @@ un invariante.)
   SOLO en demo. `movimientos` y `resumenFinanzas` (módulo viejo, retirado)
   conservan su mapeo a 'finanzas' hasta la migración (Vantruck tiene
   `resumenFinanzas`).
+- `categoriasComprobante` → 'finanzas' (frente comprobantes y pagos a proveedores
+  externos, B2): catálogo de categorías de comprobante, mismo perfil que
+  `movimientosFin` (`dev`/`admin` todo; `demo` leer; `user`/`manager` nada). No suma
+  celdas a `matriz-esperada.json` ni a `matrizBase`, que van por módulo y ya tienen
+  'finanzas': lo único que ata la colección a su módulo es la entrada de `moduloDe()`,
+  y eso lo verifica `functions/test-categorias-comprobante-rules.mjs` contra el
+  emulador (20/20; sin la entrada, `permission-denied` para los cinco roles, `dev`
+  incluido). Sin desplegar.
 
 ## Convenciones
 
@@ -1059,12 +1067,13 @@ Deuda técnica activa. Actualizar cuando se salda.
 - **`manager` sin lectura en lo que abre** (C1 del eje de sesión) — `manager` pasa `canMatch` en seis rutas (`clientes`, `choferes`, `op`, `proveedores`, `liquidacion`, `legajos`), pero `permitido()` no le da `leer` en ningún módulo salvo `legacySoloLectura`: los nueve listeners del arranque le devuelven `permission-denied` y ve la app vacía. La red de sesión inválida no actúa ahí a propósito (Auth y app de acuerdo = matriz, no sesión). Frente diferido de reglas y matriz. Detalle: skill `botones-y-permisos`.
 - **Un `signOut` que falla se deshace en el próximo F5** (C6 del eje de sesión) — `cerrarSesion` limpia la sesión de la app antes del `signOut`; si `signOut` lanza, Auth queda autenticado y la reconciliación del próximo arranque reconstruye la sesión. Aceptado: `signOut` es local y muy raro que falle. No se construyó una marca de "cierre pedido".
 - **Huecos conocidos en la cobertura del LOGOUT** — un cierre por la red de sesión inválida no escribe LOGOUT (no es un gesto y no hay token con el que escribirlo; el cierre por inactividad sí lo escribe), y el LOGOUT de `cerrarSesion` y el del cierre por inactividad se esperan como mucho 3 s antes de la recarga: sin conexión se pierden (antes, el logout quedaba colgado para siempre). Detalle: skill `subsistema-log`.
-- **Listeners fuera de la red de sesión inválida** — si su sesión muere, no avisan. Cumplen el invariante de memoria del bloque 2c, no el de la red. Los 11 usos de `vigilar()` cubren sólo el arranque: `ChoferService.init` (×2), `ProveedorService.init`, `ClienteService.init`, `TarifarioService.init` (×3), `CategoriaDocumentacionService.init`, `LegajoService.init`, `NoDisponibilidadService.init` y `OperacionService.cargarOperaciones`. **Quedan afuera 14** (lista completa al 2026-11-10, auditoría de capas de acceso): `VendedorService.init`, `AsignacionService.cargarFecha`, `AsignacionService.getTableroPorFecha`, `VencimientosComponent.ngOnInit`, `RegistroComponent.consultarRegistro`, los cinco de `FinanzasConsultaService` (`observarInformesAbiertos`, `observarMovimientosConSaldo`, `observarMovimientosPorFecha`, `observarCuentaEntidad`, `observarFacturadosPorFechaFactura`), `InformeLiqConsultaService.observarPorEstado`, `InformeLiqService.observarBorradores`, `InformeOpService.observarPorPeriodo` y `observarAnuladosPorPeriodo`, `LiquidacionVentaService.observarPorPeriodos`, `ComisionVentaConsultaService.observarDelMes` y `observarPendientes`, y `ResumenOpConsultaService.observar`. Antes esta entrada nombraba sólo los dos primeros.
+- **Listeners fuera de la red de sesión inválida** — si su sesión muere, no avisan. Cumplen el invariante de memoria del bloque 2c, no el de la red. Los usos de `vigilar()` son 12: los 11 del arranque —`ChoferService.init` (×2), `ProveedorService.init`, `ClienteService.init`, `TarifarioService.init` (×3), `CategoriaDocumentacionService.init`, `LegajoService.init`, `NoDisponibilidadService.init` y `OperacionService.cargarOperaciones`— más `CategoriaComprobanteService.init`, que no es del arranque (lo van a abrir las pantallas de Finanzas) y nació dentro de la red. **Quedan afuera 14** (lista completa al 2026-11-10, auditoría de capas de acceso): `VendedorService.init`, `AsignacionService.cargarFecha`, `AsignacionService.getTableroPorFecha`, `VencimientosComponent.ngOnInit`, `RegistroComponent.consultarRegistro`, los cinco de `FinanzasConsultaService` (`observarInformesAbiertos`, `observarMovimientosConSaldo`, `observarMovimientosPorFecha`, `observarCuentaEntidad`, `observarFacturadosPorFechaFactura`), `InformeLiqConsultaService.observarPorEstado`, `InformeLiqService.observarBorradores`, `InformeOpService.observarPorPeriodo` y `observarAnuladosPorPeriodo`, `LiquidacionVentaService.observarPorPeriodos`, `ComisionVentaConsultaService.observarDelMes` y `observarPendientes`, y `ResumenOpConsultaService.observar`. Antes esta entrada nombraba sólo los dos primeros.
 - **Preferencias de UI compartidas entre usuarios del mismo navegador** — las cinco claves de `localStorage` de `tablero-op` e `informe-op-listado` ya no se borran en el login: el cliente o chofer filtrado por un usuario le aparece al siguiente. Arreglo: namespacearlas por uid. Detalle: skill `modulo-operaciones`.
 - **`/carga` sin propósito claro** — sólo espera 3 s y navega a `/op`. Si el valor es visual, la espera debería justificarse; si no, la pantalla sobra. Dato para la decisión: desde el eje de sesión, `index.html` tiene un spinner de arranque, así que el camino del login tiene ese spinner **y** los 3 s de `/carga`. Frente de UX.
 - **La pestaña "Registro" está comentada en `AjustesControlComponent`** — `RegistroComponent` (histórico congelado de `logs`) no tiene entrada en la UI para ningún rol; sólo se llega escribiendo `/ajustes/registro`. Detalle: skill `subsistema-log`; afecta la primera verificación del corte en `migracion-vantruck`.
 - **Criterio de acceso de `demo` al módulo Ajustes** — cinco capas en desacuerdo (`canMatch`, rutas hijas, `redirectTo`, sidebar y reglas). Decidido, pendiente de aplicar: Ajustes pasa a `dev`/`admin`, con el costo de `empresa` (F8b). Frente diferido de reglas y matriz. Detalle: skill `botones-y-permisos`.
 - **Módulos de `permitido()` sin equivalente en `ModuloReglas`/`matrizBase`** — `historicoSoloLectura`, `desarrollo` y `vencimientos`. Mismo frente diferido. Detalle: skill `botones-y-permisos`.
+- **El invariante de rutas no recorre los routings de feature** — `invariante-rutas.spec.ts` (toda ruta con `roles` declara `lee`, y cada módulo de `lee` le da `leer` a cada rol) sólo junta las rutas de `raiz-routing`, `ajustes-routing` y `legajos-routing`. Quedan fuera de la verificación `operaciones`, `choferes`, `clientes`, `proveedores`, `liquidacion`, `nueva-facturacion`, `finanzas-nueva`, `reportes`, `tarifas`, `vendedores` y `desarrollo` (`componentes/`). Hoy ninguno declara `roles` en una ruta hija (heredan el `canMatch` de `raiz-routing`), así que no hay una ruta sin verificar: el agujero es que una ruta hija nueva con `roles` en cualquiera de ellos pasaría sin que el spec la vea. Arreglo: sumarlos al spec. Encontrado en B2 del frente comprobantes y pagos a proveedores externos.
 - **Filtro por colección del Registro de actividad incompleto** — `COLECCIONES_REGISTRO_LOG` (`registro-log-consulta.service.ts`) no tiene 10 colecciones que ya escriben en `registroLog`: `users`, `informesOp`, `informesLiq`, `movimientosFin`, `tarifas`, `tarifasEspeciales`, `registrosOpEventuales`, `vendedores`, `liquidacionesVenta` y `configuracion`. Sus entradas se ven sin filtrar, pero no se pueden filtrar por colección. Detalle: skill `subsistema-log`.
 - **Cuatro copias de `escapar`** — en `modal-no-disponibilidad`, `operaciones-editor`, `vendedor-historial` y `shared/utils/texto-html.util.ts`: unificar sobre `escaparHtml`/`textoAHtml` del util.
 - **Filtros vs. listener en background (frente futuro)** — en `tablero-op` los datos pueden quedar congelados al volver de background mientras los filtros muestran otro período; las suscripciones a `operaciones$` no manejan errores. Detalle: skill `modulo-operaciones`.

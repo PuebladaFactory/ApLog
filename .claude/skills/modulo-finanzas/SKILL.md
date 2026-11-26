@@ -87,6 +87,32 @@ y `g1…g4b`.
   guardar con log ALTA/EDITAR); pantalla Ajustes → Datos de la empresa
   (dev/admin editan, demo lee). Lo usan el Recibo / Orden de pago y el
   Generador de circuito.
+- **Catálogo de categorías de comprobante** (`categoriasComprobante`,
+  `interfaces/categoria-comprobante.ts`; frente comprobantes y pagos a
+  proveedores externos, B2, PE-8). Molde: `CategoriaDocumentacion` de Legajos.
+  - `CategoriaComprobante { idCategoria, nombre, activa, orden }`. El id es
+    estable y es lo que referencian el proveedor externo (B3) y el
+    comprobante (B4); los dos congelan `nombre` como snapshot en su campo
+    `categoria`, así que renombrar no reescribe la historia. Baja lógica con
+    `activa` (una categoría usada no se borra). Un solo nivel.
+  - `CategoriaComprobanteService`: BehaviorSubject, `getCategoriasActuales()`,
+    `getCategoriasActivas()` (activas por `orden`, para los combos),
+    `getCategoriaPorId()`; `crearCategoria` (ALTA, al final del orden),
+    `editarNombreCategoria` y `actualizarOrden` (EDITAR parcial),
+    `desactivarCategoria` (BAJA) y `reactivarCategoria` (RESTAURAR), cada una
+    con su log en el mismo batch.
+  - **`init()` NO lo arranca `HomeComponent`** (a diferencia del molde): 'user'
+    no lee 'finanzas' y el arranque abre listeners para todos los roles. Lo
+    abren las pantallas de Finanzas que usan el catálogo; por eso sigue el
+    patrón de `NoDisponibilidadService`: idempotente dentro de la sesión, y si
+    cambió el uid o el listener murió, corta (`reinicio$`), vacía y resuscribe.
+  - Reglas: `moduloDe()` → 'finanzas' (dev/admin todo, demo lee). Verificación:
+    `functions/test-categorias-comprobante-rules.mjs`. En `COLECCIONES_REGISTRO_LOG`;
+    fuera de `LimpiezaDemoService` (como el molde: un catálogo no se vacía).
+  - **Sin UI en B2.** El modal del ABM llega en B3, con un botón en la pantalla
+    de proveedores externos oculto sin `finanzas.editar` (demo no lo ve); en B4
+    gana un segundo acceso desde la pantalla de comprobantes. La semilla la
+    carga Nico a mano por ese modal.
 
 ### Gestos (`MovimientoFinService`; cada uno en `commitEnTransaccion` con su log)
 | Gesto | Qué hace | Log |
