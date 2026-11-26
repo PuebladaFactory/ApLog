@@ -1,7 +1,7 @@
 import { EstadoFinancieroLiq, InformeLiqNuevo } from 'src/app/interfaces/informe-liq-nuevo';
 import { MovimientoFin, SentidoFin } from 'src/app/interfaces/movimiento-fin';
 import { fechaBaseAntiguedad } from 'src/app/shared/utils/cuentas-finanzas.util';
-import { esDevolucion, esSobreSaldo, movimientoOrigenDe } from 'src/app/shared/utils/movimiento-fin.util';
+import { esDevolucion, esSobreSaldo, mismoDocumento, movimientoOrigenDe } from 'src/app/shared/utils/movimiento-fin.util';
 import { diasEntreONulo } from 'src/app/shared/utils/fecha.util';
 import {
   TRAMOS_ANTIGUEDAD, TramoAntiguedad, esCero, normalizarValoresFinancieros, redondear2, tramoAntiguedad,
@@ -343,8 +343,7 @@ export function armarHistoriaComprobante(
   }
   for (const m of movimientos) {
     for (const i of m.imputaciones ?? []) {
-      // Por documento.id sin mirar el tipo: toma las imputaciones a este 'informeLiq'; un 'movimientoFin' tiene otro id.
-      if (i.documento.id !== liq.idInfLiq) continue;
+      if (!mismoDocumento(i.documento, { tipo: 'informeLiq', id: liq.idInfLiq })) continue;
       const anulada = m.estado !== 'vigente';
       const que = i.origen === 'compensacion'
         ? `Compensación con ${m.numero}`

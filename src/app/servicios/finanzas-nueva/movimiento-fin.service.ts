@@ -373,7 +373,8 @@ export class MovimientoFinService {
         for (const { rev, orig } of originales) {
           if (!orig) throw new Error(`No existe el movimiento ${rev.numeroDocumento}. Anulación abortada.`);
           escrituras.push({
-            coleccion: this.COLECCION, id: rev.idDocumento, modo: 'actualizar', data: quitarImputacionesDe(orig, idMovimiento),
+            coleccion: this.COLECCION, id: rev.idDocumento, modo: 'actualizar',
+            data: quitarImputacionesDe(orig, { tipo: 'movimientoFin', id: idMovimiento }),
           });
         }
 

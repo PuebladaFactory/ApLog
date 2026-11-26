@@ -1,6 +1,6 @@
 import { InformeLiqNuevo, ValoresFinancierosLiq } from 'src/app/interfaces/informe-liq-nuevo';
 import {
-  ConceptoMovimientoFin, EntidadMovimientoFin, EstadoMovimientoFin, ImpuestoRetencionFin, ImputacionFin,
+  ConceptoMovimientoFin, DocumentoImputable, EntidadMovimientoFin, EstadoMovimientoFin, ImpuestoRetencionFin, ImputacionFin,
   MedioMovimientoFin, MotivoAjusteFin, MovimientoFin, OrigenImputacionFin, SentidoFin, TipoDocumentoImputable,
   TipoMedioFin, TipoMovimientoFin,
 } from 'src/app/interfaces/movimiento-fin';
@@ -369,6 +369,15 @@ export function validarAnulable(mov: Pick<MovimientoFin, 'estado' | 'numero' | '
   return null;
 }
 
+/** Dos imputaciones apuntan al MISMO documento sólo si coinciden tipo e id.
+ *  Los ids son automáticos de Firestore y hoy no colisionan entre colecciones,
+ *  pero eso no es un invariante del modelo: la apertura de la migración puede
+ *  crear documentos con ids elegidos (10.3 de la spec). Es la ÚNICA definición
+ *  de identidad de un documento imputado: nada compara `documento.id` solo. */
+export function mismoDocumento(a: DocumentoImputable, b: DocumentoImputable): boolean {
+  return a.tipo === b.tipo && a.id === b.id;
+}
+
 /** Lo que vuelve a cada documento al anular. */
 export interface ReversionDocumento {
   tipo: TipoDocumentoImputable;           // informeLiq: devuelve saldo al informe; movimientoFin: quita el espejo (F7b)
@@ -377,20 +386,20 @@ export interface ReversionDocumento {
   importe: number;                        // > 0: se RESTA del acumulado del documento
 }
 
-/** Importes a devolver, sumados por documento (un mismo informe puede tener
- *  varias imputaciones del movimiento: la directa y las de saldo
- *  posteriores). Orden de aparición. El servicio decide por `tipo`: a un
+/** Importes a devolver, sumados por documento —tipo + id, `mismoDocumento`—
+ *  (un mismo informe puede tener varias imputaciones del movimiento: la
+ *  directa y las de saldo posteriores). Orden de aparición. El servicio decide por `tipo`: a un
  *  InformeLiq le devuelve el saldo; a un movimiento (F7b) le quita la
  *  imputación espejo. No filtra por tipo: devuelve las de todos los tipos
  *  y las reparte repartirReversiones. */
 export function reversionesDe(imputaciones: ImputacionFin[]): ReversionDocumento[] {
-  const porDocumento = new Map<string, ReversionDocumento>();
+  const porDocumento: ReversionDocumento[] = [];
   for (const i of imputaciones) {
-    const r = porDocumento.get(i.documento.id);
+    const r = porDocumento.find(x => mismoDocumento({ tipo: x.tipo, id: x.idDocumento }, i.documento));
     if (r) {
       r.importe = redondear2(r.importe + i.importe);
     } else {
-      porDocumento.set(i.documento.id, {
+      porDocumento.push({
         tipo: i.documento.tipo,
         idDocumento: i.documento.id,
         numeroDocumento: i.numeroDocumento,
@@ -398,7 +407,7 @@ export function reversionesDe(imputaciones: ImputacionFin[]): ReversionDocumento
       });
     }
   }
-  return [...porDocumento.values()].filter(r => !esCero(r.importe));
+  return porDocumento.filter(r => !esCero(r.importe));
 }
 
 export interface RepartoReversiones {
@@ -816,13 +825,13 @@ export function tipoDevolucionDe(tipoOriginal: TipoMovimientoFin): 'cobro' | 'pa
   return tipoOriginal === 'cobro' ? 'pago' : 'cobro';
 }
 
-/** Campos del movimiento original sin las imputaciones espejo de
- *  `idDocumento` (al anular el ajuste o la devolución): devuelve el saldo
- *  sin imputar. */
+/** Campos del movimiento original sin las imputaciones espejo que apuntan a
+ *  `documento` (al anular el ajuste o la devolución: un 'movimientoFin'),
+ *  comparadas con `mismoDocumento`: devuelve el saldo sin imputar. */
 export function quitarImputacionesDe(
   mov: Pick<MovimientoFin, 'numero' | 'total' | 'imputaciones'>,
-  idDocumento: string,
+  documento: DocumentoImputable,
 ): Pick<MovimientoFin, 'imputaciones' | 'idsDocumentos' | 'totalImputado' | 'sinImputar'> {
-  const restantes = (mov.imputaciones ?? []).filter(i => i.documento.id !== idDocumento);
+  const restantes = (mov.imputaciones ?? []).filter(i => !mismoDocumento(i.documento, documento));
   return acumularImputaciones({ numero: mov.numero, total: mov.total, imputaciones: restantes }, []);
 }

@@ -68,6 +68,11 @@ y `g1…g4b`.
   devoluciones de un saldo sin imputar imputan al movimiento original, que
   recibe una imputación ESPEJO ('cierre' / 'devolucion') para que su
   `sinImputar` cierre sin tocar a los consumidores.
+  **La identidad de un documento imputado es tipo + id** (`mismoDocumento`,
+  movimiento-fin.util; nada compara `documento.id` solo), y `idsDocumentos`
+  guarda ids sin tipo a propósito: es un filtro grueso (hoy sin lectores), así
+  que una consulta sobre él trae candidatos y el filtro fino va en memoria con
+  `mismoDocumento`.
 - Compensaciones en la liquidación (FC1/FC2): `InformeLiqNuevo.compensaciones`
   (cada línea apunta a un movimiento con saldo de la misma entidad),
   `valores.totalCompensaciones` y `valores.neto` (opcionales: docs viejos
