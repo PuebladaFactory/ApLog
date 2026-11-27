@@ -26,6 +26,7 @@ export class ProveedoresAltaComponent implements OnInit {
   formContacto:any;
   proveedor!: ConIdType<Proveedor>;
   contactos: Contacto[] = [];
+  contactoEditar!: Contacto;
   mostrarFormulario: boolean = false;
   formTipoTarifa:any;
   soloVista:boolean = false;
@@ -304,35 +305,36 @@ export class ProveedoresAltaComponent implements OnInit {
    
   }
 
-  abrirModalContactos(): void {   
-   
-    {
-      const modalRef = this.modalService.open(ModalContactoProveedoresComponent, {
-        windowClass: 'myCustomModalClass',
-        centered: true,
-        size: 'md', 
-        //backdrop:"static" 
-      });
+  editarContacto(contacto: Contacto, indice: number){
+    this.contactoEditar = contacto;
+    this.abrirModalContactos("editar", indice);
+  }
 
-    /*  let info = {
-        modo: "clientes",
-        item: facturaOp[0],
-      }; 
-      //console.log()(info); */
-      
-      //modalRef.componentInstance.fromParent = info;
-      modalRef.result.then(
-        (result) => {
-          //console.log("contacto:" ,result);
-          if(result !== undefined){
+  abrirModalContactos(modo: string = "alta", indice: number = 0): void {
+    const modalRef = this.modalService.open(ModalContactoProveedoresComponent, {
+      windowClass: 'myCustomModalClass',
+      centered: true,
+      size: 'md', 
+      //backdrop:"static" 
+    });
+
+    modalRef.componentInstance.fromParent = {
+      modo: modo,
+      item: modo === "editar" ? this.contactoEditar : null,
+    };
+
+    modalRef.result.then(
+      (result) => {
+        if(result !== undefined && result !== null){
+          if(modo === "editar"){
+            this.contactos[indice] = result;
+          } else {
             this.contactos.push(result);
-            console.log(this.contactos);
           }
-       
-        },
-        (reason) => {}
-      );
-    }
+        }
+      },
+      (reason) => {}
+    );
   }
 
   hasError(controlName: string, errorName: string): boolean {

@@ -1,4 +1,4 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, Input, OnInit } from '@angular/core';
 import { FormBuilder, Validators } from '@angular/forms';
 import { NgbActiveModal } from '@ng-bootstrap/ng-bootstrap';
 import { Contacto } from 'src/app/interfaces/proveedor';
@@ -13,6 +13,9 @@ import Swal from 'sweetalert2';
 })
 export class ModalContactoProveedoresComponent implements OnInit {
 
+  @Input() fromParent:any;
+
+  modo: string = "alta";
   formContacto:any;
   contacto!: Contacto;
 
@@ -27,13 +30,33 @@ export class ModalContactoProveedoresComponent implements OnInit {
   }
 
   ngOnInit(): void {    
+    this.modo = this.fromParent?.modo === "editar" ? "editar" : "alta";
+
+    if(this.modo === "editar" && this.fromParent?.item){
+      this.contacto = structuredClone(this.fromParent.item);
+      this.armarForm();
+    }
+  }
+
+  armarForm(){
+    this.formContacto.patchValue({
+      puesto: this.contacto.puesto ?? "",
+      apellido: this.contacto.apellido ?? "",
+      nombre: this.contacto.nombre ?? "",
+      telefono: this.contacto.telefono != null ? String(this.contacto.telefono) : "",
+      email: this.contacto.email ?? "",
+    });
   }
 
   guardarContacto(){
-    this.contacto = this.formContacto.value;
-    //console.log(this.contacto);
-    this.activeModal.close(this.contacto)    
-    //this.formContacto.reset();    
+    if (this.formContacto.valid) {
+      this.contacto = this.formContacto.value;
+      //console.log(this.contacto);
+      this.activeModal.close(this.contacto)    
+      //this.formContacto.reset();    
+    } else {
+      this.mensajesError("El formulario contiene errores")
+    }
   }
 
   hasError(controlName: string, errorName: string): boolean {

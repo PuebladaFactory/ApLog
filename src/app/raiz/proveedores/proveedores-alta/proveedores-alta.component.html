@@ -226,6 +226,7 @@
                                 <th class="tabla align-baseline" scope="col">{{contacto.email}}</th>
                                 @if (!soloVista) {
                                   <th class="tabla align-baseline" scope="col">
+                                    <app-btn-editar name="Editar" (click)="editarContacto(contacto, i)"></app-btn-editar>
                                     <app-btn-eliminar name="Eliminar" (click)="eliminarContacto(i)"></app-btn-eliminar>
                                   </th>
                                 }
