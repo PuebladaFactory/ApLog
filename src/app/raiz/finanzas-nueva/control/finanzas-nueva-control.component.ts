@@ -65,6 +65,8 @@ export class FinanzasNuevaControlComponent {
     { id: 'cuentas', name: 'Cuentas', route: 'finanzas/cuentas', alias: ['finanzas/cuenta'] },
     { id: 'antiguedad', name: 'Antigüedad', route: 'finanzas/antiguedad' },
     { id: 'movimientos', name: 'Movimientos', route: 'finanzas/movimientos' },
+    // No "Proveedores" a secas: en este dominio un proveedor es de choferes.
+    { id: 'proveedoresExternos', name: 'Proveedores externos', route: 'finanzas/proveedores-externos' },
   ];
 
   /** Pestaña activa derivada de la URL real (ver tabs-url.util). */

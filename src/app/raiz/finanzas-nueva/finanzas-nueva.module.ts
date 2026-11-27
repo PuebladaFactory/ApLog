@@ -1,6 +1,6 @@
 import { NgModule } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { FormsModule } from '@angular/forms';
+import { FormsModule, ReactiveFormsModule } from '@angular/forms';
 import { SharedModule } from 'src/app/shared/shared.module';
 import { FinanzasNuevaRoutingModule } from './finanzas-nueva-routing.module';
 import { FinanzasNuevaControlComponent } from './control/finanzas-nueva-control.component';
@@ -15,6 +15,9 @@ import { FinanzasResumenComponent } from './resumen/finanzas-resumen.component';
 import { RegistrarAjusteComponent } from './modales/registrar-ajuste/registrar-ajuste.component';
 import { SaldoSinImputarComponent } from './modales/saldo-sin-imputar/saldo-sin-imputar.component';
 import { HistoriaComprobanteComponent } from './modales/historia-comprobante/historia-comprobante.component';
+import { FinanzasProveedoresExternosComponent } from './proveedores-externos/finanzas-proveedores-externos.component';
+import { ProveedorExternoAltaComponent } from './modales/proveedor-externo-alta/proveedor-externo-alta.component';
+import { GestionCategoriasComprobanteComponent } from './modales/gestion-categorias-comprobante/gestion-categorias-comprobante.component';
 
 /** Módulo Finanzas — camino nuevo (Frente Finanzas), en paralelo a
  *  raiz/finanzas (módulo viejo, se retira al cerrar el frente). Solo lazy
@@ -33,10 +36,14 @@ import { HistoriaComprobanteComponent } from './modales/historia-comprobante/his
     FinanzasResumenComponent,
     RegistrarAjusteComponent,
     SaldoSinImputarComponent,
+    FinanzasProveedoresExternosComponent,
+    ProveedorExternoAltaComponent,
+    GestionCategoriasComprobanteComponent,
   ],
   imports: [
     CommonModule,
     FormsModule,
+    ReactiveFormsModule,
     SharedModule,
     FinanzasNuevaRoutingModule,
   ],

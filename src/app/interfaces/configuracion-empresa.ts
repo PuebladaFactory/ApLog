@@ -6,6 +6,12 @@
 
 export type CondicionIvaEmpresa = 'responsable_inscripto' | 'monotributo' | 'exento';
 
+/** La condición de IVA de una contraparte (hoy, el proveedor externo): más
+ *  ancha que la de la empresa, declarada aparte para que el formulario de la
+ *  empresa no ofrezca condiciones que no le corresponden. `no_categorizado`:
+ *  el proveedor al que se le paga sin factura. */
+export type CondicionIvaContraparte = CondicionIvaEmpresa | 'no_categorizado';
+
 export interface DatosEmpresa {
   razonSocial: string;
   nombreFantasia: string;           // '' si no tiene

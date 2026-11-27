@@ -109,10 +109,81 @@ y `g1…g4b`.
   - Reglas: `moduloDe()` → 'finanzas' (dev/admin todo, demo lee). Verificación:
     `functions/test-categorias-comprobante-rules.mjs`. En `COLECCIONES_REGISTRO_LOG`;
     fuera de `LimpiezaDemoService` (como el molde: un catálogo no se vacía).
-  - **Sin UI en B2.** El modal del ABM llega en B3, con un botón en la pantalla
-    de proveedores externos oculto sin `finanzas.editar` (demo no lo ve); en B4
-    gana un segundo acceso desde la pantalla de comprobantes. La semilla la
-    carga Nico a mano por ese modal.
+  - **ABM: `GestionCategoriasComprobanteComponent`** (modal, molde
+    `GestionCategoriasDocumentacionComponent`): listar, crear, renombrar,
+    reordenar, desactivar y reactivar. Lo abre el botón "Categorías" de la
+    pantalla de proveedores externos, oculto sin `finanzas.editar` (demo no lo
+    ve: ve las categorías congeladas). En B4 gana un segundo acceso desde la
+    pantalla de comprobantes. La semilla la carga Nico a mano por ese modal.
+- **Proveedores externos** (`proveedoresExternos`, `interfaces/proveedor-externo.ts`;
+  B3, §6.1 de la spec). La contraparte que no es cliente, chofer ni proveedor de
+  choferes. **Todavía NO es una contraparte de Finanzas**: no está en
+  `TipoContraparteFin`, no tiene cuenta ni movimientos, no aparece en
+  `armarCuentas` ni en registrar un movimiento (eso es B5/B6). Hoy es un ABM.
+  - Campos: `nombreComercial` (como lo conoce el usuario) y `razonSocial` (la de
+    la factura) separados a propósito; `cuit` **opcional** (`number | null`: a
+    algunos se les paga sin factura y se cargan igual; dígito verificador y
+    unicidad sólo si hay valor, dos sin CUIT no chocan), `condicionIva`
+    (`CondicionIvaContraparte` = `CondicionIvaEmpresa | 'no_categorizado'`, en
+    `interfaces/configuracion-empresa.ts`; sin "consumidor final", que describe
+    al comprador),
+    `idCategoria` + `categoria` (snapshot del `nombre` de la categoría,
+    congelado al guardar: PE-8, PE-9), `periodicidad` (descriptiva, PE-10),
+    `direccion: Direccion | null` (**reusa** `Direccion` de Cliente, Chofer y
+    Proveedor; opcional entera y puede quedar parcial, sin ningún dato es
+    `null`; se carga con los mismos selects encadenados de `DomicilioService`,
+    API Georef), `telefono`, `email`, `contacto` y `observaciones` (`string`,
+    `''` si vacío: la convención de las entidades) y `activo`.
+  - **Condición de IVA: dos uniones, un mapa.** `ETIQUETA_CONDICION_IVA`
+    (`datos-empresa.util`) está tipado por la unión ancha. Las opciones de cada
+    formulario **no** salen de sus claves: salen de `CONDICIONES_IVA_EMPRESA` y
+    `CONDICIONES_IVA_CONTRAPARTE`, que son `Object.values` de un
+    `Record<K, K>`, así que un valor nuevo en cualquiera de las dos uniones no
+    compila hasta que se lo agregue a su lista. El formulario de Datos de la
+    empresa derivaba antes sus opciones de las claves del mapa con un cast: al
+    ensancharlo habría ofrecido "No categorizado" sin que el compilador
+    avisara. Lo cubre `datos-empresa.component.spec.ts`.
+  - **Divergencias justificadas — no unificar sin pensarlo:**
+    - **Contacto en campos sueltos, no `contactos: Contacto[]`** de Cliente y
+      Proveedor. `Contacto.telefono` es `number` y pierde el `+54`, los ceros
+      iniciales y los internos: adoptar esa forma metería un defecto conocido en
+      datos nuevos. Además el editor de contactos vive dentro de los módulos de
+      Clientes y Proveedores y `Contacto` está declarada dos veces
+      (`cliente.ts` y `proveedor.ts`). Acá `telefono` es `string`. Si algún día
+      hacen falta varios contactos, migrar los registros cargados a mano es
+      trivial.
+    - **`nombreComercial`, no `nombreFantasia`** (el de `DatosEmpresa`):
+      `nombreComercial` es cómo lo llama el usuario, puede ser un apellido
+      ("Destefano") y es obligatorio; `nombreFantasia` es fiscal y opcional.
+      Semánticas distintas, nombres distintos.
+    - **Sin `visible`**: en las entidades es un filtro de exhibición del
+      tablero, que acá no aplica.
+  - `ProveedorExternoFactoryService`: construye y valida, sin tocar la base ni
+    inyectar servicios. Recibe la categoría ya resuelta. Valida nombre, razón
+    social, CUIT con dígito verificador (`cuitValido` de `datos-empresa.util`),
+    condición de IVA, periodicidad, email y categoría: una desactivada no se
+    puede elegir, pero el proveedor que ya la tenía la conserva al editarse.
+  - `ProveedorExternoService`: resuelve la categoría contra
+    `CategoriaComprobanteService` (patrón puente) y delega en el factory.
+    `altaProveedorExterno` (ALTA; rechaza un CUIT que ya tiene otro proveedor
+    externo, activo o no), `editarProveedorExterno` (EDITAR **parcial**, sin
+    `activo`: no pisa una baja hecha mientras el modal estaba abierto),
+    `desactivar` (BAJA, motivo obligatorio en el log) y `reactivar`
+    (RESTAURAR). **Baja lógica, no papelera** (molde `VendedorService`): no
+    hay cascada y los comprobantes guardan la identidad congelada.
+  - `init()` con el mismo patrón que `CategoriaComprobanteService` (no lo
+    arranca `HomeComponent`).
+  - Pantalla: pestaña **"Proveedores externos"** del shell de Finanzas (ruta
+    `finanzas/proveedores-externos`, hereda el `canMatch` de `finanzas`). No
+    "Proveedores" a secas: en este dominio un proveedor es de choferes.
+    `FinanzasProveedoresExternosComponent` (TablaListado; Activos / Inactivos /
+    Todos; acciones Ver, y Editar / Desactivar / Reactivar con
+    `finanzas.editar`; "Nuevo proveedor externo" con `finanzas.agregar`)
+    arranca los dos `init()`. Alta, edición y vista:
+    `ProveedorExternoAltaComponent` (molde `VendedorAltaComponent`).
+  - Reglas: `moduloDe()` → 'finanzas'. Verificación:
+    `functions/test-proveedores-externos-rules.mjs`. En
+    `COLECCIONES_REGISTRO_LOG`; fuera de `LimpiezaDemoService`.
 
 ### Gestos (`MovimientoFinService`; cada uno en `commitEnTransaccion` con su log)
 | Gesto | Qué hace | Log |

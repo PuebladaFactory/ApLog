@@ -200,29 +200,59 @@ proveedor informa el período.
 
 ### 6.1 `ProveedorExterno` (colección `proveedoresExternos`)
 
+Modelo final, cerrado en B3 (2026-11-27) después de barrer campo por campo contra Cliente,
+Chofer, Proveedor y Vendedor. La primera versión de esta sección inventaba formas que el
+proyecto ya tenía; lo que sigue es lo que quedó.
+
 ```
 idProveedorExterno   string (doc id)
-nombreComercial      string          // como lo llama el usuario: "Destefano", "Axion"
-razonSocial          string          // la de la factura: "Bizers S.R.L."
-cuit                 number
-condicionIva         'responsableInscripto' | 'monotributo' | 'exento'
-                     | 'consumidorFinal' | 'noCategorizado'
-idCategoria          string          // categoría por defecto de sus comprobantes
-categoria            string          // snapshot del título
-periodicidad         'mensual' | 'eventual'
-domicilio            string | null
-telefono             string | null
-email                string | null
-contacto             string | null   // persona de contacto
-observaciones        string | null
+nombreComercial      string                   // como lo llama el usuario: "Destefano", "Axion"
+razonSocial          string                   // la de la factura: "Bizers S.R.L."
+cuit                 number | null            // opcional
+condicionIva         CondicionIvaContraparte  // = CondicionIvaEmpresa | 'no_categorizado'
+idCategoria          string                   // categoría por defecto de sus comprobantes
+categoria            string                   // snapshot del nombre, congelado al guardar
+periodicidad         'mensual' | 'eventual'   // descriptiva; en B4 es el default de naturaleza
+direccion            Direccion | null         // la del proyecto, enteramente opcional
+telefono             string                   // '' si no hay
+email                string                   // ''
+contacto             string                   // ''
+observaciones        string                   // ''
 activo               boolean
 ```
 
-`nombreComercial` y `razonSocial` separados porque el caso real ya apareció: el usuario lo
-conoce como Destefano y la factura dice Bizers S.R.L.
+**Las decisiones del modelo, con su motivo:**
 
-**No recibe** ficha de entidad (está hecha para vehículos, legajo y tarifas), tarifas ni
-legajo. **Sí recibe** cuenta corriente y antigüedad, que salen de la maquinaria compartida.
+- **`cuit` opcional.** El cliente dijo que a algún proveedor se le paga sin factura y que igual
+  lo carga "para tener el registro". Con el CUIT obligatorio ese proveedor no se puede dar de
+  alta, y ese día vuelve al Excel. El dígito verificador y la unicidad se validan sólo cuando
+  hay valor; dos proveedores sin CUIT no chocan.
+- **`condicionIva` reusa la unión de la empresa sin ensancharla.** `CondicionIvaEmpresa` queda
+  angosta y `CondicionIvaContraparte` se declara aparte — misma forma que `TipoEntidadLiq` y
+  `TipoContraparteFin` en B1, y por el mismo motivo: ensanchar la de la empresa haría que su
+  formulario ofreciera condiciones que no le corresponden. `consumidor_final` se descartó:
+  describe al comprador, no a quien emite; el proveedor informal es `no_categorizado`.
+- **`direccion` reusa `Direccion`**, enteramente opcional. Para un cliente o un chofer la
+  dirección es operativa; para una aseguradora es dato de referencia, y exigir provincia,
+  municipio y localidad sería fricción sin beneficio.
+- **Textos opcionales como `string` con `''`**, no `string | null`: es la convención de las
+  cinco entidades del proyecto. Los `string | null` que existen son otra clase de campo —
+  fechas, ids, o campos que no corresponden según el caso.
+- **Un solo contacto en campos sueltos, no `Contacto[]`** (divergencia justificada). Adoptar
+  `Contacto` obligaría a replicar un editor que vive dentro de Clientes y Proveedores, y la
+  interfaz está declarada dos veces — pero lo que decidió es que su `telefono` es `number`, así
+  que se come el `+54` y los ceros iniciales: sería meter un defecto conocido en datos nuevos.
+  Por eso acá `telefono` es **`string`**. Si algún día hacen falta varios contactos, migrar
+  unas decenas de registros cargados a mano es trivial.
+- **`nombreComercial` no es `nombreFantasia`.** El de la empresa es opcional y fiscal; éste es
+  obligatorio y es cómo el usuario lo nombra, que puede ser un apellido.
+- **Baja lógica con `activo`, no papelera** (divergencia justificada, molde `VendedorService`):
+  no tiene cascada, y los comprobantes guardan su identidad congelada, así que la historia no
+  depende del documento vivo. `desactivar` loguea BAJA con motivo, `reactivar` loguea RESTAURAR.
+
+**No recibe** ficha de entidad (está hecha para vehículos, legajo y tarifas), tarifas, legajo
+ni el campo `visible` de los tableros. **Sí recibe** cuenta corriente y antigüedad, que salen
+de la maquinaria compartida — pero recién en B5: en B3 es un ABM y nada más.
 
 ### 6.2 `ComprobanteExterno` (colección `comprobantesExternos`)
 
@@ -388,9 +418,9 @@ tocan tipos que propagan, el resto son agregados.
 |---|---|---|
 | **B1** | Separación de tipos, sin ensanchar | Rompe el alias: `TipoEntidadLiq` (informe) y `TipoContraparteFin` (Finanzas) declarados aparte, con los mismos tres valores por ahora, y cada sitio clasificado en uno de los dos. `SentidoFin` + `sentidoDeEntidadLiq`, y **toda la clase de §10.1** deja de deducir el lado del tipo de entidad. Reparto de `anular` exhaustivo (PE-16). Cero cambios de comportamiento y cero código muerto |
 | **B1b** | Identidad del documento imputable | Las imputaciones pasan a identificarse por `tipo + id`, no sólo por `id`: `reversionesDe`, `quitarImputacionesDe` e `idsDocumentos` (§10.3). Mecánico y no-op con los ids de hoy. Va antes del ensanche, no con él |
-| **B2** | Catálogo de categorías | `CategoriaComprobante` + servicio, patrón `CategoriaDocumentacion`. Reglas, fixture y `matrizBase` juntos. Pantalla de ABM del catálogo |
-| **B3** | Proveedores externos | Interfaz, servicio, factory, ABM y listado. Reglas, fixture y `matrizBase` |
-| **B4** | Comprobantes | Interfaz con el bloque fiscal, factory, alta / edición / anulación con el invariante de totales y la unicidad por entidad. Listado con filtros por período y categoría |
+| **B2** | Catálogo de categorías, sin UI | `CategoriaComprobante` (campo `nombre`) + servicio con el patrón de `NoDisponibilidadService`, mapeo en `moduloDe()` y log. **El fixture y `matrizBase` no cambian:** están indexados por módulo y `'finanzas'` ya existe, así que una colección nueva del mismo módulo suma 0 celdas — también vale para B3 y B4. Sin pantalla: el ABM es un modal y vive donde se usa el catálogo |
+| **B3** | Proveedores externos | Interfaz, servicio, factory, ABM y listado, más el **modal de categorías de B2**, abierto con un botón en esta pantalla —que es donde primero se usa el catálogo— al estilo de Legajos, oculto sin `finanzas.editar`. Acá se cargan las categorías semilla. **Contrato que deja B2: `CategoriaComprobanteService.init()` no lo arranca `HomeComponent`** (abrir un listener de `'finanzas'` en el arranque le daría `permission-denied` a `user`, que es el bug ya registrado para `manager`), así que lo arrancan las pantallas de este bloque |
+| **B4** | Comprobantes | Interfaz con el bloque fiscal, factory, alta / edición / anulación con el invariante de totales y la unicidad por entidad. Listado con filtros por período y categoría. El modal de categorías gana su segundo acceso desde acá |
 | **B5** | El pago, y el ensanche | Acá crecen los dos tipos: `TipoContraparteFin` suma `'proveedorExterno'` y `TipoDocumentoImputable` suma `'comprobanteExterno'`. El compilador frena en los sitios que B1 dejó clasificados y cada uno recibe su respuesta real. `validarDocumentoImputable` pasa a unión discriminada. `registrar`, `anular`, `imputarSaldo`, ajustes y Orden de pago sobre la contraparte nueva |
 | **B6** | Cuentas, antigüedad y Mayor | `armarCuentas` y los utils de cuenta aceptando las dos colecciones; `obtenerEntidad`, `TIPOS_VALIDOS` y `ETIQUETA_TIPO_ENTIDAD` |
 | **B7** | Informe por categoría y período | Lo que el usuario reemplaza del dashboard del Excel: gastos por categoría y por mes, con el corte entre comprobantes con respaldo fiscal y sin él, y entre abono y eventual |

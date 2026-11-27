@@ -20,7 +20,8 @@ import { UsuarioSesionService } from 'src/app/servicios/usuario-sesion/usuario-s
  *  sesión, y si cambió el usuario o el listener murió, corta, vacía y vuelve
  *  a suscribir.
  *
- *  Sin UI en B2: el modal del ABM llega en B3. Spec:
+ *  ABM: GestionCategoriasComprobanteComponent (B3), abierto desde la
+ *  pantalla de proveedores externos. Spec:
  *  docs/disenos/comprobantes-y-pagos-a-proveedores-externos.md. */
 @Injectable({ providedIn: 'root' })
 export class CategoriaComprobanteService implements OnDestroy {

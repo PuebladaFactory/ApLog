@@ -1,4 +1,4 @@
-import { CondicionIvaEmpresa, DatosEmpresa } from 'src/app/interfaces/configuracion-empresa';
+import { CondicionIvaContraparte, CondicionIvaEmpresa, DatosEmpresa } from 'src/app/interfaces/configuracion-empresa';
 
 /** Datos de la empresa (F8b) — utils PUROS: valores vacíos, normalización,
  *  validación y las líneas que se imprimen en los comprobantes. */
@@ -6,11 +6,36 @@ import { CondicionIvaEmpresa, DatosEmpresa } from 'src/app/interfaces/configurac
 export const COLECCION_CONFIGURACION = 'configuracion';
 export const ID_DATOS_EMPRESA = 'empresa';
 
-export const ETIQUETA_CONDICION_IVA: Readonly<Record<CondicionIvaEmpresa, string>> = {
+/** Un solo mapa de etiquetas, tipado por la unión ANCHA: sirve a la empresa
+ *  y a las contrapartes. Las opciones de cada formulario NO se derivan de
+ *  sus claves: salen de las listas de abajo. */
+export const ETIQUETA_CONDICION_IVA: Readonly<Record<CondicionIvaContraparte, string>> = {
   responsable_inscripto: 'IVA Responsable Inscripto',
   monotributo: 'Responsable Monotributo',
   exento: 'IVA Exento',
+  no_categorizado: 'No categorizado',
 };
+
+/** Las condiciones que ofrece el formulario de la empresa: exactamente
+ *  `CondicionIvaEmpresa`. El `Record` hace que el compilador lo verifique:
+ *  un valor nuevo en la unión deja de compilar acá hasta que se lo agregue
+ *  (y se decida si la empresa lo puede tener); uno que no está, también.
+ *  `Object.values` de un `Record<K, K>` ya es `K[]`: sin casts. */
+const CONDICION_IVA_EMPRESA: Readonly<Record<CondicionIvaEmpresa, CondicionIvaEmpresa>> = {
+  responsable_inscripto: 'responsable_inscripto',
+  monotributo: 'monotributo',
+  exento: 'exento',
+};
+export const CONDICIONES_IVA_EMPRESA: readonly CondicionIvaEmpresa[] = Object.values(CONDICION_IVA_EMPRESA);
+
+/** Ídem para una contraparte (el formulario del proveedor externo). */
+const CONDICION_IVA_CONTRAPARTE: Readonly<Record<CondicionIvaContraparte, CondicionIvaContraparte>> = {
+  responsable_inscripto: 'responsable_inscripto',
+  monotributo: 'monotributo',
+  exento: 'exento',
+  no_categorizado: 'no_categorizado',
+};
+export const CONDICIONES_IVA_CONTRAPARTE: readonly CondicionIvaContraparte[] = Object.values(CONDICION_IVA_CONTRAPARTE);
 
 export function datosEmpresaVacios(): DatosEmpresa {
   return {

@@ -102,6 +102,9 @@ service cloud.firestore {
         // categorías de comprobante. Mismo perfil que movimientosFin: dev/admin
         // todo, demo lee. Sin esta entrada queda denegada por defecto.
         'categoriasComprobante': 'finanzas',
+        // B3 del mismo frente: proveedores externos (aseguradora, contador,
+        // estación de servicio). Mismo perfil. Sin esta entrada, denegada.
+        'proveedoresExternos': 'finanzas',
 
         // Legado SIN escritores en código vivo — solo lectura a propósito. Sin
         // escritura remanente, el propósito original del bucket (que una

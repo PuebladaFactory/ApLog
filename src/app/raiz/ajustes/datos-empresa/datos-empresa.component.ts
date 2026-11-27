@@ -4,7 +4,8 @@ import { CondicionIvaEmpresa, DatosEmpresa } from 'src/app/interfaces/configurac
 import { ConfiguracionEmpresaService } from 'src/app/servicios/configuracion/configuracion-empresa.service';
 import { PermisosService } from 'src/app/servicios/permisos/permisos.service';
 import {
-  ETIQUETA_CONDICION_IVA, datosEmpresaVacios, lineasEncabezadoEmpresa, normalizarDatosEmpresa, validarDatosEmpresa,
+  CONDICIONES_IVA_EMPRESA, ETIQUETA_CONDICION_IVA, datosEmpresaVacios, lineasEncabezadoEmpresa, normalizarDatosEmpresa,
+  validarDatosEmpresa,
 } from 'src/app/shared/utils/datos-empresa.util';
 
 /** Ajustes → Datos de la empresa (F8b): formulario del documento
@@ -22,7 +23,10 @@ export class DatosEmpresaComponent implements OnInit {
   private servicio = inject(ConfiguracionEmpresaService);
   private permisos = inject(PermisosService);
 
-  readonly condiciones = Object.entries(ETIQUETA_CONDICION_IVA) as [CondicionIvaEmpresa, string][];
+  /** Sólo las de la empresa (no las de una contraparte): salen de la lista
+   *  verificada por el compilador, no de las claves del mapa de etiquetas. */
+  readonly condiciones: [CondicionIvaEmpresa, string][] =
+    CONDICIONES_IVA_EMPRESA.map(c => [c, ETIQUETA_CONDICION_IVA[c]]);
 
   datos: DatosEmpresa = datosEmpresaVacios();
   /** Texto del input de CUIT (con o sin guiones). */

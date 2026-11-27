@@ -1,0 +1,146 @@
+<div class="modal-content">
+  <div class="modal-header">
+    <h1>{{ titulo }}</h1>
+    @if (proveedor && !proveedor.activo) {
+      <span class="badge bg-secondary fs-5 ms-3">Inactivo</span>
+    }
+    <button type="button" class="btn-close btn ms-auto" (click)="activeModal.dismiss()"></button>
+  </div>
+
+  <div class="modal-body">
+    <form [formGroup]="form">
+      <div class="row">
+        <div class="col">
+          <div class="form-group mb-2">
+            <label for="peNombreComercial">Nombre comercial</label>
+            <input id="peNombreComercial" formControlName="nombreComercial" class="form-control" type="text"
+              placeholder="Como lo conocen: ej. Destefano"
+              [ngClass]="{ 'is-invalid': form.get('nombreComercial')?.invalid && form.get('nombreComercial')?.touched }">
+            @if (hasError('nombreComercial', 'required')) { <div class="text-danger">El nombre comercial es obligatorio.</div> }
+            @if (hasError('nombreComercial', 'maxlength')) { <div class="text-danger">Máximo 60 caracteres.</div> }
+          </div>
+          <div class="form-group mb-2">
+            <label for="peRazonSocial">Razón social</label>
+            <input id="peRazonSocial" formControlName="razonSocial" class="form-control" type="text"
+              placeholder="La de la factura: ej. Bizers S.R.L."
+              [ngClass]="{ 'is-invalid': form.get('razonSocial')?.invalid && form.get('razonSocial')?.touched }">
+            @if (hasError('razonSocial', 'required')) { <div class="text-danger">La razón social es obligatoria.</div> }
+            @if (hasError('razonSocial', 'maxlength')) { <div class="text-danger">Máximo 80 caracteres.</div> }
+          </div>
+          <div class="form-group mb-2">
+            <label for="peCuit">CUIT <span class="text-muted">(opcional)</span></label>
+            <input id="peCuit" formControlName="cuit" class="form-control" type="text" appCuitFormat
+              placeholder="ej: 30-12345678-9"
+              [ngClass]="{ 'is-invalid': form.get('cuit')?.invalid && form.get('cuit')?.touched }">
+            @if (hasError('cuit', 'cuitInvalido')) { <div class="text-danger">Formato xx-xxxxxxxx-x.</div> }
+          </div>
+          <div class="form-group mb-2">
+            <label for="peCondicionIva">Condición de IVA</label>
+            <select id="peCondicionIva" formControlName="condicionIva" class="form-select">
+              @for (c of condicionesIva; track c[0]) {
+                <option [value]="c[0]">{{ c[1] }}</option>
+              }
+            </select>
+          </div>
+          <div class="form-group mb-2">
+            <label for="peCategoria">Categoría por defecto de sus comprobantes</label>
+            @if (soloVista) {
+              <input id="peCategoria" class="form-control" type="text" [value]="categoriaGuardada" disabled>
+            } @else {
+              <select id="peCategoria" formControlName="idCategoria" class="form-select"
+                [ngClass]="{ 'is-invalid': form.get('idCategoria')?.invalid && form.get('idCategoria')?.touched }">
+                <option value="">Seleccioná una categoría</option>
+                @for (c of categorias; track c.idCategoria) {
+                  <option [value]="c.idCategoria">{{ c.nombre }}{{ c.activa ? '' : ' (desactivada)' }}</option>
+                }
+              </select>
+              @if (hasError('idCategoria', 'required')) { <div class="text-danger">La categoría es obligatoria.</div> }
+              @if (categorias.length === 0) {
+                <div class="text-muted">No hay categorías activas: cargalas con el botón "Categorías".</div>
+              }
+            }
+          </div>
+          <div class="form-group mb-2">
+            <label for="pePeriodicidad">Periodicidad</label>
+            <select id="pePeriodicidad" formControlName="periodicidad" class="form-select">
+              @for (p of periodicidades; track p[0]) {
+                <option [value]="p[0]">{{ p[1] }}</option>
+              }
+            </select>
+          </div>
+        </div>
+        <div class="col">
+          <div class="form-group mb-2">
+            <label for="peProvincia">Provincia <span class="text-muted">(dirección opcional)</span></label>
+            <select id="peProvincia" class="form-select" [disabled]="soloVista" (change)="selectProvincia($event)">
+              <option [value]="provincia">{{ provincia === '' ? 'Elegí una provincia' : provincia }}</option>
+              @if (provincia) { <option value="">(sin provincia)</option> }
+              @for (prov of provincias; track prov.id) {
+                <option [value]="prov.nombre">{{ prov.nombre }}</option>
+              }
+            </select>
+          </div>
+          <div class="form-group mb-2">
+            <label for="peMunicipio">Municipio</label>
+            <select id="peMunicipio" class="form-select" [disabled]="soloVista || !provincia" (change)="selectMunicipio($event)">
+              <option [value]="municipio">{{ municipio === '' ? 'Elegí un municipio' : municipio }}</option>
+              @if (municipio) { <option value="">(sin municipio)</option> }
+              @for (mun of municipios; track mun.id) {
+                <option [value]="mun.nombre">{{ mun.nombre }}</option>
+              }
+            </select>
+          </div>
+          <div class="form-group mb-2">
+            <label for="peLocalidad">Localidad</label>
+            <select id="peLocalidad" class="form-select" [disabled]="soloVista || !municipio" (change)="selectLocalidad($event)">
+              <option [value]="localidad">{{ localidad === '' ? 'Elegí una localidad' : localidad }}</option>
+              @if (localidad) { <option value="">(sin localidad)</option> }
+              @for (loc of localidades; track loc.id) {
+                <option [value]="loc.nombre">{{ loc.nombre }}</option>
+              }
+            </select>
+          </div>
+          <div class="form-group mb-2">
+            <label for="peDomicilio">Domicilio (calle y número)</label>
+            <input id="peDomicilio" formControlName="domicilio" class="form-control" type="text">
+            @if (hasError('domicilio', 'maxlength')) { <div class="text-danger">Máximo 120 caracteres.</div> }
+          </div>
+          <div class="form-group mb-2">
+            <label for="peTelefono">Teléfono</label>
+            <input id="peTelefono" formControlName="telefono" class="form-control" type="text" appSoloNumeros
+              placeholder="ej: 1154776234">
+            @if (hasError('telefono', 'maxlength')) { <div class="text-danger">Máximo 30 caracteres.</div> }
+          </div>
+          <div class="form-group mb-2">
+            <label for="peEmail">Email</label>
+            <input id="peEmail" formControlName="email" class="form-control" type="email"
+              placeholder="ej: nombre@mail.com"
+              [ngClass]="{ 'is-invalid': form.get('email')?.invalid && form.get('email')?.touched }">
+            @if (hasError('email', 'email')) { <div class="text-danger">El formato no es correcto.</div> }
+          </div>
+          <div class="form-group mb-2">
+            <label for="peContacto">Persona de contacto</label>
+            <input id="peContacto" formControlName="contacto" class="form-control" type="text" appSoloLetras>
+            @if (hasError('contacto', 'maxlength')) { <div class="text-danger">Máximo 60 caracteres.</div> }
+          </div>
+          <div class="form-group mb-2">
+            <label for="peObservaciones">Observaciones</label>
+            <textarea id="peObservaciones" formControlName="observaciones" class="form-control" rows="4"></textarea>
+            @if (hasError('observaciones', 'maxlength')) { <div class="text-danger">Máximo 500 caracteres.</div> }
+          </div>
+        </div>
+      </div>
+    </form>
+  </div>
+
+  <div class="modal-footer">
+    <button type="button" class="btn btn-secondary" (click)="activeModal.dismiss()">{{ soloVista ? 'Cerrar' : 'Cancelar' }}</button>
+    @if (!soloVista) {
+      <button type="button" class="btn btn-primary" [disabled]="guardando" (click)="guardar()">Guardar</button>
+    }
+  </div>
+</div>
+
+@if (guardando) {
+  <app-spinner></app-spinner>
+}

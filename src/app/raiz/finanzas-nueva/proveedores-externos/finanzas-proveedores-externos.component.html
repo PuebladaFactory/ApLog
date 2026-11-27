@@ -1,0 +1,43 @@
+<div class="d-flex flex-wrap gap-2 align-items-center mt-3 mb-3">
+  <div class="btn-group" role="group" aria-label="Estado">
+    <button type="button" class="btn" [ngClass]="filtroEstado === 'activos' ? 'btn-primary' : 'btn-outline-primary'"
+      (click)="cambiarFiltro('activos')">Activos</button>
+    <button type="button" class="btn" [ngClass]="filtroEstado === 'inactivos' ? 'btn-primary' : 'btn-outline-primary'"
+      (click)="cambiarFiltro('inactivos')">Inactivos</button>
+    <button type="button" class="btn" [ngClass]="filtroEstado === 'todos' ? 'btn-primary' : 'btn-outline-primary'"
+      (click)="cambiarFiltro('todos')">Todos</button>
+  </div>
+  <span class="ms-auto text-muted">{{ filtrados.length }} proveedor(es) externo(s)</span>
+  <button
+    *appPermiso="'finanzas.editar'"
+    type="button"
+    class="btn btn-outline-secondary"
+    (click)="abrirCategorias()"
+  >Categorías</button>
+  <button
+    *appPermiso="'finanzas.agregar'"
+    type="button"
+    class="btn btn-success"
+    (click)="abrirModal('alta')"
+  >Nuevo proveedor externo</button>
+</div>
+
+<app-tabla-listado
+  [items]="filtrados"
+  [columnas]="columnas"
+  [acciones]="acciones"
+  [ordenInicial]="ordenInicial"
+  [trackKey]="trackProveedor"
+  [bloqueada]="procesando"
+  (accion)="onAccion($event)"
+  mensajeVacio="No hay proveedores externos."
+></app-tabla-listado>
+
+<p class="text-muted small mt-2">
+  Proveedores de bienes y servicios que no son clientes, choferes ni proveedores de choferes:
+  aseguradoras, estudios contables, estaciones de servicio. La categoría es la que toman por defecto sus comprobantes.
+</p>
+
+@if (procesando) {
+  <app-spinner></app-spinner>
+}
