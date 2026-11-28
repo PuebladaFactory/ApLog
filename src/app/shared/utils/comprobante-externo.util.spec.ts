@@ -1,0 +1,85 @@
+import { ComprobanteExterno } from 'src/app/interfaces/comprobante-externo';
+import {
+  buscarDuplicado, claveUnicidadComprobante, rechazoAnulacion, tieneImportesAplicados, valoresFinancierosIniciales,
+} from './comprobante-externo.util';
+
+describe('comprobante-externo.util', () => {
+
+  type Identidad = Pick<ComprobanteExterno, 'entidad' | 'tipoComprobante' | 'letra' | 'puntoVenta' | 'numero' | 'estado'>
+    & { idComprobante: string };
+
+  const ent = (id: string) => ({ id, nombreComercial: id, razonSocial: id, cuit: null });
+  const comp = (cambios: Partial<Identidad> = {}): Identidad => ({
+    idComprobante: 'c1', entidad: ent('ypf'), tipoComprobante: 'factura', letra: 'A',
+    puntoVenta: '00003', numero: '00010167', estado: 'vigente',
+    ...cambios,
+  });
+
+  describe('unicidad: entidad + tipoComprobante + letra + puntoVenta + numero', () => {
+
+    it('misma entidad y mismo número con distinto tipoComprobante no chocan', () => {
+      const factura = comp();
+      const notaCredito = comp({ idComprobante: 'c2', tipoComprobante: 'notaCredito' });
+      expect(claveUnicidadComprobante(factura)).not.toBe(claveUnicidadComprobante(notaCredito));
+      expect(buscarDuplicado(notaCredito, [factura])).toBeNull();
+    });
+
+    it('mismo número en distinto punto de venta no choca', () => {
+      const pv3 = comp();
+      const pv4 = comp({ idComprobante: 'c2', puntoVenta: '00004' });
+      expect(claveUnicidadComprobante(pv3)).not.toBe(claveUnicidadComprobante(pv4));
+      expect(buscarDuplicado(pv4, [pv3])).toBeNull();
+    });
+
+    it('iguales sí chocan: recortados y con ceros a la izquierda hasta 5 y 8 dígitos', () => {
+      const existente = comp();
+      expect(buscarDuplicado(comp({ idComprobante: 'nuevo' }), [existente])).toBe(existente);
+      expect(buscarDuplicado(comp({ idComprobante: 'nuevo', puntoVenta: ' 3 ', numero: '10167 ' }), [existente])).toBe(existente);
+      // Pan American: el punto de venta viejo de 4 dígitos es el mismo que con 5.
+      const pa = comp({ puntoVenta: '1420' });
+      expect(buscarDuplicado(comp({ idComprobante: 'nuevo', puntoVenta: '01420' }), [pa])).toBe(pa);
+    });
+
+    it('un número con letras no se rellena: se compara recortado y sin distinguir mayúsculas', () => {
+      const vep = comp({ tipoComprobante: 'boleta', letra: null, puntoVenta: '', numero: 'VEP 123456' });
+      expect(buscarDuplicado(comp({ idComprobante: 'n', tipoComprobante: 'boleta', letra: null, puntoVenta: '', numero: ' vep 123456 ' }), [vep]))
+        .toBe(vep);
+    });
+
+    it('distinta letra o distinta entidad no chocan', () => {
+      expect(buscarDuplicado(comp({ idComprobante: 'n', letra: 'B' }), [comp()])).toBeNull();
+      expect(buscarDuplicado(comp({ idComprobante: 'n', entidad: ent('shell') }), [comp()])).toBeNull();
+    });
+
+    it('un anulado no bloquea, el propio (al editar) tampoco, y sin número no hay clave', () => {
+      expect(buscarDuplicado(comp({ idComprobante: 'n' }), [comp({ estado: 'anulado' })])).toBeNull();
+      expect(buscarDuplicado(comp(), [comp()], 'c1')).toBeNull();
+      const sin = { tipoComprobante: 'sinComprobante' as const, letra: null, puntoVenta: '', numero: '' };
+      expect(buscarDuplicado(comp({ idComprobante: 'n', ...sin }), [comp(sin)])).toBeNull();
+    });
+  });
+
+  describe('anulación', () => {
+
+    const base = { estado: 'vigente' as const, valoresFinancieros: valoresFinancierosIniciales(121) };
+
+    it('se puede anular un vigente sin importes aplicados', () => {
+      expect(rechazoAnulacion(base)).toBeNull();
+    });
+
+    it('no se anula con totalPagado o totalAjustado distintos de cero (la guarda de B5)', () => {
+      expect(rechazoAnulacion({ ...base, valoresFinancieros: { total: 121, totalPagado: 21, totalAjustado: 0, saldo: 100 } }))
+        .toMatch(/pagos o ajustes/);
+      expect(rechazoAnulacion({ ...base, valoresFinancieros: { total: 121, totalPagado: 0, totalAjustado: 1, saldo: 120 } }))
+        .toMatch(/pagos o ajustes/);
+    });
+
+    it('un anulado no se vuelve a anular', () => {
+      expect(rechazoAnulacion({ ...base, estado: 'anulado' })).toMatch(/ya está anulado/);
+    });
+
+    it('medio centavo de residuo no cuenta como importe aplicado', () => {
+      expect(tieneImportesAplicados({ total: 1, totalPagado: 0.004, totalAjustado: 0, saldo: 0.996 })).toBeFalse();
+    });
+  });
+});

@@ -184,6 +184,109 @@ y `g1…g4b`.
   - Reglas: `moduloDe()` → 'finanzas'. Verificación:
     `functions/test-proveedores-externos-rules.mjs`. En
     `COLECCIONES_REGISTRO_LOG`; fuera de `LimpiezaDemoService`.
+- **Comprobantes externos** (`comprobantesExternos`, `interfaces/comprobante-externo.ts`;
+  B4a, §6.2 y §6.3 de la spec). **La deuda, no la plata:** ocupa el lugar del
+  `InformeLiqNuevo`; el pago va a ser un `MovimientoFin` (B5). **Todavía no se
+  paga:** `TipoDocumentoImputable`, `TipoContraparteFin`, `validarDocumentoImputable`
+  y `armarOpciones` no lo conocen. Sin pantalla hasta B4b.
+  - **Lo carga una persona, no lo calcula la app (PE-3).** De ahí:
+    - `puntoVenta` y `numero` son los del proveedor, tal cual: `NumeradorService`
+      no interviene. **Van en dos campos** porque es la identidad canónica de un
+      comprobante argentino: con uno solo, `A-00003-…` y `00003-…` no chocaban.
+      Factura y notas exigen los dos, sólo dígitos, hasta 5 y 8
+      (`LARGO_PUNTO_VENTA`, `LARGO_NUMERO_COMPROBANTE`); `'recibo'`, `'boleta'`,
+      `'otro'` y `'sinComprobante'` pueden dejar los dos vacíos y son texto libre
+      ("VEP 123456"), pero punto de venta sin número se rechaza. Se guarda lo
+      tipeado (recortado), no lo normalizado.
+    - **Invariante de totales:** `neto + Σ impuestos.importe = total`, comparado
+      con `importesIguales` de `finanzas.util` (`rechazoTotales`, en
+      `shared/utils/comprobante-externo.util.ts`), en alta y en edición. **Nunca
+      con `===`:** la factura real de YPF no da exacta en flotante (la mutación
+      con `===` la rechaza).
+    - **Unicidad:** entidad + `tipoComprobante` + `letra` + `puntoVenta` +
+      `numero` (`claveUnicidadComprobante`, `buscarDuplicado`). Una factura y una
+      nota de crédito con el mismo número son documentos distintos, y también dos
+      facturas con el mismo número en distintos puntos de venta. **Normalización
+      para comparar** (`parteParaComparar`): recortado y en mayúsculas, y si es
+      sólo dígitos, rellenado con ceros a la izquierda hasta 5 (punto de venta) y
+      8 (número): `"3"` = `"00003"`, y el punto de venta viejo de 4 dígitos de Pan
+      American (`"1420"`) = `"01420"`. **No bloquean:** un anulado (anular el mal
+      cargado y recargarlo es el camino esperado) ni un comprobante sin número.
+  - **Bloque fiscal: lista abierta (PE-7).** `valores { neto, impuestos:
+    LineaImpuesto[], total }`, con `LineaImpuesto { tipo, detalle, alicuota,
+    importe }` y `TipoImpuesto` de ocho valores (IVA, percepciones de IVA e IIBB,
+    ITC, CO2, sellos, tasa municipal, otro). `detalle` es la jurisdicción (`''` si
+    no hay); `alicuota` es `null` cuando el impuesto no es un porcentaje. Varias
+    líneas de IVA a distintas alícuotas, cada una del juego real
+    (`ALICUOTAS_IVA`: 0 / 2,5 / 5 / 10,5 / 21 / 27). **Un cambio de alícuota por
+    ley necesita tocar código** (esa constante): es el precio aceptado de atrapar
+    el typo de 2,1 por 21. El formulario de B4b ofrece las seis en un select, así
+    que en la práctica la validación no debería dispararse. Percepciones acá; retenciones
+    no (las practica quien paga: van en el movimiento). **Qué impuesto es
+    recuperable no está en el modelo:** lo define el contador (§9.4), y agregarlo
+    después es una constante, sin migración.
+  - Campos que no se deducen del nombre: `tipoComprobante` ancho a propósito
+    (`'boleta'` y `'sinComprobante'` admiten el bloque fiscal vacío; factura y
+    notas exigen letra; sin comprobante no lleva letra); `periodo` ('YYYY-MM',
+    mes del servicio) separado de `fecha` (la del comprobante); `naturaleza`
+    `'abono' | 'eventual'` (PE-10, su default lo pone la UI desde la
+    `periodicidad` de la entidad); `idVehiculo` + `vehiculo` (dominio, PE-15),
+    `''` si no aplica.
+  - **Snapshots congelados AL CREAR, y no se refrescan al editar.** `entidad {
+    id, nombreComercial, razonSocial, cuit }`: la razón social y el CUIT son **los
+    recibidos del formulario**, no los de la entidad viva (PE-11: el proveedor
+    puede facturar con otra razón social). `ResueltosComprobante.entidad` ni
+    siquiera trae la razón social de la entidad. `categoria` (el nombre) y
+    `vehiculo` (el dominio). **Distinto de B3:** el proveedor externo es un
+    registro vivo y refresca su snapshot de categoría al editar; el comprobante
+    es un documento histórico y no. Si lo refrescara, editar las observaciones de
+    un comprobante de marzo después de renombrar la categoría reclasificaría ese
+    gasto solo, y el informe por categoría de B7 cambiaría sin que nadie lo
+    pidiera. **Sólo se re-congela lo que el usuario cambia explícitamente**
+    (otra entidad, otra categoría, otro vehículo: se toma el nombre actual de la
+    elegida). Sin cambiar el id, el factory ni mira lo resuelto: conserva el
+    snapshot aunque la entidad esté inactiva, la categoría desactivada o el
+    vehículo dado de baja. Elegir una nueva exige que exista y esté activa.
+  - **Valores financieros propios** (`ValoresFinancierosComprobante { total,
+    totalPagado, totalAjustado, saldo }`, PE-13): `totalPagado`, no
+    `totalCobrado`. No reusa `ValoresFinancierosLiq`; la interfaz mínima
+    compartida (`DocumentoConSaldo`) es de B6. `EstadoFinancieroComprobante`:
+    `'pendiente' | 'parcial' | 'pagado' | 'incobrable'`. Nace `'pendiente'` con
+    saldo = total; nada lo mueve hasta B5.
+  - **Estados: `'vigente' | 'anulado'`.** Sin borrador, emitido, revertido ni
+    papelera. **La puerta de `'facturado'` no aplica:** el comprobante es la
+    factura (la rama de `validarDocumentoImputable` es de B5).
+  - **Guardas sobre importes aplicados** (hoy nunca se disparan; son las de B5,
+    escritas antes que el riesgo): no se anula con `totalPagado` o
+    `totalAjustado` distintos de cero (`rechazoAnulacion`), y con importes
+    aplicados no se cambian **los `valores`** (desfasaría el saldo), **la
+    entidad** (el pago quedaría imputado a la cuenta de otro) **ni el `sentido`**
+    (lo dejaría del lado contrario). El resto sí, incluidas la razón social y el
+    CUIT del comprobante. Sin importes aplicados, cambiar los valores rehace los
+    valores financieros desde el total nuevo.
+  - `ComprobanteExternoFactoryService`: construye y valida, sin base ni
+    servicios. Recibe entidad, categoría y vehículo ya resueltos. La unicidad no
+    es suya (necesita la base).
+  - `ComprobanteExternoService`: patrón puente contra `ProveedorExternoService`,
+    `CategoriaComprobanteService` y `ChoferService` (vehículos). `crear` (ALTA,
+    `commitBatch`), `editar` (EDITAR, transacción: relee y decide sobre el
+    documento releído; escritura parcial, sin `estado`, `anulacion` ni `usuario`)
+    y `anular` (ANULAR, transacción, motivo obligatorio, tipo `Anulacion`
+    compartido). Todo rechazo pasa por `registrarError`.
+    - **Unicidad por consulta, no por memoria:** `getByField('entidad.id')` y
+      filtro en memoria, porque el estado sólo tiene el rango cargado. Va
+      **fuera** de la transacción (el SDK web no consulta adentro de una): dos
+      altas simultáneas del mismo número en dos pestañas no se frenan entre sí.
+    - **Lectura por rango de períodos:** `cargarPeriodos(desde, hasta)` sobre
+      `periodo` ('YYYY-MM'). Rango sobre un solo campo: índice simple automático,
+      **sin índice compuesto**. Patrón de `OperacionService.cargarOperaciones`:
+      cada carga reemplaza el estado y corta la anterior (`cancelarRango$`); si
+      cambió el uid, vacía antes de volver a consultar (bloque 2c). Dentro de la
+      red de sesión inválida (`vigilar()`). **No lo arranca `HomeComponent`:** lo
+      arranca la pantalla de B4b.
+  - Reglas: `moduloDe()` → 'finanzas'. Verificación:
+    `functions/test-comprobantes-externos-rules.mjs`. En
+    `COLECCIONES_REGISTRO_LOG`; fuera de `LimpiezaDemoService`.
 
 ### Gestos (`MovimientoFinService`; cada uno en `commitEnTransaccion` con su log)
 | Gesto | Qué hace | Log |

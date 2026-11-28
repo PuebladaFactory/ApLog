@@ -18,6 +18,7 @@ export const COLECCIONES_REGISTRO_LOG = [
   'categoriasDocumentacion',
   'categoriasComprobante',
   'proveedoresExternos',
+  'comprobantesExternos',
   'operaciones',
   'asignaciones',
   'noDisponibilidades',

@@ -1,6 +1,8 @@
 # Comprobantes y pagos a proveedores externos
 
-Spec del frente. Escrita en el chat de diseño; el código pasa por Claude Code.
+Spec del frente. **La escribe Claude en el chat de diseño; Claude Code no la edita**, ni
+siquiera para corregirla cuando el código se le adelanta: en ese caso lo reporta y se corrige
+desde el chat. El código pasa por Claude Code.
 
 Reemplaza al nombre provisorio "movimientos financieros ajenos a la logística", que describía
 mal el alcance: dos de las tres facturas de muestra son combustible, que de ajeno a la
@@ -256,45 +258,88 @@ de la maquinaria compartida — pero recién en B5: en B3 es un ABM y nada más.
 
 ### 6.2 `ComprobanteExterno` (colección `comprobantesExternos`)
 
+Modelo final, cerrado en B4a (2026-11-27). Los textos opcionales son `string` con `''`, la
+convención que fijó B3; los `| null` de la versión anterior de esta sección estaban mal.
+
 ```
 idComprobante        string (doc id)
-numero               string          // el del proveedor, tal cual: "A-00003-00010167"
+puntoVenta           string                    // "00003", "1420". '' si no tiene
+numero               string                    // "00010167". '' si no tiene
 tipoComprobante      'factura' | 'notaCredito' | 'notaDebito' | 'recibo'
                      | 'boleta' | 'otro' | 'sinComprobante'
 letra                'A' | 'B' | 'C' | 'M' | null
 sentido              'egreso' | 'ingreso'
 entidad              { id, nombreComercial, razonSocial, cuit }   // snapshot congelado
-fecha                'YYYY-MM-DD'    // fecha del comprobante
-periodo              'YYYY-MM'       // mes al que corresponde el servicio
+fecha                'YYYY-MM-DD'              // la del comprobante
+periodo              'YYYY-MM'                 // mes al que corresponde el servicio
 vencimiento          'YYYY-MM-DD' | null
 idCategoria          string
-categoria            string          // snapshot congelado
+categoria            string                    // snapshot congelado del nombre
 naturaleza           'abono' | 'eventual'
+idVehiculo           string                    // '' si no aplica (PE-15)
+vehiculo             string                    // snapshot del dominio, ''
 valores              { neto, impuestos: LineaImpuesto[], total }
-idVehiculo           string | null   // PE-15: seguro o combustible de una unidad
-vehiculo             string | null   // snapshot del dominio
-valoresFinancieros   { total, totalPagado, totalAjustado, saldo }   // satisface DocumentoConSaldo
+valoresFinancieros   { total, totalPagado, totalAjustado, saldo }
 estadoFinanciero     'pendiente' | 'parcial' | 'pagado' | 'incobrable'
-observaciones        string | null   // detalle de lo que se hizo — lo usa el usuario
+observaciones        string                    // ''
 estado               'vigente' | 'anulado'
 anulacion            Anulacion | null
 usuario              string
-archivo              (reservado, fuera del primer alcance)
 ```
 
 ```
-LineaImpuesto  { tipo: TipoImpuesto, detalle: string | null,
+LineaImpuesto  { tipo: TipoImpuesto, detalle: string,
                  alicuota: number | null, importe: number }
 
 TipoImpuesto   'iva' | 'percepcionIva' | 'percepcionIibb' | 'itc' | 'co2'
                | 'sellos' | 'tasaMunicipal' | 'otro'
 ```
 
-**Invariante:** `neto + Σ impuestos.importe = total`. Se valida antes de guardar — es la única
-defensa contra que un dígito mal tipeado desvíe la cuenta corriente.
+El comprobante **no reusa** la forma de `ValoresFinancierosLiq`: su campo se llama
+`totalPagado`, no `totalCobrado`, y no tiene `totalCompensado`. La interfaz mínima compartida
+entre los dos documentos (PE-13) se declara en B6.
+
+**Invariante:** `neto + Σ impuestos.importe = total`, comparado **con el helper de tolerancia
+del proyecto** (`importesIguales`, sobre `TOLERANCIA_IMPORTE`), nunca con `===`. No es
+preciosismo: verificado en B4a, la factura real de YPF **no cierra exacta en punto flotante**,
+así que con `===` se habría rechazado el primer comprobante real que se cargue.
 
 Las tres fechas del Excel del usuario quedan: `periodo` (mes del servicio), `fecha` (la
 factura) y la fecha del pago, que vive en el `MovimientoFin`.
+
+**Identidad y unicidad:** la clave es **entidad + tipoComprobante + letra + puntoVenta +
+numero**, que es la identidad canónica de un comprobante argentino. Por eso el punto de venta
+es un campo propio y no parte del número: con un solo campo, `A-00003-00010167` y
+`00003-00010167` no chocaban, y la carga duplicada es justo el error que esta validación existe
+para evitar. Si algún día estos comprobantes se escanean por QR como las facturas de
+liquidación, el QR entrega esos campos por separado.
+
+Una factura y una nota de crédito con el mismo número son documentos distintos. Un comprobante
+**anulado no bloquea** la clave, para poder corregir una carga equivocada — mismo criterio que
+`existeParaOperacion` con los InformeOp anulados.
+
+**Normalización, sólo para comparar:** se recorta y se pasa a mayúsculas, y si el valor es sólo
+dígitos se rellena con ceros hasta 5 (punto de venta) y 8 (número), que son los largos de AFIP
+— así `"3"` y `"00003"` son el mismo. Un valor con letras, como el "VEP 123456" de una boleta,
+no se rellena. **Se guarda lo tipeado**, no lo rellenado.
+
+**Reglas de número por tipo:** en factura, nota de crédito y nota de débito los dos campos son
+obligatorios y **sólo dígitos**, hasta 5 y 8 — sin eso alguien tipea `A-00003-00010167` entero
+en `numero` y el agujero vuelve por otro lado. En los otros cuatro tipos los dos pueden estar
+vacíos, y dos comprobantes sin número no chocan entre sí; pero **punto de venta sin número se
+rechaza**, porque sin número no hay clave y ese comprobante nunca chocaría con nada.
+
+**Las dos limitaciones que quedan**, registradas a propósito: la consulta de unicidad va
+**fuera de la transacción**, porque el SDK web no consulta dentro de una, así que dos pestañas
+simultáneas no se frenan entre sí; y la unicidad es por proveedor externo y no por CUIT, así
+que la misma factura cargada en dos proveedores distintos no se detecta.
+
+**Reglas de forma:** `letra` es obligatoria en factura, nota de crédito y nota de débito, y
+prohibida en `'sinComprobante'`. Una línea de IVA exige una alícuota del juego legal
+0 / 2,5 / 5 / 10,5 / 21 / 27 — eso atrapa el typo de 2,1 por 21, pero significa que un cambio
+de alícuota por ley necesita tocar código; el formulario de B4b ofrece las seis en un select,
+así que la validación es defensa en profundidad y no debería dispararse nunca. Neto y líneas
+≥ 0, total > 0; una nota de crédito va en positivo con el sentido opuesto (PE-14).
 
 ### 6.3 Qué cambia porque el comprobante se carga a mano (PE-3)
 
@@ -309,6 +354,17 @@ factura) y la fecha del pago, que vive en el `MovimientoFin`.
   externo **es** la factura: es pagable desde que se carga. Esa función necesita una rama por
   tipo de documento — sin eso, el gasto no se puede pagar nunca.
 - **Sin papelera**, por consistencia con `movimientosFin`: sólo anulación, conservando número.
+- **Las guardas que protegen a B5, escritas en B4a aunque hoy no se puedan disparar:** con
+  `totalPagado` o `totalAjustado` distintos de cero no se puede anular el comprobante, ni
+  editar sus `valores`, **ni su entidad, ni su `sentido`**. Las dos últimas son las que más
+  duelen si faltan: cambiar la entidad dejaría el pago imputado a otra cuenta, y cambiar el
+  sentido lo dejaría del lado contrario. Van antes y no con B5, por lo mismo que el reparto
+  exhaustivo de `anular` (PE-16) y la identidad por tipo + id (§10.3).
+- **Los snapshots se congelan al crear y no se refrescan al editar.** Es un documento
+  histórico, no una entidad viva: editar las observaciones de un comprobante de marzo no puede
+  cambiar en silencio su categoría ni su nombre comercial. Sólo cambian si el usuario cambia
+  explícitamente la referencia. Es la diferencia con `ProveedorExterno`, que sí los refresca
+  porque es un registro vivo.
 
 ### 6.4 Cambios a tipos y piezas existentes
 
@@ -575,6 +631,23 @@ exactamente lo que ya costó cinco entradas falsas en el frente anterior.
   20/20. Deuda nueva registrada en CLAUDE.md: `invariante-rutas.spec.ts` sólo recorre tres
   routings y deja once de feature afuera — hoy ninguno declara `roles`, así que no hay ninguna
   ruta sin verificar todavía.
-- B3 queda listo para instruir.
+- **B3 cerrado y verificado (2026-11-27)**, con tres enmiendas antes de commitear que salieron
+  de cargar los datos reales: `cuit` opcional, `direccion` reusando la del proyecto, y la
+  condición de IVA reusando la unión de la empresa sin ensancharla. El barrido campo por campo
+  contra las cuatro entidades existentes es lo que las encontró: §6.1 inventaba formas que el
+  proyecto ya tenía. Tests 452 → 492; reglas 20/20 en las dos colecciones.
+- De B3 sale una deuda registrada en CLAUDE.md: **cuatro copias de los selects de dirección**
+  (Cliente, Chofer, Proveedor y el nuevo), contra `DomicilioService` y la API Georef. Un
+  componente común tendría que aceptar una dirección parcial, que las otras tres no admiten.
+- **B4a cerrado y verificado (2026-11-28).** Modelo, bloque fiscal, factory, servicio, reglas y
+  log del comprobante; sin UI. Las tres facturas reales cierran al centavo. Tests 492 → 555.
+  Dos enmiendas antes de commitear: el punto de venta como campo propio (clave de cinco partes)
+  y los snapshots que no se refrescan al editar, porque es un documento histórico y no un
+  registro vivo. Las guardas de B5 —no se puede cambiar entidad ni sentido de un comprobante
+  con importes aplicados— quedaron escritas acá, antes de que exista el pago.
+- **Hallazgo que justifica el helper de tolerancia:** la factura real de YPF **no cierra exacta
+  en punto flotante**. Con `===` se habría rechazado el primer comprobante real cargado. Lo
+  descubrió una mutación, no un test.
+- B4b queda listo para instruir.
 - El frente de recálculo de tarifas cierra primero, con sus pruebas: un cambio verificado no se
   mezcla con uno sin verificar en la misma pasada.
