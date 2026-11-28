@@ -1,0 +1,311 @@
+<div class="modal-content">
+  <div class="modal-header">
+    <h1>{{ titulo }}</h1>
+    @if (comprobante?.estado === 'anulado') {
+      <span class="badge bg-secondary fs-5 ms-3">Anulado</span>
+    }
+    <button type="button" class="btn-close btn ms-auto" (click)="activeModal.dismiss()"></button>
+  </div>
+
+  <div class="modal-body">
+    @if (comprobante?.anulacion; as anulacion) {
+      <div class="alert alert-secondary py-2">
+        Anulado por {{ anulacion.usuario }}. Motivo: {{ anulacion.motivo }}
+      </div>
+    }
+    @if (bloqueadoPorImportes) {
+      <div class="alert alert-warning py-2">{{ motivoBloqueo }}</div>
+    }
+
+    <form [formGroup]="form">
+      <!-- Identificación -->
+      <h2 class="seccion">Comprobante</h2>
+      <div class="row g-2 mb-2">
+        <div class="col-md-4">
+          <label for="ceTipo">Tipo</label>
+          <select id="ceTipo" formControlName="tipoComprobante" class="form-select">
+            @for (t of tipos; track t[0]) {
+              <option [value]="t[0]">{{ t[1] }}</option>
+            }
+          </select>
+        </div>
+        @if (reglas.letra !== 'prohibida') {
+          <div class="col-md-2">
+            <label for="ceLetra">Letra @if (reglas.letra === 'opcional') { <span class="text-muted">(opcional)</span> }</label>
+            <select id="ceLetra" formControlName="letra" class="form-select"
+              [ngClass]="{ 'is-invalid': form.get('letra')?.invalid && form.get('letra')?.touched }">
+              <option [ngValue]="null">—</option>
+              @for (l of letras; track l) {
+                <option [ngValue]="l">{{ l }}</option>
+              }
+            </select>
+            @if (hasError('letra', 'required')) { <div class="text-danger">Lleva letra.</div> }
+          </div>
+        }
+        <div class="col-md-2">
+          <label for="cePuntoVenta">Punto de venta @if (!reglas.numeroObligatorio) { <span class="text-muted">(opc.)</span> }</label>
+          <input id="cePuntoVenta" formControlName="puntoVenta" class="form-control" type="text"
+            [attr.inputmode]="reglas.numeroObligatorio ? 'numeric' : null"
+            [attr.maxlength]="reglas.numeroObligatorio ? largoPuntoVenta : 30"
+            [placeholder]="reglas.numeroObligatorio ? 'ej. 00003' : ''"
+            [ngClass]="{ 'is-invalid': form.get('puntoVenta')?.invalid && form.get('puntoVenta')?.touched }">
+          @if (hasError('puntoVenta', 'required')) { <div class="text-danger">Obligatorio.</div> }
+          @if (hasError('puntoVenta', 'pattern')) { <div class="text-danger">Hasta {{ largoPuntoVenta }} dígitos.</div> }
+        </div>
+        <div class="col-md-4">
+          <label for="ceNumero">Número @if (!reglas.numeroObligatorio) { <span class="text-muted">(opcional)</span> }</label>
+          <input id="ceNumero" formControlName="numero" class="form-control" type="text"
+            [attr.inputmode]="reglas.numeroObligatorio ? 'numeric' : null"
+            [attr.maxlength]="reglas.numeroObligatorio ? largoNumero : 30"
+            [placeholder]="reglas.numeroObligatorio ? 'ej. 00010167' : 'ej. VEP 123456'"
+            [ngClass]="{ 'is-invalid': (form.get('numero')?.invalid || form.hasError('puntoVentaSinNumero')) && form.get('numero')?.touched }">
+          @if (hasError('numero', 'required')) { <div class="text-danger">Obligatorio.</div> }
+          @if (hasError('numero', 'pattern')) { <div class="text-danger">Hasta {{ largoNumero }} dígitos.</div> }
+          @if (form.hasError('puntoVentaSinNumero') && (form.get('numero')?.touched || form.get('puntoVenta')?.touched)) {
+            <div class="text-danger">Con punto de venta, falta el número.</div>
+          }
+        </div>
+      </div>
+      <p class="text-muted ayuda">
+        @if (reglas.numeroObligatorio) {
+          Letra, punto de venta y número como figuran en la factura: sólo dígitos, sin la letra ni guiones.
+        } @else if (reglas.letra === 'prohibida') {
+          Sin comprobante no hay letra; el número es opcional (una referencia interna, si la hay).
+        } @else {
+          Letra, punto de venta y número opcionales: cargalos si el comprobante los trae.
+        }
+      </p>
+
+      <!-- Entidad -->
+      <h2 class="seccion">Proveedor externo</h2>
+      <div class="row g-2 mb-2">
+        <div class="col-md-4">
+          <label for="ceEntidad">Proveedor externo</label>
+          <select id="ceEntidad" formControlName="idEntidad" class="form-select"
+            [ngClass]="{ 'is-invalid': form.get('idEntidad')?.invalid && form.get('idEntidad')?.touched }">
+            <option value="">Seleccioná un proveedor externo</option>
+            @for (p of proveedores; track p.id) {
+              <option [value]="p.id">{{ p.etiqueta }}</option>
+            }
+          </select>
+          @if (hasError('idEntidad', 'required')) { <div class="text-danger">Elegí el proveedor externo.</div> }
+          @if (!soloVista && proveedores.length === 0) {
+            <div class="text-muted">No hay proveedores externos activos: cargalos en la pestaña "Proveedores externos".</div>
+          }
+        </div>
+        <div class="col-md-5">
+          <label for="ceRazonSocial">Razón social <span class="text-muted">(como figura en este comprobante)</span></label>
+          <input id="ceRazonSocial" formControlName="razonSocial" class="form-control" type="text"
+            [ngClass]="{ 'is-invalid': form.get('razonSocial')?.invalid && form.get('razonSocial')?.touched }">
+          @if (hasError('razonSocial', 'required')) { <div class="text-danger">La razón social es obligatoria.</div> }
+          @if (hasError('razonSocial', 'maxlength')) { <div class="text-danger">Máximo 80 caracteres.</div> }
+        </div>
+        <div class="col-md-3">
+          <label for="ceCuit">CUIT <span class="text-muted">(del comprobante, opc.)</span></label>
+          <input id="ceCuit" formControlName="cuit" class="form-control" type="text" appCuitFormat
+            placeholder="ej: 30-12345678-9"
+            [ngClass]="{ 'is-invalid': form.get('cuit')?.invalid && form.get('cuit')?.touched }">
+          @if (hasError('cuit', 'cuitInvalido')) { <div class="text-danger">Formato xx-xxxxxxxx-x.</div> }
+        </div>
+      </div>
+      <p class="text-muted ayuda">
+        Razón social y CUIT se completan desde el proveedor, pero son los de <b>este comprobante</b>:
+        si facturó con otra razón social, corregilos acá. No cambian los datos del proveedor.
+      </p>
+
+      <!-- Fechas -->
+      <h2 class="seccion">Fechas</h2>
+      <div class="row g-2 mb-2">
+        <div class="col-md-4">
+          <label for="ceFecha">Fecha del comprobante</label>
+          <input id="ceFecha" formControlName="fecha" class="form-control" type="date"
+            [ngClass]="{ 'is-invalid': form.get('fecha')?.invalid && form.get('fecha')?.touched }">
+          @if (hasError('fecha', 'required')) { <div class="text-danger">La fecha es obligatoria.</div> }
+        </div>
+        <div class="col-md-4">
+          <label for="cePeriodo">Período <span class="text-muted">(mes del servicio)</span></label>
+          <input id="cePeriodo" formControlName="periodo" class="form-control" type="month"
+            [ngClass]="{ 'is-invalid': form.get('periodo')?.invalid && form.get('periodo')?.touched }">
+          @if (hasError('periodo', 'required')) { <div class="text-danger">El período es obligatorio.</div> }
+        </div>
+        <div class="col-md-4">
+          <label for="ceVencimiento">Vencimiento <span class="text-muted">(opcional)</span></label>
+          <input id="ceVencimiento" formControlName="vencimiento" class="form-control" type="date">
+        </div>
+      </div>
+      <p class="text-muted ayuda">
+        El período se propone con el mes de la fecha, pero no siempre coincide: un transporte de noviembre
+        facturado en diciembre va con período noviembre.
+      </p>
+
+      <!-- Clasificación -->
+      <h2 class="seccion">Clasificación</h2>
+      <div class="row g-2 mb-3">
+        <div class="col-md-3">
+          <label for="ceCategoria">Categoría</label>
+          <select id="ceCategoria" formControlName="idCategoria" class="form-select"
+            [ngClass]="{ 'is-invalid': form.get('idCategoria')?.invalid && form.get('idCategoria')?.touched }">
+            <option value="">Seleccioná una categoría</option>
+            @for (c of categorias; track c.id) {
+              <option [value]="c.id">{{ c.etiqueta }}</option>
+            }
+          </select>
+          @if (hasError('idCategoria', 'required')) { <div class="text-danger">La categoría es obligatoria.</div> }
+        </div>
+        <div class="col-md-2">
+          <label for="ceNaturaleza">Naturaleza</label>
+          <select id="ceNaturaleza" formControlName="naturaleza" class="form-select">
+            @for (n of naturalezas; track n[0]) {
+              <option [value]="n[0]">{{ n[1] }}</option>
+            }
+          </select>
+        </div>
+        <div class="col-md-3">
+          <label for="ceVehiculo">Vehículo <span class="text-muted">(opcional)</span></label>
+          <select id="ceVehiculo" formControlName="idVehiculo" class="form-select">
+            <option value="">No aplica</option>
+            @for (v of vehiculos; track v.id) {
+              <option [value]="v.id">{{ v.etiqueta }}</option>
+            }
+          </select>
+        </div>
+        <div class="col-md-4">
+          <label for="ceSentido">Sentido</label>
+          <select id="ceSentido" formControlName="sentido" class="form-select">
+            @for (s of sentidos; track s[0]) {
+              <option [value]="s[0]">{{ s[1] }}</option>
+            }
+          </select>
+          @if (form.get('tipoComprobante')?.value === 'notaCredito') {
+            <div class="text-muted ayuda">
+              Una nota de crédito va con el sentido opuesto al de lo que corrige: resta deuda en vez de sumarla.
+            </div>
+          }
+        </div>
+      </div>
+
+      <!-- Bloque fiscal -->
+      <h2 class="seccion">Importes</h2>
+      <div class="row g-2 mb-2">
+        <div class="col-md-4">
+          <label for="ceNeto">Neto</label>
+          <input id="ceNeto" formControlName="neto" class="form-control col-importe" type="text" inputmode="decimal" appMonto
+            [ngClass]="{ 'is-invalid': form.get('neto')?.invalid && form.get('neto')?.touched }">
+          @if (hasError('neto', 'required')) { <div class="text-danger">El neto es obligatorio (0 si no hay).</div> }
+        </div>
+      </div>
+
+      <table class="table table-sm align-middle tabla-impuestos">
+        <thead>
+          <tr>
+            <th>Impuesto</th>
+            <th>Detalle</th>
+            <th>Alícuota</th>
+            <th class="text-end">Importe</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody formArrayName="impuestos">
+          @for (linea of impuestos.controls; track linea; let i = $index) {
+            <tr [formGroupName]="i">
+              <td>
+                <select class="form-select form-select-sm" formControlName="tipo">
+                  @for (t of tiposImpuesto; track t[0]) {
+                    <option [value]="t[0]">{{ t[1] }}</option>
+                  }
+                </select>
+              </td>
+              <td>
+                @if (llevaDetalle(linea.get('tipo')!.value)) {
+                  <input class="form-control form-control-sm" formControlName="detalle" type="text" placeholder="Jurisdicción">
+                } @else {
+                  <span class="text-muted">—</span>
+                }
+              </td>
+              <td class="col-alicuota">
+                @switch (modoAlicuotaDe(i)) {
+                  @case ('select') {
+                    <select class="form-select form-select-sm" formControlName="alicuota"
+                      [ngClass]="{ 'is-invalid': lineaConError(i, 'alicuota') }">
+                      <option [ngValue]="null">Elegí</option>
+                      @for (a of alicuotasIva; track a) {
+                        <option [ngValue]="a">{{ a | number: '1.0-1' }} %</option>
+                      }
+                    </select>
+                  }
+                  @case ('opcional') {
+                    <input class="form-control form-control-sm col-importe" formControlName="alicuota" type="text" inputmode="decimal"
+                      appMonto modo="porcentaje" placeholder="opcional">
+                  }
+                  @default {
+                    <span class="text-muted">monto fijo</span>
+                  }
+                }
+              </td>
+              <td>
+                <input class="form-control form-control-sm col-importe" formControlName="importe" type="text" inputmode="decimal" appMonto
+                  [ngClass]="{ 'is-invalid': lineaConError(i, 'importe') }">
+              </td>
+              <td class="text-end">
+                @if (puedeEditarLineas) {
+                  <button type="button" class="btn btn-sm btn-outline-danger" (click)="quitarLinea(i)" title="Quitar impuesto">✕</button>
+                }
+              </td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="5" class="text-muted">Sin impuestos: el neto es el total (ej. sin comprobante o una boleta).</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+      @if (puedeEditarLineas) {
+        <button type="button" class="btn btn-sm btn-outline-primary mb-3" (click)="agregarLinea()">+ Agregar impuesto</button>
+      }
+      @if (avisoIva; as aviso) {
+        <div class="alert alert-warning py-2">{{ aviso }}</div>
+      }
+
+      <div class="row g-2 align-items-end mb-2">
+        <div class="col-md-4">
+          <label for="ceTotal">Total <span class="text-muted">(el de la factura)</span></label>
+          <input id="ceTotal" formControlName="total" class="form-control col-importe" type="text" inputmode="decimal" appMonto
+            [ngClass]="{ 'is-invalid': (form.get('total')?.invalid || !cuadre.cierra) && form.get('total')?.touched }">
+          @if (hasError('total', 'required')) { <div class="text-danger">El total es obligatorio.</div> }
+        </div>
+        <div class="col-md-8">
+          <div class="cuadre p-2" [class.cuadre-ok]="cuadre.cierra" [class.cuadre-error]="!cuadre.cierra">
+            <div>Neto + impuestos: <b>{{ cuadre.suma | formatearValor: '$' }}</b>
+              @if (cuadre.cierra) { <span class="ms-2">✓ coincide con el total</span> }
+            </div>
+            @if (!cuadre.cierra) {
+              <div>{{ cuadre.mensaje }}</div>
+            }
+          </div>
+        </div>
+      </div>
+      <p class="text-muted ayuda">
+        El total se tipea tal como figura en la factura: la app no lo calcula, lo compara contra neto más
+        impuestos. Así un importe mal tipeado se ve acá y no pasa en silencio a la cuenta.
+      </p>
+
+      <!-- Observaciones -->
+      <div class="form-group mb-2">
+        <label for="ceObservaciones">Observaciones <span class="text-muted">(el detalle de lo que se hizo)</span></label>
+        <textarea id="ceObservaciones" formControlName="observaciones" class="form-control" rows="3"></textarea>
+        @if (hasError('observaciones', 'maxlength')) { <div class="text-danger">Máximo 500 caracteres.</div> }
+      </div>
+    </form>
+  </div>
+
+  <div class="modal-footer">
+    <button type="button" class="btn btn-secondary" (click)="activeModal.dismiss()">{{ soloVista ? 'Cerrar' : 'Cancelar' }}</button>
+    @if (!soloVista) {
+      <button type="button" class="btn btn-primary" [disabled]="guardando" (click)="guardar()">Guardar</button>
+    }
+  </div>
+</div>
+
+@if (guardando) {
+  <app-spinner></app-spinner>
+}

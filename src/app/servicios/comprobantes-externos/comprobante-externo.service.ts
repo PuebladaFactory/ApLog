@@ -17,6 +17,7 @@ import { ProveedorExternoService } from 'src/app/servicios/proveedores-externos/
 import { SesionInvalidaService } from 'src/app/servicios/usuario-sesion/sesion-invalida.service';
 import { UsuarioSesionService } from 'src/app/servicios/usuario-sesion/usuario-sesion.service';
 import { buscarDuplicado, rechazoAnulacion, valoresIguales } from 'src/app/shared/utils/comprobante-externo.util';
+import { numeroLegible } from 'src/app/shared/utils/comprobante-externo-form.util';
 
 /** Comprobantes de proveedores externos (`comprobantesExternos`, módulo de
  *  reglas 'finanzas'). Frente comprobantes y pagos a proveedores externos, B4a.
@@ -208,7 +209,7 @@ export class ComprobanteExternoService implements OnDestroy {
   private describir(
     c: Pick<ComprobanteExterno, 'tipoComprobante' | 'letra' | 'puntoVenta' | 'numero' | 'entidad' | 'valores'>,
   ): string {
-    const numero = [c.letra, [c.puntoVenta, c.numero].filter(Boolean).join('-')].filter(Boolean).join(' ');
+    const numero = numeroLegible(c);
     return `${ETIQUETA_TIPO_COMPROBANTE_EXTERNO[c.tipoComprobante].toLowerCase()}${numero ? ' ' + numero : ''} — ` +
       `${c.entidad.nombreComercial} — $ ${c.valores.total.toFixed(2)}`;
   }

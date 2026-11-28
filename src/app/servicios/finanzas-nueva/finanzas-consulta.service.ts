@@ -12,6 +12,7 @@ import { InformeLiqConsultaService } from 'src/app/servicios/informes-liq/inform
 import { CompensableFin, armarCompensables } from 'src/app/shared/utils/compensacion.util';
 import { SeccionCuentaEntidad } from 'src/app/shared/utils/cuenta-entidad.util';
 import { CuentaEntidadFin, EstadoAntiguedad, LadoCuenta, armarCuentas } from 'src/app/shared/utils/cuentas-finanzas.util';
+import { FiltrosComprobantesExternos, rangoInicialPeriodos } from 'src/app/shared/utils/comprobante-externo-form.util';
 import { FiltrosMovimientosFin, rangoInicialMovimientos } from 'src/app/shared/utils/movimiento-fin.util';
 import { mesDe } from 'src/app/shared/utils/resumen-finanzas.util';
 
@@ -66,6 +67,17 @@ export class FinanzasConsultaService {
     tipo: 'todos',
     estado: 'todos',
     texto: '',
+  };
+
+  /** Filtros de la pestaña Comprobantes externos (B4b), recordados durante la
+   *  sesión: el rango de períodos (lo consulta ComprobanteExternoService) y
+   *  los que se aplican en memoria. Rango inicial: de dos meses atrás al mes
+   *  actual. */
+  filtrosComprobantesExternos: FiltrosComprobantesExternos = {
+    ...rangoInicialPeriodos(toISODateString(new Date())),
+    idCategoria: '',
+    idEntidad: '',
+    verAnulados: false,
   };
 
   /** En vivo: InformeLiq abiertos = emitidos (todos; todavía sin factura) +

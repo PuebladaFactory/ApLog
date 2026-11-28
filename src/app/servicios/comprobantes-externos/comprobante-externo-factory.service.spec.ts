@@ -37,15 +37,27 @@ describe('ComprobanteExternoFactoryService', () => {
   });
 
   // -------------------------------------------------------------------------
-  // Las tres facturas reales del cliente (§5.1). Si alguna no cerrara al
+  // Las tres facturas reales del cliente (§5.1), con los datos de los PDFs:
+  // identidad, fechas, razón social, CUIT e importes. Si alguna no cerrara al
   // centavo, el modelo estaría mal, no el test.
   // -------------------------------------------------------------------------
   describe('las tres facturas reales', () => {
 
-    const facturas: { nombre: string; puntoVenta: string; valores: ValoresComprobante }[] = [
+    interface FacturaReal {
+      nombre: string;
+      identidad: Pick<ComprobanteExternoFormData, 'puntoVenta' | 'numero' | 'fecha' | 'periodo' | 'vencimiento' | 'razonSocial' | 'cuit'>;
+      valores: ValoresComprobante;
+    }
+
+    // Período: Bizers lo declara ("MED Nov 2026"); en YPF y Pan American no
+    // figura y se usa el mes de la fecha, que es lo que propone el formulario.
+    const facturas: FacturaReal[] = [
       {
         nombre: 'YPF',
-        puntoVenta: '00003',
+        identidad: {
+          puntoVenta: '1420', numero: '00395653', fecha: '2026-10-31', periodo: '2026-10', vencimiento: '2026-11-16',
+          razonSocial: 'YPF S.A.', cuit: '30-54668997-9',
+        },
         valores: {
           neto: 22628.85,
           impuestos: [
@@ -58,12 +70,18 @@ describe('ComprobanteExternoFactoryService', () => {
       },
       {
         nombre: 'Bizers',
-        puntoVenta: '00003',
+        identidad: {
+          puntoVenta: '00003', numero: '00010167', fecha: '2026-11-02', periodo: '2026-11', vencimiento: '2026-11-16',
+          razonSocial: 'Bizers S.R.L.', cuit: '30-70935784-7',
+        },
         valores: { neto: 468000, impuestos: [linea('iva', 23400, 5)], total: 491400 },
       },
       {
         nombre: 'Pan American',
-        puntoVenta: '1420',
+        identidad: {
+          puntoVenta: '8813', numero: '00012233', fecha: '2026-11-10', periodo: '2026-11', vencimiento: '2026-11-17',
+          razonSocial: 'PAN AMERICAN ENERGY SL S.ARG', cuit: '30-69554247-6',
+        },
         valores: {
           neto: 237891.45,
           impuestos: [
@@ -79,11 +97,14 @@ describe('ComprobanteExternoFactoryService', () => {
     ];
 
     for (const f of facturas) {
-      it(`${f.nombre}: el invariante cierra al centavo y se construye como factura A del punto de venta ${f.puntoVenta}`, () => {
+      it(`${f.nombre}: el invariante cierra al centavo y se construye como factura A ${f.identidad.puntoVenta}-${f.identidad.numero}`, () => {
         expect(rechazoTotales(f.valores)).toBeNull();
         expect(Math.round(sumaDeValores(f.valores) * 100)).toBe(Math.round(f.valores.total * 100));
-        const c = crear(datos({ puntoVenta: f.puntoVenta, valores: f.valores }));
-        expect(c.puntoVenta).toBe(f.puntoVenta);
+        const c = crear(datos({ ...f.identidad, valores: f.valores }));
+        expect([c.puntoVenta, c.numero]).toEqual([f.identidad.puntoVenta, f.identidad.numero]);
+        expect([c.fecha, c.periodo, c.vencimiento]).toEqual([f.identidad.fecha, f.identidad.periodo, f.identidad.vencimiento]);
+        expect(c.entidad.razonSocial).toBe(f.identidad.razonSocial);
+        expect(c.entidad.cuit).toBe(Number(f.identidad.cuit.replace(/-/g, '')));
         expect(c.valores).toEqual(f.valores);
         expect(c.valoresFinancieros).toEqual({
           total: f.valores.total, totalPagado: 0, totalAjustado: 0, saldo: f.valores.total,
@@ -96,7 +117,7 @@ describe('ComprobanteExternoFactoryService', () => {
     }
 
     it('Pan American: ITC y CO2 entran como líneas, sin alícuota', () => {
-      const c = crear(datos({ puntoVenta: facturas[2].puntoVenta, valores: facturas[2].valores }));
+      const c = crear(datos({ ...facturas[2].identidad, valores: facturas[2].valores }));
       expect(c.valores.impuestos.filter(l => l.alicuota === null).map(l => l.tipo))
         .toEqual(['percepcionIva', 'itc', 'co2']);
     });

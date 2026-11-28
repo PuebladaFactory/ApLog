@@ -7,6 +7,7 @@ import { CuentaEntidadComponent } from './cuenta-entidad/cuenta-entidad.componen
 import { FinanzasAntiguedadComponent } from './antiguedad/finanzas-antiguedad.component';
 import { FinanzasResumenComponent } from './resumen/finanzas-resumen.component';
 import { FinanzasProveedoresExternosComponent } from './proveedores-externos/finanzas-proveedores-externos.component';
+import { FinanzasComprobantesExternosComponent } from './comprobantes-externos/finanzas-comprobantes-externos.component';
 
 const routes: Routes = [
   {
@@ -20,6 +21,7 @@ const routes: Routes = [
       { path: 'movimientos', component: FinanzasMovimientosComponent },
       // Hereda el canMatch de 'finanzas' (dev/admin/demo, lee finanzas): sin roles propios.
       { path: 'proveedores-externos', component: FinanzasProveedoresExternosComponent },
+      { path: 'comprobantes-externos', component: FinanzasComprobantesExternosComponent },
       { path: 'cuenta/:tipo/:id', component: CuentaEntidadComponent },
     ],
   },

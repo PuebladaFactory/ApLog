@@ -1,0 +1,49 @@
+.is-invalid {
+  border-color: #dc3545 !important;
+}
+
+input, select, textarea, .form-check-label, th, td {
+  font-size: 1.3rem;
+}
+
+label {
+  font-size: 1.15rem;
+}
+
+.seccion {
+  font-size: 1.4rem;
+  margin: 1rem 0 0.5rem;
+  padding-bottom: 0.25rem;
+  border-bottom: 1px solid #dee2e6;
+}
+
+.ayuda {
+  font-size: 1.05rem;
+  margin-bottom: 0.5rem;
+}
+
+.col-importe {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.col-alicuota {
+  min-width: 9rem;
+}
+
+.cuadre {
+  border: 1px solid #dee2e6;
+  border-radius: 0.25rem;
+  font-size: 1.2rem;
+}
+
+.cuadre-ok {
+  background-color: #e8f5e9;
+  border-color: #a5d6a7;
+}
+
+.cuadre-error {
+  background-color: #fdecea;
+  border-color: #f5c2c7;
+  color: #842029;
+}

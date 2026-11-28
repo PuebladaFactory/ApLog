@@ -18,6 +18,8 @@ import { HistoriaComprobanteComponent } from './modales/historia-comprobante/his
 import { FinanzasProveedoresExternosComponent } from './proveedores-externos/finanzas-proveedores-externos.component';
 import { ProveedorExternoAltaComponent } from './modales/proveedor-externo-alta/proveedor-externo-alta.component';
 import { GestionCategoriasComprobanteComponent } from './modales/gestion-categorias-comprobante/gestion-categorias-comprobante.component';
+import { FinanzasComprobantesExternosComponent } from './comprobantes-externos/finanzas-comprobantes-externos.component';
+import { ComprobanteExternoAltaComponent } from './modales/comprobante-externo-alta/comprobante-externo-alta.component';
 
 /** Módulo Finanzas — camino nuevo (Frente Finanzas), en paralelo a
  *  raiz/finanzas (módulo viejo, se retira al cerrar el frente). Solo lazy
@@ -39,6 +41,8 @@ import { GestionCategoriasComprobanteComponent } from './modales/gestion-categor
     FinanzasProveedoresExternosComponent,
     ProveedorExternoAltaComponent,
     GestionCategoriasComprobanteComponent,
+    FinanzasComprobantesExternosComponent,
+    ComprobanteExternoAltaComponent,
   ],
   imports: [
     CommonModule,

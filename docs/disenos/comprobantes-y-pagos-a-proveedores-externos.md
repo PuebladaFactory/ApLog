@@ -117,7 +117,7 @@ fecha del corte.
 | **PE-11** | **La razón social se congela en el comprobante**, no se lee de la entidad. Previsto para el registro de razones sociales múltiples del frente de Facturación, sin construirlo acá. |
 | **PE-12** | **Es una sección de Finanzas, no un módulo aparte.** Comparte colección de movimientos, cuentas, antigüedad y Mayor. El ABM de proveedores externos es pantalla propia dentro de Finanzas. |
 | **PE-13** | **Se extrae una interfaz mínima compartida (`DocumentoConSaldo`)**, en vez de que el comprobante reuse `ValoresFinancierosLiq` entero. Verificado en el código: `armarCuentas` sólo lee `.saldo` (vía `normalizarValoresFinancieros`), más fecha, estado, tipo y entidad; está tipada a `InformeLiqNuevo` por comodidad, no por necesidad. Con la interfaz mínima el comprobante usa nombres honestos (`totalPagado`) y los utils conservan un solo camino. **Revisada tras verificar:** la primera versión de esta decisión obligaba al comprobante a cargar `totalCobrado` y `totalCompensado`, que no le corresponden. |
-| **PE-14** | **Nota de crédito = comprobante de sentido opuesto** para la misma contraparte. Netea en la cuenta sin mecanismo especial. Imputar una NC contra una factura puntual queda fuera del primer alcance. |
+| **PE-14** | **Nota de crédito = comprobante de sentido opuesto** para la misma contraparte. Netea en la cuenta sin mecanismo especial. Imputar una NC contra una factura puntual queda fuera del primer alcance. **Consecuencia para la UI (B4b):** una NC cargada como egreso **duplica la deuda en vez de netearla**, y nadie se entera hasta que la cuenta está mal. La propuesta de sentido va **por transición**, no por tipo, porque proponer "el opuesto al que tenía" produce el error espejo —salir de NC a factura dejaría la factura como ingreso—: entrar a nota de crédito propone ingreso, **salir de nota de crédito vuelve a egreso**, y ningún otro cambio de tipo toca el sentido. Sigue siendo editable y la corrección a mano se respeta hasta el próximo cambio de tipo; con importes aplicados el campo está bloqueado. La nota de débito no cambia nada por sí sola: aumenta lo que se debe, igual que una factura. |
 | **PE-16** | **Convención de exhaustividad del frente.** Lo que **despacha comportamiento** según el tipo de documento o de contraparte se escribe como reparto exhaustivo con chequeo `never`; lo que **filtra un tipo a propósito** sigue siendo un filtro, con un comentario que nombre lo que deja afuera. Sale de un hallazgo del relevamiento de B1: `MovimientoFinService.anular` reparte las reversiones con `filter(rev => rev.tipo === 'informeLiq')`, así que una reversión de un tipo nuevo **se saltearía en silencio** — ni la devuelve a su documento ni falla. Dejar ese reparto exhaustivo **antes** de que el tipo crezca es lo que hace que el ensanche de B5 no compile hasta estar resuelto. |
 | **PE-15** | **Referencia opcional al vehículo** en el comprobante. El cliente pidió textual "el seguro de una camioneta", y con combustible de por medio habilita costo por unidad. Campo opcional: barato ahora, y agregarlo después obliga a recargar historia. **Omitido por error en la primera versión de esta spec.** |
 
@@ -131,6 +131,8 @@ Las tres facturas reales del usuario:
 
 | | YPF | Bizers | Pan American |
 |---|---|---|---|
+| Comprobante | A 1420-00395653 | A 00003-00010167 | A 8813-00012233 |
+| Fecha → vencimiento | 31/10 → 16/11 | 02/11 → 16/11 | 10/11 → 17/11 |
 | Neto | 22.628,85 | 468.000,00 | 237.891,45 |
 | IVA | 21 % → 4.752,05 | **5 %** → 23.400,00 | 21 % → 49.957,20 |
 | Percepción IVA | 3 % → 678,87 | — | 7.136,74 |
@@ -139,6 +141,19 @@ Las tres facturas reales del usuario:
 | CO2 | — | — | 4.441,25 |
 | Tasas municipales / Sellos | — | — | campos presentes, en 0 |
 | **Total** | **28.738,64** | **491.400,00** | **340.772,41** |
+
+La identidad de cada una está acá porque ya se derivó mal una vez: en B4a se escribieron los
+puntos de venta de memoria y quedaron **cruzados entre las tres facturas**, y de ahí el error
+pasó a los fixtures, a un comentario de test y a una línea de la skill. Se corrigió en B4b
+volviendo a los PDF. Los importes nunca estuvieron mal; la identidad sí.
+
+Tres detalles de los papeles, verificados: **YPF dice "dentro de los 15 días" pero imprime el
+vencimiento el 16/11**, que son 16 días — vale la fecha impresa, no el plazo. **Pan American no
+imprime la alícuota del IVA ni la de la percepción de IVA**: las dos dan exacto 21 % y 3 % del
+neto, así que la del IVA se deriva de la aritmética y la de la percepción queda vacía, como en
+el papel. Y **YPF calcula el IVA renglón por renglón**: imprime 4.752,05, mientras que el neto
+entero por 21 % da 4.752,0585. Ese detalle decide cómo se compara una alícuota contra la
+aritmética (§6.3).
 
 Tres cosas salen de ahí:
 
@@ -346,7 +361,28 @@ así que la validación es defensa en profundidad y no debería dispararse nunca
 - **La numeración no es nuestra.** Sale de la factura del proveedor; `NumeradorService` no
   interviene. Hace falta validación de unicidad por entidad, para que no se cargue dos veces
   la misma factura: es el error más común de la carga manual.
-- **Los totales se verifican** contra el invariante de §6.2.
+- **Los totales se verifican** contra el invariante de §6.2, y **el total del formulario se
+  tipea, no se calcula** (B4b). Es deliberado y es toda la razón de ser del invariante: si la
+  app sumara las líneas, un importe mal tipeado produciría en silencio un total que no coincide
+  con el papel y nadie se enteraría nunca. El usuario carga lo que dice la factura y la app
+  confirma, mostrando la suma y la diferencia en vivo para que encuentre el renglón equivocado.
+  **Es lo contrario de lo que hace el formulario de registrar un movimiento**, donde el total
+  sí se calcula sumando los medios — y está bien que así sea: ahí no hay papel previo, el total
+  se construye. Queda escrito para que nadie los unifique por parecerse.
+- **El invariante no cubre la alícuota, por eso hay un aviso aparte** (B4b). Lo que suma es el
+  importe: si el usuario elige 10,5 donde iba 21, el total cierra igual y queda guardado un
+  desglose de IVA equivocado — que es justo lo que consume el contador. Cuando hay **una sola**
+  línea de IVA y la aritmética apunta exacto a otra alícuota legal, la pantalla avisa, no
+  bloquea.
+  **La comparación es del cociente `importe / neto` contra `alicuota / 100`, no de importes.**
+  Comparar importes rompe con una factura real: YPF calcula el IVA renglón por renglón, así que
+  el neto entero por 21 % difiere de lo impreso en más de medio centavo y no calzaría con
+  ninguna alícuota. Sobre el cociente, la tolerancia equivale a medio punto porcentual y las
+  alícuotas legales están separadas por 2,5 puntos como mínimo: a lo sumo calza una, nunca dos.
+  **Falso positivo conocido y aceptado:** con una sola línea de IVA sobre una base menor al
+  neto —parte exenta—, el cociente puede caer exacto sobre otra alícuota legal (21 % sobre la
+  mitad del neto da 10,5 %) y avisar de más. Es un aviso ignorable y se guarda igual; no se
+  saca por eso.
 - **La máquina de estados es simple:** `vigente | anulado`, más el `estadoFinanciero` derivado
   de los mismos campos de saldo que usa el informe. No hay borrador, emitido ni revertido.
 - **La puerta de `'facturado'` no aplica.** Hoy `validarDocumentoImputable` exige que el
@@ -648,6 +684,12 @@ exactamente lo que ya costó cinco entradas falsas en el frente anterior.
 - **Hallazgo que justifica el helper de tolerancia:** la factura real de YPF **no cierra exacta
   en punto flotante**. Con `===` se habría rechazado el primer comprobante real cargado. Lo
   descubrió una mutación, no un test.
-- B4b queda listo para instruir.
+- **B4b cerrado y verificado (2026-11-28).** Pestaña "Comprobantes externos" con listado,
+  formulario de alta/edición/vista y el segundo acceso al modal de categorías. **Las tres
+  facturas reales se cargan con el formulario**, Pan American incluida con sus siete conceptos
+  de impuesto, y hay un test por cada una. Tests 555 → 590. Casi toda la lógica del formulario
+  salió a un util puro, así que su spec no necesita TestBed.
+- B5 queda listo para instruir: ahí crecen los dos tipos que B1 dejó separados y el comprobante
+  se vuelve pagable.
 - El frente de recálculo de tarifas cierra primero, con sus pruebas: un cambio verificado no se
   mezcla con uno sin verificar en la misma pasada.

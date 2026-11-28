@@ -8,8 +8,8 @@ import { SentidoFin } from 'src/app/interfaces/movimiento-fin';
 import { ProveedorExterno } from 'src/app/interfaces/proveedor-externo';
 import { CategoriaResuelta } from 'src/app/servicios/proveedores-externos/proveedor-externo-factory.service';
 import {
-  LARGO_NUMERO_COMPROBANTE, LARGO_PUNTO_VENTA, rechazoTotales, tieneImportesAplicados, valoresFinancierosIniciales,
-  valoresIguales,
+  LARGO_NUMERO_COMPROBANTE, LARGO_PUNTO_VENTA, TIPOS_COMPROBANTE_FISCALES, rechazoTotales, tieneImportesAplicados,
+  valoresFinancierosIniciales, valoresIguales,
 } from 'src/app/shared/utils/comprobante-externo.util';
 import { cuitValido } from 'src/app/shared/utils/datos-empresa.util';
 import { esFechaNegocio } from 'src/app/shared/utils/fecha.util';
@@ -49,10 +49,9 @@ export interface ResueltosComprobante {
   vehiculo: { idVehiculo: string; dominio: string } | null | undefined;
 }
 
-/** Tipos fiscales: llevan letra, punto de venta y número, los dos en dígitos.
- *  El resto ('recibo', 'boleta', 'otro', 'sinComprobante') puede no tener
- *  ninguno de los dos, y si los tiene son texto libre ("VEP 123456"). */
-const CON_LETRA: readonly TipoComprobanteExterno[] = ['factura', 'notaCredito', 'notaDebito'];
+/** Tipos fiscales (letra, punto de venta y número obligatorios): la lista
+ *  vive en comprobante-externo.util, la comparte el formulario. */
+const CON_LETRA = TIPOS_COMPROBANTE_FISCALES;
 
 const SOLO_DIGITOS = /^\d+$/;
 

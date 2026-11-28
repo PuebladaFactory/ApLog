@@ -35,9 +35,9 @@ describe('comprobante-externo.util', () => {
       const existente = comp();
       expect(buscarDuplicado(comp({ idComprobante: 'nuevo' }), [existente])).toBe(existente);
       expect(buscarDuplicado(comp({ idComprobante: 'nuevo', puntoVenta: ' 3 ', numero: '10167 ' }), [existente])).toBe(existente);
-      // Pan American: el punto de venta viejo de 4 dígitos es el mismo que con 5.
-      const pa = comp({ puntoVenta: '1420' });
-      expect(buscarDuplicado(comp({ idComprobante: 'nuevo', puntoVenta: '01420' }), [pa])).toBe(pa);
+      // YPF y Pan American imprimen el punto de venta en 4 dígitos (1420, 8813): es el mismo que con 5.
+      const ypf = comp({ puntoVenta: '1420', numero: '00395653' });
+      expect(buscarDuplicado(comp({ idComprobante: 'nuevo', puntoVenta: '01420', numero: '395653' }), [ypf])).toBe(ypf);
     });
 
     it('un número con letras no se rellena: se compara recortado y sin distinguir mayúsculas', () => {

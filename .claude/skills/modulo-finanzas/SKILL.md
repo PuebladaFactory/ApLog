@@ -188,7 +188,7 @@ y `g1…g4b`.
   B4a, §6.2 y §6.3 de la spec). **La deuda, no la plata:** ocupa el lugar del
   `InformeLiqNuevo`; el pago va a ser un `MovimientoFin` (B5). **Todavía no se
   paga:** `TipoDocumentoImputable`, `TipoContraparteFin`, `validarDocumentoImputable`
-  y `armarOpciones` no lo conocen. Sin pantalla hasta B4b.
+  y `armarOpciones` no lo conocen. Pantalla: B4b (abajo, "Pantalla").
   - **Lo carga una persona, no lo calcula la app (PE-3).** De ahí:
     - `puntoVenta` y `numero` son los del proveedor, tal cual: `NumeradorService`
       no interviene. **Van en dos campos** porque es la identidad canónica de un
@@ -209,8 +209,8 @@ y `g1…g4b`.
       facturas con el mismo número en distintos puntos de venta. **Normalización
       para comparar** (`parteParaComparar`): recortado y en mayúsculas, y si es
       sólo dígitos, rellenado con ceros a la izquierda hasta 5 (punto de venta) y
-      8 (número): `"3"` = `"00003"`, y el punto de venta viejo de 4 dígitos de Pan
-      American (`"1420"`) = `"01420"`. **No bloquean:** un anulado (anular el mal
+      8 (número): `"3"` = `"00003"`, y los puntos de venta de 4 dígitos que
+      imprimen YPF (`"1420"`) y Pan American (`"8813"`) = `"01420"` y `"08813"`. **No bloquean:** un anulado (anular el mal
       cargado y recargarlo es el camino esperado) ni un comprobante sin número.
   - **Bloque fiscal: lista abierta (PE-7).** `valores { neto, impuestos:
     LineaImpuesto[], total }`, con `LineaImpuesto { tipo, detalle, alicuota,
@@ -283,7 +283,78 @@ y `g1…g4b`.
       cada carga reemplaza el estado y corta la anterior (`cancelarRango$`); si
       cambió el uid, vacía antes de volver a consultar (bloque 2c). Dentro de la
       red de sesión inválida (`vigilar()`). **No lo arranca `HomeComponent`:** lo
-      arranca la pantalla de B4b.
+      arranca la pestaña Comprobantes externos. No tiene `init()`: la carga es
+      `cargarPeriodos`.
+  - **Pantalla (B4b):** pestaña **"Comprobantes externos"** del shell de Finanzas
+    (ruta `finanzas/comprobantes-externos`, hereda el `canMatch` de `finanzas`). No
+    "Comprobantes" a secas: los de Liquidación y Facturación son otra cosa.
+    **No paga:** sin acciones ni columnas de pago hasta B5.
+    - `FinanzasComprobantesExternosComponent` arranca `cargarPeriodos` y los
+      `init()` de proveedores externos y categorías. Consulta por **rango de
+      período** (dos `input type="month"`; inicial: dos meses atrás al mes
+      actual, `rangoInicialPeriodos`); categoría, proveedor y "Ver anulados"
+      (apagado) se filtran en memoria (`filtrarComprobantes`). Filtros
+      recordados en `FinanzasConsultaService.filtrosComprobantesExternos`.
+      TablaListado: fecha, período, comprobante (tipo + `numeroLegible`: letra,
+      punto de venta y número), proveedor, categoría, total (moneda) y estado
+      (el **financiero**, aunque hoy todos digan "Pendiente": es la columna que
+      B5 hace viva; "Anulado" para los anulados). Acciones: Ver, Editar
+      (`finanzas.editar`) y Anular (`finanzas.anular`, motivo obligatorio en un
+      Swal, como en el resto del módulo), las dos sólo en vigentes. "Nuevo
+      comprobante" con `finanzas.agregar`; "Categorías" es el **segundo acceso
+      al mismo** `GestionCategoriasComprobanteComponent` de B3, oculto sin
+      `finanzas.editar`.
+    - `ComprobanteExternoAltaComponent` (alta, edición y vista): Reactive Forms,
+      el bloque fiscal en un `FormArray` de líneas (precedente: `tarifa-form`;
+      el molde de Finanzas, `RegistrarMovimientoComponent`, es template-driven
+      sobre un array plano). **Las reglas de B4a se ven en el formulario, no al
+      guardar:** según el tipo, la letra se pide, es opcional o se esconde, y
+      punto de venta y número pasan a obligatorios en dígitos o a opcionales
+      (`reglasIdentificacion`; punto de venta sin número, error del grupo).
+      Según el impuesto, la alícuota sale del **select con las seis del juego
+      legal** (IVA), es opcional (percepciones, sellos, tasas, otro) o no va
+      (ITC, CO2: monto fijo) (`modoAlicuota`); el detalle (jurisdicción) sólo
+      donde corresponde (`llevaDetalle`).
+    - **El total lo tipea el usuario y la app NO lo calcula.** Es la razón de ser
+      del invariante: si se calculara, una línea mal tipeada daría en silencio un
+      total que no coincide con el papel. `valoresDelFormulario` toma el total
+      tipeado; `cuadreTotales` muestra en vivo la suma y **cuánto falta o
+      cuánto sobra** (misma tolerancia que `rechazoTotales`), para que el
+      usuario encuentre el renglón equivocado. Guardar con diferencia se
+      rechaza antes de llamar al servicio; el factory vuelve a validar.
+    - **Aviso de alícuota de IVA (no bloquea).** El invariante suma importes, así
+      que una alícuota mal elegida pasa con totales correctos y deja mal el
+      desglose que usa el contador (Pan American no imprime la alícuota: se
+      deduce). `avisoAlicuotaIva`: sólo con **exactamente una** línea de IVA y
+      neto > 0; compara el **cociente** importe / neto contra el juego legal con
+      `importesIguales`, y avisa si calza una alícuota distinta de la elegida. Si
+      no calza ninguna (parte exenta, base distinta del neto), no dice nada. Se
+      compara el cociente y no el importe porque los proveedores calculan el IVA
+      renglón por renglón: el de YPF (4.752,05) queda a 0,0085 de neto × 21 %,
+      fuera de la tolerancia de un importe. Con varias líneas de IVA la base de
+      cada una no es el neto: no se deduce nada.
+    - Defaults: al elegir el proveedor se precargan razón social y CUIT
+      (**editables, "como figuran en este comprobante"**, PE-11), su categoría si
+      está activa y la naturaleza por su periodicidad (mensual → abono,
+      `defaultsDeEntidad`). El período se **propone** con el mes de la fecha y la
+      sigue mientras el usuario no lo cambie (`periodoPropuesto`); el
+      vencimiento es opcional. Sentido: egreso, salvo la **nota de crédito**, que
+      propone el **opuesto al habitual** (PE-14, `sentidoPropuesto`): cargada como
+      egreso duplicaría la deuda en vez de netearla, en silencio. Salir de nota de
+      crédito a otro tipo vuelve a egreso, para que ir y volver no deje una
+      factura como ingreso; la nota de débito no cambia nada. Sigue editable, y
+      con importes aplicados no se toca (está bloqueado). El select dice qué
+      significa en plata ("Egreso — le debemos" / "Ingreso — nos debe"). Al
+      abrir una edición no se aplica ningún default.
+    - En edición, con pagos o ajustes aplicados, importes, proveedor y sentido
+      se deshabilitan con el motivo (`controlesBloqueados`): la guarda de B4a se
+      ve antes de guardar. Los selects muestran la entidad, la categoría y el
+      vehículo propios con su **snapshot** (lo que se conserva si no se
+      cambian), también si hoy están inactivos o dados de baja.
+    - La lógica de armado es pura, en `shared/utils/comprobante-externo-form.util.ts`;
+      el componente sólo la aplica. Su spec lo instancia sin TestBed ni template,
+      e incluye las tres facturas reales tipeadas en el formulario y pasadas por
+      el factory real.
   - Reglas: `moduloDe()` → 'finanzas'. Verificación:
     `functions/test-comprobantes-externos-rules.mjs`. En
     `COLECCIONES_REGISTRO_LOG`; fuera de `LimpiezaDemoService`.
@@ -318,14 +389,17 @@ transiciones y el invariante "un emitido no puede tener ajustes": skill `modulo-
   favor, tramos, días promedio ponderados por saldo, estado),
   `cuenta-entidad.util` (comprobantes, Mayor, historia),
   `resumen-finanzas.util`, `compensacion.util`, `exportacion-finanzas.util`,
-  `recibo-movimiento.util`, `numero-letras.util`, `datos-empresa.util`.
+  `recibo-movimiento.util`, `numero-letras.util`, `datos-empresa.util`,
+  `comprobante-externo.util` (invariante, unicidad, guardas) y
+  `comprobante-externo-form.util` (la pantalla de comprobantes externos).
 - Pestañas: **Resumen** (inicial: posición a cobrar / a pagar, flujo del mes
   con selector, evolución de 6 meses, top 5 vencidos, alertas) · **Cuentas**
   (A cobrar / A pagar) · **Antigüedad** (tramos 0–30 / 31–60 / 61–90 / +90
   desde la fecha de la factura, días promedio ponderados, estado por lado:
   cobrar 60/90, pagar 15/30, con piso "Atención" si alguna factura es
   crítica) · **Movimientos** (rango + filtros; tarjetas Cobros · Pagos ·
-  Devoluciones · Sin imputar · Anulados).
+  Devoluciones · Sin imputar · Anulados) · **Proveedores externos** y
+  **Comprobantes externos** (ver arriba, en "Modelo").
 - Cuenta de la entidad: `finanzas/cuenta/:tipo/:id` (`?origen=` para
   volver a la pestaña de origen): tarjetas, comprobantes, movimientos,
   Mayor (liquidación al DEBE con su fecha de emisión; cobros/pagos al HABER;

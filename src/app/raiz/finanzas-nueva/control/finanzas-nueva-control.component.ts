@@ -67,6 +67,8 @@ export class FinanzasNuevaControlComponent {
     { id: 'movimientos', name: 'Movimientos', route: 'finanzas/movimientos' },
     // No "Proveedores" a secas: en este dominio un proveedor es de choferes.
     { id: 'proveedoresExternos', name: 'Proveedores externos', route: 'finanzas/proveedores-externos' },
+    // No "Comprobantes" a secas: los de Liquidación y Facturación son otra cosa.
+    { id: 'comprobantesExternos', name: 'Comprobantes externos', route: 'finanzas/comprobantes-externos' },
   ];
 
   /** Pestaña activa derivada de la URL real (ver tabs-url.util). */

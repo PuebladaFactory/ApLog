@@ -1,5 +1,5 @@
 import {
-  ComprobanteExterno, LineaImpuesto, ValoresComprobante, ValoresFinancierosComprobante,
+  ComprobanteExterno, LineaImpuesto, TipoComprobanteExterno, ValoresComprobante, ValoresFinancierosComprobante,
 } from 'src/app/interfaces/comprobante-externo';
 import { esCero, importesIguales, redondear2 } from 'src/app/shared/utils/finanzas.util';
 
@@ -7,6 +7,12 @@ import { esCero, importesIguales, redondear2 } from 'src/app/shared/utils/finanz
  *  comprobantes y pagos a proveedores externos, B4a. Los usan el factory (al
  *  construir) y el servicio (unicidad contra lo que está en la base, guardas
  *  sobre el documento releído en la transacción). */
+
+/** Tipos fiscales: llevan letra, punto de venta y número, los dos en dígitos.
+ *  El resto ('recibo', 'boleta', 'otro', 'sinComprobante') puede no tener
+ *  ninguno de los dos, y si los tiene son texto libre ("VEP 123456"). Lo usan
+ *  el factory (valida) y el formulario (pide). */
+export const TIPOS_COMPROBANTE_FISCALES: readonly TipoComprobanteExterno[] = ['factura', 'notaCredito', 'notaDebito'];
 
 // ---------------------------------------------------------------------------
 // Invariante de totales

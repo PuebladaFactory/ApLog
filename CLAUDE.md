@@ -61,7 +61,7 @@ src/app/
 │   ├── legajos/       # Legajos de choferes
 │   ├── vendedores/    # Vendedores, asignación a clientes, comisiones y liquidaciones
 │   ├── reportes/      # Resúmenes mensuales de operaciones (resumenesOp)
-│   ├── finanzas-nueva/ # Finanzas (ruta finanzas): cobros, pagos, ajustes, cuentas, antigüedad, proveedores externos
+│   ├── finanzas-nueva/ # Finanzas (ruta finanzas): cobros, pagos, ajustes, cuentas, antigüedad, proveedores y comprobantes externos
 │   └── ajustes/       # Usuarios, log de actividad, papelera
 ├── shared/            # Componentes, directivas y pipes reutilizables
 ├── servicios/         # 37 carpetas de servicios
@@ -780,8 +780,8 @@ por permiso de las acciones de fila** en Finanzas y Facturación.
   la skill `botones-y-permisos`).
 - Evalúa el permiso una sola vez por cambio de `acciones`, igual que `*appPermiso` en su
   setter.
-- Consumidores (24 acciones con `permiso`): `finanzas-cuentas`, `cuenta-entidad`, `listado-movimientos`,
-  `finanzas-proveedores-externos`, `borradores-liq`, `facturacion-emitidos`,
+- Consumidores (26 acciones con `permiso`): `finanzas-cuentas`, `cuenta-entidad`, `listado-movimientos`,
+  `finanzas-proveedores-externos`, `finanzas-comprobantes-externos`, `borradores-liq`, `facturacion-emitidos`,
   `facturacion-facturados` y `facturacion-revertidos`.
 
 ### Formularios en modo vista
