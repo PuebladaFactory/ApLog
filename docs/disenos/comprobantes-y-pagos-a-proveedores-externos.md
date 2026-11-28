@@ -513,8 +513,9 @@ tocan tipos que propagan, el resto son agregados.
 | **B2** | Catálogo de categorías, sin UI | `CategoriaComprobante` (campo `nombre`) + servicio con el patrón de `NoDisponibilidadService`, mapeo en `moduloDe()` y log. **El fixture y `matrizBase` no cambian:** están indexados por módulo y `'finanzas'` ya existe, así que una colección nueva del mismo módulo suma 0 celdas — también vale para B3 y B4. Sin pantalla: el ABM es un modal y vive donde se usa el catálogo |
 | **B3** | Proveedores externos | Interfaz, servicio, factory, ABM y listado, más el **modal de categorías de B2**, abierto con un botón en esta pantalla —que es donde primero se usa el catálogo— al estilo de Legajos, oculto sin `finanzas.editar`. Acá se cargan las categorías semilla. **Contrato que deja B2: `CategoriaComprobanteService.init()` no lo arranca `HomeComponent`** (abrir un listener de `'finanzas'` en el arranque le daría `permission-denied` a `user`, que es el bug ya registrado para `manager`), así que lo arrancan las pantallas de este bloque |
 | **B4** | Comprobantes | Interfaz con el bloque fiscal, factory, alta / edición / anulación con el invariante de totales y la unicidad por entidad. Listado con filtros por período y categoría. El modal de categorías gana su segundo acceso desde acá |
-| **B5** | El pago, y el ensanche | Acá crecen los dos tipos: `TipoContraparteFin` suma `'proveedorExterno'` y `TipoDocumentoImputable` suma `'comprobanteExterno'`. El compilador frena en los sitios que B1 dejó clasificados y cada uno recibe su respuesta real. `validarDocumentoImputable` pasa a unión discriminada. `registrar`, `anular`, `imputarSaldo`, ajustes y Orden de pago sobre la contraparte nueva |
-| **B6** | Cuentas, antigüedad y Mayor | `armarCuentas` y los utils de cuenta aceptando las dos colecciones; `obtenerEntidad`, `TIPOS_VALIDOS` y `ETIQUETA_TIPO_ENTIDAD` |
+| **B5a** | El ensanche | Crecen los dos tipos y el compilador frena en los once sitios que B1 y B3 dejaron clasificados; cada uno recibe su respuesta. `validarDocumentoImputable` pasa a unión discriminada y absorbe la regla de que el movimiento coincida con el sentido del documento. Lo que es de la cuenta se angosta hasta B6. Cero cambios de comportamiento: la contraparte nueva todavía no se ofrece |
+| **B6** | Cuentas, antigüedad y Mayor | **Va antes de B5b, no después.** Un comprobante crea saldo por sí solo, así que la cuenta de una contraparte externa se puede construir y verificar con comprobantes impagos, sin que exista todavía ningún pago — y así, cuando B5b habilite el pago, la cuenta ya está bien en vez de quedar ciega entre un bloque y el otro. `armarCuentas` y los utils aceptando las dos colecciones y **retirando el filtro temporal de B5a**; el lado de una cuenta mixta por el signo del neto; `obtenerEntidad`, `TIPOS_VALIDOS`; y la decisión sobre `idsDocumentos` (§10.3.1), que recién acá se puede tomar con criterio |
+| **B5b** | El pago | `armarOpciones` ofrece la contraparte nueva, el modal lista sus comprobantes abiertos, y `registrar`, `anular`, `imputarSaldo`, ajustes y Orden de pago funcionan de punta a punta sobre ella |
 | **B7** | Informe por categoría y período | Lo que el usuario reemplaza del dashboard del Excel: gastos por categoría y por mes, con el corte entre comprobantes con respaldo fiscal y sin él, y entre abono y eventual |
 | **B8** | Exportación, log y cierre documental | Libros de Excel/PDF, `COLECCIONES_REGISTRO_LOG`, `LimpiezaDemoService`, CLAUDE.md, la skill `modulo-finanzas` y el checklist de migración de este frente |
 | **B9** | Carga masiva (condicional) | Sólo si el volumen de §9.1 lo justifica. No es la importación histórica de la migración: es una herramienta recurrente |
@@ -570,9 +571,58 @@ deduzca el sentido de la contraparte:
 |---|---|---|
 | `CuentaEntidadComponent`, `ladoDe(this.tipo)` | El lado de la **cuenta**, no del documento: con egresos e ingresos a la vez (una nota de crédito), lo más probable es el signo del neto | B6 |
 | `armarCuentas` → `cuentaDe(mov.entidad.tipo, …)` | Ídem | B6 |
-| `flujoDelMes` → `ladoDe(m.entidad.tipo)` (sólo ajustes; cobros y pagos ya se clasifican por el tipo de movimiento) | De los documentos que el ajuste imputa | B5 |
-| `RegistrarMovimientoComponent` → `tipoMovimientoPara(this.entidad.tipo)` | Del comprobante elegido, o de la elección del usuario si no imputa | B5 |
-| `validarDatosMovimiento` → `tipoMovimientoPara(d.entidad.tipo)` | Regla nueva: el tipo de movimiento tiene que coincidir con el sentido de los documentos que imputa | B5 |
+| `flujoDelMes` → `ladoDe(m.entidad.tipo)` (sólo ajustes; cobros y pagos ya se clasifican por el tipo de movimiento) | Contraparte angostada hasta B6 | B5a |
+| `RegistrarMovimientoComponent` → `tipoMovimientoPara(this.entidad.tipo)` | Del tipo de movimiento que el usuario está registrando (`esCobro`) | B5a |
+| `validarDatosMovimiento` → `tipoMovimientoPara(d.entidad.tipo)` | **Conserva su regla actual** para las tres entidades; con la contraparte nueva no exige nada antes de leer | B5a |
+
+**Corrección de B5a (2026-11-28), que invalida la versión anterior de esta tabla.** Se había
+escrito que el sentido saldría "de los documentos que el ajuste imputa" y que
+`validarDatosMovimiento` aplicaría una regla nueva. Las dos cosas son imposibles y la segunda
+era peligrosa:
+
+- **El sentido no está donde se suponía.** Una `ImputacionFin` guarda `documento: {tipo, id}`,
+  sin sentido, y las imputaciones que recibe `validarDatosMovimiento` son `{idInfLiq, importe}`
+  — la validación corre **antes** de las lecturas. Ni `flujoDelMes` ni esa validación tienen
+  los documentos.
+- **La regla nueva no era equivalente, aflojaba.** Un anticipo o un préstamo no imputa nada,
+  así que no hay documentos con qué comparar: hoy un pago a un cliente se rechaza aunque no
+  impute, y con la regla nueva habría pasado. Habría debilitado una validación existente
+  creyendo preservarla.
+
+La regla "el tipo de movimiento coincide con el sentido del documento" **se muda a
+`validarDocumentoImputable`**, que sí lee el documento dentro de la transacción. Para las tres
+entidades viejas es redundante y da el mismo resultado.
+
+**Los once sitios, no cinco.** Al ensanchar, los de §10.1 frenan *además* de los cinco de esta
+tabla: los dos de `motivosAjustePara` (`RegistrarAjusteComponent` y `validarDatosAjuste`),
+`SaldoSinImputarComponent`, `armarLibroCuenta`, `ETIQUETA_TIPO_ENTIDAD` —al `Record` le falta
+la clave, así que la etiqueta entra en B5a y no en B6— y `repartirReversiones`, que deja de
+compilar exactamente como B1b lo previó.
+
+**Lo que B5a dejó escrito, además:**
+
+- **`sentidoDeDocumento`** (en `movimiento-fin.util`) responde el sentido de cualquier documento
+  **con deuda**: un informe por el tipo de su entidad, un comprobante por su campo `sentido`.
+  **No cubre `'movimientoFin'` a propósito** — ese documento es el espejo de un cierre de saldo
+  o una devolución, y su sentido es el inverso del movimiento que lo imputa: no es una deuda.
+  Queda afuera con su chequeo de exhaustividad, así que un cuarto valor no compila hasta
+  clasificarlo.
+- **`DatosAjusteFin.entidad` también se angostó**, que era la única forma de angostar
+  `validarDatosAjuste`. Consecuencia: **no se puede registrar un ajuste sobre una contraparte
+  externa hasta que B6 ensanche lo de la cuenta.** Es una restricción real, no un detalle de
+  tipos.
+- **Tercer filtro invisible de la familia de §10.3**, encontrado al ensanchar: el conteo del
+  aviso de `anular` contaba sólo `'informeLiq'`. El compilador no lo frenaba y habría dejado
+  los comprobantes externos afuera del conteo sin avisar. Ya usa la clasificación de documento
+  con deuda. **El patrón se repite**: en este módulo, un filtro por igualdad sobre el tipo de
+  documento es siempre sospechoso.
+
+**Lo que es de la cuenta se angosta hasta B6.** `CuentaEntidadComponent.tipo`,
+`DatosExportCuenta.tipo` y los dos sitios de motivos de ajuste pasan a `TipoEntidadLiq`: el
+lado de una cuenta entera no se puede resolver por ítem, y `armarLibroCuenta` y los motivos de
+ajuste se calculan antes de que haya documentos elegidos. En `armarCuentas` queda un filtro
+deliberado de los movimientos de contraparte externa, comentado según PE-16, **que B6 tiene
+que retirar**.
 
 ### 10.3 Precondición dura de B5: imputaciones que se identifican sólo por `documento.id`
 
@@ -689,7 +739,14 @@ exactamente lo que ya costó cinco entradas falsas en el frente anterior.
   facturas reales se cargan con el formulario**, Pan American incluida con sus siete conceptos
   de impuesto, y hay un test por cada una. Tests 555 → 590. Casi toda la lógica del formulario
   salió a un util puro, así que su spec no necesita TestBed.
-- B5 queda listo para instruir: ahí crecen los dos tipos que B1 dejó separados y el comprobante
-  se vuelve pagable.
+- **B5a cerrado y verificado (2026-11-28).** Los dos tipos crecieron y los once sitios
+  recibieron su respuesta, con la opción A: lo que es de la cuenta se angostó hasta B6. Cero
+  cambios de comportamiento; ninguna pantalla ofrece todavía la contraparte nueva. Tests
+  601 → 643. La guarda que B1b dejó preparada hizo exactamente lo suyo: sin la rama nueva,
+  `repartirReversiones` no compila.
+- **Lo que B5a corrigió de esta spec:** el sentido de un documento no estaba donde §10.2 suponía
+  —`ImputacionFin` guarda `{tipo, id}` sin sentido— y la "regla nueva" de `validarDatosMovimiento`
+  aflojaba una validación existente en vez de preservarla. Las dos cosas están arriba.
+- B6 queda listo para instruir, y va **antes** de B5b.
 - El frente de recálculo de tarifas cierra primero, con sus pruebas: un cambio verificado no se
   mezcla con uno sin verificar en la misma pasada.

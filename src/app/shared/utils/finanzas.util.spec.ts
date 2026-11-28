@@ -1,11 +1,16 @@
-import { TipoEntidadLiq } from 'src/app/interfaces/informe-liq-nuevo';
-import { EntidadMovimientoFin } from 'src/app/interfaces/movimiento-fin';
+import { ConId } from 'src/app/interfaces/conId';
+import { InformeLiqNuevo, TipoEntidadLiq } from 'src/app/interfaces/informe-liq-nuevo';
+import { EntidadMovimientoFin, MedioMovimientoFin, MovimientoFin, TipoMovimientoFin } from 'src/app/interfaces/movimiento-fin';
+import { RegistrarMovimientoComponent } from 'src/app/raiz/finanzas-nueva/modales/registrar-movimiento/registrar-movimiento.component';
+import { SaldoSinImputarComponent } from 'src/app/raiz/finanzas-nueva/modales/saldo-sin-imputar/saldo-sin-imputar.component';
 import { presentarSaldo } from './cuenta-entidad.util';
-import { ladoDe } from './cuentas-finanzas.util';
-import { sentidoDeEntidadLiq } from './finanzas.util';
+import { armarCuentas, ladoDe } from './cuentas-finanzas.util';
+import { esEntidadLiq, sentidoDeEntidadLiq } from './finanzas.util';
 import {
-  DatosMovimientoFin, MotivoAjusteElegible, motivosAjustePara, tipoMovimientoPara, validarDatosMovimiento,
+  DatosAjusteFin, DatosMovimientoFin, MotivoAjusteElegible, motivosAjustePara, normalizarDatosAjuste,
+  tipoMovimientoPara, validarDatosAjuste, validarDatosMovimiento,
 } from './movimiento-fin.util';
+import { flujoDelMes } from './resumen-finanzas.util';
 
 describe('finanzas.util — sentidoDeEntidadLiq', () => {
 
@@ -13,6 +18,16 @@ describe('finanzas.util — sentidoDeEntidadLiq', () => {
     expect(sentidoDeEntidadLiq('cliente')).toBe('ingreso');
     expect(sentidoDeEntidadLiq('chofer')).toBe('egreso');
     expect(sentidoDeEntidadLiq('proveedor')).toBe('egreso');
+  });
+});
+
+describe('finanzas.util — esEntidadLiq (B5a)', () => {
+
+  it('las tres entidades del informe sí; el proveedor externo no tiene InformeLiq', () => {
+    expect(esEntidadLiq('cliente')).toBeTrue();
+    expect(esEntidadLiq('chofer')).toBeTrue();
+    expect(esEntidadLiq('proveedor')).toBeTrue();
+    expect(esEntidadLiq('proveedorExterno')).toBeFalse();
   });
 });
 
@@ -85,5 +100,153 @@ describe('Finanzas — no regresión del sentido por tipo de entidad', () => {
       expect(motivosAjustePara(sentido)).toEqual(esperado.motivos);
       expect(validarDatosMovimiento(movimientoCruzado(tipo), '2026-11-24')).toBe(esperado.errorTipoCruzado);
     });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// B5a — el ensanche de TipoContraparteFin no cambia nada para las tres
+// entidades viejas. Un test por sitio que el compilador frenó y cambió de
+// código; los que sólo se angostaron de tipo (CuentaEntidadComponent,
+// RegistrarAjusteComponent, armarLibroCuenta) siguen llamando a las funciones
+// de arriba con el mismo tipo de entidad.
+// ---------------------------------------------------------------------------
+
+const TIPOS_LIQ: TipoEntidadLiq[] = ['cliente', 'chofer', 'proveedor'];
+
+function entidadDe(tipo: EntidadMovimientoFin['tipo'], id = 'e1'): EntidadMovimientoFin {
+  return { tipo, id, razonSocial: `Entidad ${id}`, cuit: 20111111112 };
+}
+
+const TRANSFERENCIA: MedioMovimientoFin = {
+  tipo: 'transferencia', importe: 100, referencia: '', banco: null, fechaCobro: null, retencion: null,
+};
+
+function movimiento(tipo: TipoMovimientoFin, entidad: EntidadMovimientoFin, extra: Partial<MovimientoFin> = {}): ConId<MovimientoFin> {
+  return {
+    id: 'm1', idMovimiento: 'm1', tipo, numero: 'RC-000001', fecha: '2026-11-10', fechaRegistro: '2026-11-10T12:00:00.000Z',
+    entidad, concepto: 'normal', motivoAjuste: tipo === 'ajuste' ? 'bonificacion' : null,
+    medios: tipo === 'ajuste' ? [] : [TRANSFERENCIA], total: 100, imputaciones: [], idsDocumentos: [],
+    totalImputado: 100, sinImputar: 0, observaciones: '', estado: 'vigente', anulacion: null, usuario: 'u@x', ...extra,
+  };
+}
+
+function informeFacturado(tipo: TipoEntidadLiq, id: string): InformeLiqNuevo {
+  return {
+    tipo, entidad: { id, razonSocial: `Entidad ${id}`, cuit: 20111111112 }, estado: 'facturado',
+    valores: { total: 1000 }, valoresFinancieros: { total: 1000, totalCompensado: 0, totalCobrado: 0, totalAjustado: 0, saldo: 1000 },
+    fechaCreacion: '2026-11-01', fechaEmision: '2026-11-01',
+  } as InformeLiqNuevo;
+}
+
+describe('Finanzas — no regresión del ensanche (B5a)', () => {
+
+  TIPOS_LIQ.forEach(tipo => {
+    const esperado = ESPERADO[tipo];
+
+    it(`${tipo}: el tipo de movimiento que arma RegistrarMovimientoComponent (sale del lado, no de la contraparte)`, () => {
+      const c = new RegistrarMovimientoComponent(
+        null as never, null as never, null as never, null as never, null as never, null as never, null as never,
+      );
+      c.lado = esperado.lado;
+      c.entidad = entidadDe(tipo);
+      const datos = c['armarDatos']();
+      expect(datos?.tipo).toBe(esperado.movimiento);
+      // Lo que daba antes: el que deducía la contraparte.
+      expect(datos?.tipo).toBe(tipoMovimientoPara(sentidoDeEntidadLiq(tipo)));
+    });
+
+    it(`${tipo}: el lado de SaldoSinImputarComponent (sale del tipo del movimiento)`, () => {
+      const c = new SaldoSinImputarComponent(null as never, null as never);
+      c.movimiento = movimiento(esperado.movimiento, entidadDe(tipo), { concepto: 'anticipo', sinImputar: 100, totalImputado: 0 });
+      expect(c.esLadoCobrar).toBe(esperado.lado === 'cobrar');
+      expect(c.esLadoCobrar).toBe(ladoDe(sentidoDeEntidadLiq(tipo)) === 'cobrar');
+    });
+
+    it(`${tipo}: el lado de la cuenta en armarCuentas, por un informe y por un saldo a favor`, () => {
+      const porInforme = armarCuentas([informeFacturado(tipo, 'i1')], [], '2026-11-20');
+      expect(porInforme.map(c => c.lado)).toEqual([esperado.lado]);
+      const porMovimiento = armarCuentas(
+        [], [movimiento(esperado.movimiento, entidadDe(tipo, 'e2'), { sinImputar: 40, totalImputado: 60 })], '2026-11-20',
+      );
+      expect(porMovimiento.map(c => [c.tipo, c.lado, c.saldoAFavor])).toEqual([[tipo, esperado.lado, 40]]);
+    });
+
+    it(`${tipo}: un ajuste en flujoDelMes cae del mismo lado que antes`, () => {
+      const f = flujoDelMes([movimiento('ajuste', entidadDe(tipo))], '2026-11');
+      expect([f.ajustesCobrar, f.ajustesPagar]).toEqual(esperado.lado === 'cobrar' ? [100, 0] : [0, 100]);
+    });
+
+    it(`${tipo}: los motivos de validarDatosAjuste (incobrable sólo del lado que cobra)`, () => {
+      const datos = (motivo: MotivoAjusteElegible): DatosAjusteFin => normalizarDatosAjuste({
+        entidad: { tipo, id: 'e1', razonSocial: 'X', cuit: 0 }, fecha: '2026-11-10', motivo,
+        imputaciones: [{ idInfLiq: 'i1', importe: 10 }], observaciones: 'obs',
+      });
+      for (const motivo of ['incobrable', 'bonificacion', 'redondeo', 'otro'] as const) {
+        const error = validarDatosAjuste(datos(motivo), '2026-11-20');
+        expect(error === null).toBe(esperado.motivos.includes(motivo));
+      }
+    });
+  });
+
+  it('un pago a un cliente SIN imputaciones (anticipo) se sigue rechazando', () => {
+    // Es la validación que la "regla nueva" —el tipo de movimiento contra el
+    // sentido de los documentos— habría aflojado: sin documentos no hay con
+    // qué comparar, así que sólo la regla por contraparte la sostiene.
+    const anticipo: DatosMovimientoFin = {
+      tipo: 'pago', entidad: entidadDe('cliente'), fecha: '2026-11-10', concepto: 'anticipo',
+      medios: [TRANSFERENCIA], imputaciones: [], observaciones: '',
+    };
+    expect(validarDatosMovimiento(anticipo, '2026-11-20')).toBe('A un cliente se le registra un cobro, no un pago.');
+    // Y un préstamo, que también se registra sin imputar.
+    expect(validarDatosMovimiento({ ...anticipo, concepto: 'prestamo' }, '2026-11-20'))
+      .toBe('A un cliente se le registra un cobro, no un pago.');
+    // Simétrico: un cobro anticipado a un chofer.
+    expect(validarDatosMovimiento({ ...anticipo, tipo: 'cobro', entidad: entidadDe('chofer') }, '2026-11-20'))
+      .toBe('A un chofer o proveedor se le registra un pago, no un cobro.');
+  });
+
+  it('proveedor externo: validarDatosMovimiento no exige nada antes de leer (el sentido lo pone el comprobante)', () => {
+    const base: DatosMovimientoFin = {
+      tipo: 'pago', entidad: entidadDe('proveedorExterno'), fecha: '2026-11-10', concepto: 'anticipo',
+      medios: [TRANSFERENCIA], imputaciones: [], observaciones: '',
+    };
+    expect(validarDatosMovimiento(base, '2026-11-20')).toBeNull();
+    expect(validarDatosMovimiento({ ...base, tipo: 'cobro' }, '2026-11-20')).toBeNull();
+  });
+
+  it('proveedor externo: armarCuentas lo deja afuera hasta B6 (filtro temporal), sin tocar las demás cuentas', () => {
+    const cuentas = armarCuentas([], [
+      movimiento('pago', entidadDe('chofer', 'c1'), { sinImputar: 40, totalImputado: 60 }),
+      movimiento('pago', entidadDe('proveedorExterno', 'x1'), { sinImputar: 70, totalImputado: 30 }),
+    ], '2026-11-20');
+    expect(cuentas.map(c => c.clave)).toEqual(['chofer_c1']);
+  });
+
+  it('proveedor externo: el tipo de movimiento sale del lado del modal, no de la contraparte', () => {
+    // Un cobro a un proveedor externo (le devuelve plata a la empresa por una
+    // nota de crédito): con el sentido deducido de la contraparte saldría pago.
+    const c = new RegistrarMovimientoComponent(
+      null as never, null as never, null as never, null as never, null as never, null as never, null as never,
+    );
+    c.entidad = entidadDe('proveedorExterno');
+    c.lado = 'cobrar';
+    expect(c['armarDatos']()?.tipo).toBe('cobro');
+    c.lado = 'pagar';
+    expect(c['armarDatos']()?.tipo).toBe('pago');
+  });
+
+  it('proveedor externo: el lado de SaldoSinImputarComponent sale del tipo del movimiento', () => {
+    const c = new SaldoSinImputarComponent(null as never, null as never);
+    c.movimiento = movimiento('cobro', entidadDe('proveedorExterno'), { concepto: 'anticipo', sinImputar: 100, totalImputado: 0 });
+    expect(c.esLadoCobrar).toBeTrue();
+    c.movimiento = movimiento('pago', entidadDe('proveedorExterno'), { concepto: 'anticipo', sinImputar: 100, totalImputado: 0 });
+    expect(c.esLadoCobrar).toBeFalse();
+  });
+
+  it('proveedor externo: flujoDelMes no clasifica un ajuste suyo; cobros y pagos sí, por su tipo', () => {
+    const externo = entidadDe('proveedorExterno');
+    const f = flujoDelMes([movimiento('ajuste', externo), movimiento('pago', externo)], '2026-11');
+    expect([f.ajustesCobrar, f.ajustesPagar]).toEqual([0, 0]);
+    expect(f.pagado).toBe(100);
   });
 });

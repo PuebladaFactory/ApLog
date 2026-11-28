@@ -30,8 +30,9 @@ import { CondicionIvaContraparte } from './configuracion-empresa';
  *  - Baja lógica con `activo` (sin papelera ni cascada).
  *  - `idProveedorExterno` es el id del documento: NO se persiste en el body.
  *
- *  Todavía NO es una contraparte de Finanzas (no está en TipoContraparteFin):
- *  sin cuenta ni movimientos hasta B5. */
+ *  Es una contraparte de Finanzas ('proveedorExterno' en TipoContraparteFin,
+ *  desde B5a), pero ninguna pantalla la ofrece todavía: su cuenta llega en B6
+ *  y el pago en B5b. */
 export interface ProveedorExterno {
   idProveedorExterno: string;
   nombreComercial: string;

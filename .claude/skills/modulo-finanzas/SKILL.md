@@ -34,16 +34,20 @@ y `g1…g4b`.
   `sinImputar` (saldo a favor / anticipo), `motivoAjuste`, `estado`
   vigente | anulado + `anulacion`.
 - **Contraparte y sentido** (frente comprobantes y pagos a proveedores
-  externos, B1; spec `docs/disenos/comprobantes-y-pagos-a-proveedores-externos.md`,
-  PE-4, PE-5 y PE-16):
+  externos, B1 y B5a; spec `docs/disenos/comprobantes-y-pagos-a-proveedores-externos.md`,
+  PE-4, PE-5, PE-6 y PE-16):
   - `EntidadMovimientoFin.tipo` es `TipoContraparteFin`
-    (`interfaces/movimiento-fin.ts`), un tipo **independiente** de
-    `TipoEntidadLiq` (`interfaces/informe-liq-nuevo.ts`, el de
-    `InformeLiqNuevo.tipo`). Hoy tienen los mismos tres valores, pero no es un
-    alias a propósito: la contraparte de Finanzas va a sumar contrapartes que
-    tienen cuenta y movimientos pero nunca un InformeLiq (el proveedor
-    externo, en B5). Ampliar el tipo del informe diría que se las puede
-    liquidar, que es falso. No volver a declararlo como alias.
+    (`interfaces/movimiento-fin.ts`) = `TipoEntidadLiq | 'proveedorExterno'`
+    desde B5a. Es un tipo **independiente** del del informe
+    (`TipoEntidadLiq`, `interfaces/informe-liq-nuevo.ts`): el proveedor
+    externo tiene cuenta y movimientos pero nunca un InformeLiq, y ampliar el
+    tipo del informe diría que se lo puede liquidar. No volver a declararlo
+    como alias. Para saber si una contraparte tiene informe: `esEntidadLiq`
+    (finanzas.util, reparto exhaustivo).
+  - **Ninguna pantalla ofrece todavía la contraparte nueva** (B5a no cambia
+    comportamiento): `armarOpciones` de `RegistrarMovimientoComponent` sigue
+    con clientes, choferes y proveedores. El pago llega en B5b; la cuenta, en
+    B6, que va **antes** que B5b.
   - **El lado de la cuenta se deriva del sentido, no del tipo de entidad.**
     `SentidoFin` ('ingreso' | 'egreso'). `ladoDe` (cuentas-finanzas.util),
     `tipoMovimientoPara` y `motivosAjustePara` (movimiento-fin.util),
@@ -51,19 +55,65 @@ y `g1…g4b`.
     los getters `esLadoCobrar` de `CuentaEntidadComponent` y
     `SaldoSinImputarComponent` reciben o calculan un sentido. El único lugar
     donde un tipo de entidad se convierte en sentido es
-    `sentidoDeEntidadLiq` (finanzas.util), que recibe un `TipoEntidadLiq`:
-    cuando la contraparte se ensanche, cada caller deja de compilar y tiene
-    que decidir de dónde sale el sentido (en el comprobante, no en el tipo).
+    `sentidoDeEntidadLiq` (finanzas.util), que recibe un `TipoEntidadLiq`.
     Excepción: `FinanzasConsultaService.obtenerEntidad` sigue mirando el tipo,
     porque no decide un sentido sino contra qué colección resolver la entidad.
+  - **De dónde sale el sentido desde el ensanche (B5a).** Un cobro o un pago
+    lo sabe por su propio tipo (`sentidoDeMovimiento`, inversa de
+    `tipoMovimientoPara`); el ajuste no tiene sentido propio y lo toma de los
+    documentos que imputa. Un documento con deuda responde con
+    `sentidoDeDocumento` (movimiento-fin.util), la única respuesta para
+    cualquier documento: el InformeLiq lo deriva de su tipo de entidad, el
+    comprobante externo lo tiene escrito. Sitio por sitio:
+    - `RegistrarMovimientoComponent.armarDatos`: el tipo que el usuario está
+      registrando (`esCobro`, el lado del modal), no el que deduce la
+      contraparte.
+    - `SaldoSinImputarComponent.esLadoCobrar`: el tipo del movimiento.
+    - `validarDatosMovimiento`: **conserva la regla por contraparte para las
+      tres entidades**, también sin imputaciones (un pago a un cliente se
+      rechaza aunque sea un anticipo: con la regla por documento sola habría
+      pasado, porque un anticipo no imputa nada). Con un proveedor externo no
+      exige nada antes de leer.
+    - `validarDocumentoImputable`, en la transacción: el tipo de movimiento
+      tiene que coincidir con el sentido del documento (un cobro imputa
+      ingresos, un pago egresos; el ajuste no se compara). Para las tres
+      entidades es redundante con la contraparte; para el proveedor externo es
+      la única regla.
+    - **Lo que necesita el lado de la cuenta entera, angostado a
+      `TipoEntidadLiq` hasta B6:** `CuentaEntidadComponent.tipo` (y
+      `TIPOS_VALIDOS`), `DatosExportCuenta.tipo` (`armarLibroCuenta`) y los
+      motivos de ajuste (`RegistrarAjusteComponent.entidad` y
+      `DatosAjusteFin.entidad`, tipo `EntidadLiqMovimientoFin`). Una
+      contraparte externa puede tener egresos e ingresos a la vez (una nota de
+      crédito), y su lado sale de sus comprobantes, que las cuentas todavía no
+      leen.
+    - **Dos filtros a propósito, temporales:** `armarCuentas` deja afuera los
+      movimientos de un proveedor externo (B6 lo retira) y `flujoDelMes` no
+      clasifica un ajuste suyo (hoy no puede existir; si su lado se lee del
+      comprobante en la consulta o se guarda en el ajuste queda abierto hasta
+      después de B6). Entre B5a y B6 no existe ningún movimiento externo.
+    - `ETIQUETA_TIPO_ENTIDAD` (exportacion-finanzas.util) suma 'Proveedor
+      externo': lo exige el `Record`.
+    - `FinanzasConsultaService.obtenerCompensables` recibe un `TipoEntidadLiq`
+      (§10.4): un compensable es un anticipo que se aplica a una liquidación.
   - **Reparto exhaustivo de documentos:** lo que despacha comportamiento según
     `TipoDocumentoImputable` es un reparto con chequeo `never`
     (`repartirReversiones`, que usa `MovimientoFinService.anular`): si la
     unión suma un valor, no compila hasta darle su rama. Lo que filtra un tipo
     a propósito sigue siendo un filtro, con un comentario que dice qué deja
-    afuera.
+    afuera. Desde B5a, `anular` tiene la rama `'comprobanteExterno'`: relee el
+    comprobante (tiene que estar vigente) y le resta lo imputado de
+    `totalPagado` o `totalAjustado` (`acumuladoComprobanteDeMovimiento`,
+    `aplicarImporteComprobante`, `estadoFinancieroComprobanteDe`).
+  - **Documentos con deuda:** `TipoDocumentoConDeuda` (todos menos
+    `'movimientoFin'`, el espejo de un cierre o una devolución) y
+    `DocumentoConDeuda`, la unión discriminada releída que reciben
+    `sentidoDeDocumento` y `validarDocumentoImputable`. Un tipo de documento
+    nuevo no compila hasta tener rama ahí o salir a propósito
+    (`CLASIFICACION_DOCUMENTOS_COMPLETA`). `esDocumentoConDeuda` es el mismo
+    reparto para filtrar (el conteo de comprobantes del Swal de anular).
 - Imputación con documento generalizado (§9.3):
-  `documento: { tipo: 'informeLiq' | 'movimientoFin', id }` y `origen`
+  `documento: { tipo: 'informeLiq' | 'comprobanteExterno' | 'movimientoFin', id }` y `origen`
   'directa' | 'saldo' | 'compensacion' | 'cierre' | 'devolucion'. Cierres y
   devoluciones de un saldo sin imputar imputan al movimiento original, que
   recibe una imputación ESPEJO ('cierre' / 'devolucion') para que su
@@ -117,9 +167,9 @@ y `g1…g4b`.
     pantalla de comprobantes. La semilla la carga Nico a mano por ese modal.
 - **Proveedores externos** (`proveedoresExternos`, `interfaces/proveedor-externo.ts`;
   B3, §6.1 de la spec). La contraparte que no es cliente, chofer ni proveedor de
-  choferes. **Todavía NO es una contraparte de Finanzas**: no está en
-  `TipoContraparteFin`, no tiene cuenta ni movimientos, no aparece en
-  `armarCuentas` ni en registrar un movimiento (eso es B5/B6). Hoy es un ABM.
+  choferes. Es una contraparte de Finanzas desde B5a (`'proveedorExterno'` en
+  `TipoContraparteFin`), pero todavía sin cuenta ni movimientos: no aparece en
+  `armarCuentas` ni en registrar un movimiento (B6 y B5b). Hoy es un ABM.
   - Campos: `nombreComercial` (como lo conoce el usuario) y `razonSocial` (la de
     la factura) separados a propósito; `cuit` **opcional** (`number | null`: a
     algunos se les paga sin factura y se cargan igual; dígito verificador y
@@ -187,8 +237,10 @@ y `g1…g4b`.
 - **Comprobantes externos** (`comprobantesExternos`, `interfaces/comprobante-externo.ts`;
   B4a, §6.2 y §6.3 de la spec). **La deuda, no la plata:** ocupa el lugar del
   `InformeLiqNuevo`; el pago va a ser un `MovimientoFin` (B5). **Todavía no se
-  paga:** `TipoDocumentoImputable`, `TipoContraparteFin`, `validarDocumentoImputable`
-  y `armarOpciones` no lo conocen. Pantalla: B4b (abajo, "Pantalla").
+  paga:** desde B5a el modelo lo admite (`TipoDocumentoImputable`,
+  `TipoContraparteFin`, la rama de `validarDocumentoImputable` y la de `anular`),
+  pero ninguna pantalla lo ofrece: `armarOpciones` no lo conoce y nada lista
+  comprobantes abiertos para pagarlos (B5b). Pantalla: B4b (abajo, "Pantalla").
   - **Lo carga una persona, no lo calcula la app (PE-3).** De ahí:
     - `puntoVenta` y `numero` son los del proveedor, tal cual: `NumeradorService`
       no interviene. **Van en dos campos** porque es la identidad canónica de un
@@ -255,7 +307,8 @@ y `g1…g4b`.
     saldo = total; nada lo mueve hasta B5.
   - **Estados: `'vigente' | 'anulado'`.** Sin borrador, emitido, revertido ni
     papelera. **La puerta de `'facturado'` no aplica:** el comprobante es la
-    factura (la rama de `validarDocumentoImputable` es de B5).
+    factura: la rama `'comprobanteExterno'` de `validarDocumentoImputable`
+    (B5a) exige `'vigente'`, no `'facturado'`.
   - **Guardas sobre importes aplicados** (hoy nunca se disparan; son las de B5,
     escritas antes que el riesgo): no se anula con `totalPagado` o
     `totalAjustado` distintos de cero (`rechazoAnulacion`), y con importes
@@ -363,15 +416,16 @@ y `g1…g4b`.
 | Gesto | Qué hace | Log |
 |---|---|---|
 | `registrar` | Cobro (cliente) o pago (chofer/proveedor): numerador + InformeLiq **facturados** imputados (`totalCobrado`, saldo, estado) + movimiento; anticipo/préstamo sin imputar | COBRAR / PAGAR |
-| `anular(id, motivo)` | Devuelve lo imputado a cada informe (`totalCobrado` / `totalAjustado`) y quita espejos; bloqueado si el movimiento tiene compensaciones aplicadas o espejos | ANULAR |
+| `anular(id, motivo)` | Devuelve lo imputado a cada informe (`totalCobrado` / `totalAjustado`) y a cada comprobante externo (`totalPagado` / `totalAjustado`, B5a) y quita espejos; bloqueado si el movimiento tiene compensaciones aplicadas o espejos | ANULAR |
 | `imputarSaldo` | Aplica `sinImputar` a comprobantes facturados (origen 'saldo') | IMPUTAR |
 | `registrarAjuste` | AJ sobre comprobantes facturados: incobrable (solo clientes, saldo completo → 'incobrable'), bonificación, redondeo (≤ $ 1.000, acción rápida "Cerrar diferencia"), otro (con observación) | AJUSTAR |
 | `cerrarSaldo` / `registrarDevolucion` | Saldo sin imputar que no se va a aplicar: AJ (incobrable / redondeo / otro) o devolución en sentido inverso (OPG a un cliente, RC de un chofer/proveedor) | AJUSTAR / PAGAR / COBRAR |
 | Recibo / Orden de pago | PDF (`ReciboPdfService`, jsPDF): datos de la empresa, monto en letras, medios, aplicado a, saldo a cuenta, firma, marca ANULADO | REIMPRIMIR |
 
-Contrato con Facturación: 'facturado' es la puerta de cobros, pagos y ajustes
-(`validarDocumentoImputable`, dentro de la transacción) y también de su anulación (`anular`
-exige 'facturado'); revertir y desvincular exigen `totalCobrado === 0` y `totalAjustado === 0`.
+Contrato con Facturación: 'facturado' es la puerta de cobros, pagos y ajustes **sobre un
+InformeLiq** (`validarDocumentoImputable`, dentro de la transacción) y también de su anulación
+(`anular` exige 'facturado'); revertir y desvincular exigen `totalCobrado === 0` y
+`totalAjustado === 0`. Sobre un comprobante externo la puerta es `'vigente'` (B5a).
 `totalAjustado` es un acumulado vivo (suma de los ajustes vigentes imputados). Estados,
 transiciones y el invariante "un emitido no puede tener ajustes": skill `modulo-facturacion`,
 "Máquina de estados del InformeLiq".
@@ -479,7 +533,9 @@ sus mapeos en `firestore.rules` (ver "Deuda — Finanzas").
      ese motivo no se elige en la UI, así que la herramienta que los cree
      tiene que pasar por `registrarAjuste` o reproducir su guarda;
      documento `saldoInicial` para deudas anteriores a la app (hoy
-     `TipoDocumentoImputable` es 'informeLiq' | 'movimientoFin': agregarlo);
+     `TipoDocumentoImputable` es 'informeLiq' | 'movimientoFin' |
+     'comprobanteExterno': agregarlo y darle rama en `DocumentoConDeuda` y en
+     `repartirReversiones`, que no compilan sin ella);
      importador desde Excel en `/migracion`. Conciliar saldos por entidad
      con la empresa.
   5. Ajustes "Adelanto / Anticipo / Préstamo" ya cargados como `descuentos`

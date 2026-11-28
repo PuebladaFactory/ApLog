@@ -3,7 +3,6 @@ import { NgbActiveModal } from '@ng-bootstrap/ng-bootstrap';
 import Swal from 'sweetalert2';
 import { ConId } from 'src/app/interfaces/conId';
 import { InformeLiqNuevo } from 'src/app/interfaces/informe-liq-nuevo';
-import { EntidadMovimientoFin } from 'src/app/interfaces/movimiento-fin';
 import { toISODateString } from 'src/app/servicios/fechas/date-range.service';
 import { MovimientoFinService } from 'src/app/servicios/finanzas-nueva/movimiento-fin.service';
 import { InformeLiqFactoryService } from 'src/app/servicios/informes-liq/informe-liq-factory.service';
@@ -14,8 +13,8 @@ import {
   TOLERANCIA_IMPORTE, normalizarValoresFinancieros, redondear2, sentidoDeEntidadLiq,
 } from 'src/app/shared/utils/finanzas.util';
 import {
-  AYUDA_MOTIVO_AJUSTE, DatosAjusteFin, ETIQUETA_MOTIVO_AJUSTE, MotivoAjusteElegible, UMBRAL_CERRAR_DIFERENCIA,
-  motivosAjustePara, normalizarDatosAjuste, validarDatosAjuste,
+  AYUDA_MOTIVO_AJUSTE, DatosAjusteFin, ETIQUETA_MOTIVO_AJUSTE, EntidadLiqMovimientoFin, MotivoAjusteElegible,
+  UMBRAL_CERRAR_DIFERENCIA, motivosAjustePara, normalizarDatosAjuste, validarDatosAjuste,
 } from 'src/app/shared/utils/movimiento-fin.util';
 
 /** Comprobante abierto de la entidad (InformeLiq facturado con saldo). */
@@ -45,7 +44,9 @@ interface FilaAjuste {
 })
 export class RegistrarAjusteComponent implements OnInit {
 
-  @Input() entidad!: EntidadMovimientoFin;
+  /** Sólo las tres entidades del informe: los motivos dependen del lado de la
+   *  cuenta entera (ver EntidadLiqMovimientoFin). */
+  @Input() entidad!: EntidadLiqMovimientoFin;
   @Input() informes: ConId<InformeLiqNuevo>[] = [];
   @Input() idInicial: string | null = null;
   @Input() motivoInicial: MotivoAjusteElegible | null = null;

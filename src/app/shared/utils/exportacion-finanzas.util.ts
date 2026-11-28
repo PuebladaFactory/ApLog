@@ -1,5 +1,5 @@
 import { ColumnaDoc, HojaDoc, LibroTabular, TablaDoc, ValorCeldaDoc } from 'src/app/interfaces/documento-tabular';
-import { InformeLiqNuevo } from 'src/app/interfaces/informe-liq-nuevo';
+import { InformeLiqNuevo, TipoEntidadLiq } from 'src/app/interfaces/informe-liq-nuevo';
 import { MovimientoFin, TipoContraparteFin } from 'src/app/interfaces/movimiento-fin';
 import {
   FilaComprobanteCuenta, LineaMayor, MayorCuenta, ResumenCuentaEntidad, informeLiqAportaATotales, presentarSaldo,
@@ -34,6 +34,7 @@ const ETIQUETA_TIPO_ENTIDAD: Readonly<Record<TipoContraparteFin, string>> = {
   cliente: 'Cliente',
   chofer: 'Chofer',
   proveedor: 'Proveedor',
+  proveedorExterno: 'Proveedor externo',
 };
 
 const ETIQUETA_TRAMO: Readonly<Record<string, string>> = {
@@ -252,8 +253,11 @@ export function armarLibroMovimientos(
 // Cuenta de la entidad (F40)
 // ---------------------------------------------------------------------------
 
+/** `tipo`: sólo las tres entidades del informe hasta B6. Los textos del libro
+ *  dependen del lado de la cuenta entera, que para un proveedor externo sale
+ *  de sus comprobantes (ver CuentaEntidadComponent.tipo). */
 export interface DatosExportCuenta {
-  tipo: TipoContraparteFin;
+  tipo: TipoEntidadLiq;
   nombre: string;
   cuit: number | null;
   resumen: ResumenCuentaEntidad;

@@ -4,7 +4,9 @@ import { CuentaEntidadFin, ladoDe } from 'src/app/shared/utils/cuentas-finanzas.
 import { esDevolucion } from 'src/app/shared/utils/movimiento-fin.util';
 import { nombreEntidadRef } from 'src/app/shared/utils/entidad-informe.util';
 import { diasEntreONulo, finDeMes } from 'src/app/shared/utils/fecha.util';
-import { esCero, normalizarValoresFinancieros, redondear2, sentidoDeEntidadLiq } from 'src/app/shared/utils/finanzas.util';
+import {
+  esCero, esEntidadLiq, normalizarValoresFinancieros, redondear2, sentidoDeEntidadLiq,
+} from 'src/app/shared/utils/finanzas.util';
 
 /** Resumen de Finanzas (F6b) — utils PUROS. Flujo de un mes, evolución de
  *  los últimos meses y alertas. Calculado al consultar (sin agregados).
@@ -125,6 +127,13 @@ export function flujoDelMes(movimientos: MovimientoFin[], mes: string): FlujoMes
         f.cantidadAnticipos++;
       }
       f.retencionesPracticadas += retencionesDe(m);
+    } else if (!esEntidadLiq(m.entidad.tipo)) {
+      // Filtro a propósito (PE-16): un ajuste de proveedor externo no se
+      // clasifica todavía. Hoy no puede existir (DatosAjusteFin sólo admite
+      // las tres entidades del informe); su lado tiene que salir del
+      // comprobante que imputa, y cómo —leído en la consulta o guardado en el
+      // ajuste— queda abierto hasta después de B6.
+      continue;
     } else if (ladoDe(sentidoDeEntidadLiq(m.entidad.tipo)) === 'cobrar') {
       f.ajustesCobrar += m.total;
     } else {

@@ -18,10 +18,10 @@ import { CuentaEntidadFin, LadoCuenta, fechaBaseAntiguedad } from 'src/app/share
 import { fechaComprobanteLegible } from 'src/app/shared/utils/factura-electronica.util';
 import { diasEntreONulo } from 'src/app/shared/utils/fecha.util';
 import {
-  distribuirFifo, esCero, normalizarValoresFinancieros, redondear2, sentidoDeEntidadLiq, TOLERANCIA_IMPORTE,
+  distribuirFifo, esCero, normalizarValoresFinancieros, redondear2, TOLERANCIA_IMPORTE,
 } from 'src/app/shared/utils/finanzas.util';
 import {
-  DatosMovimientoFin, ETIQUETA_MEDIO, normalizarDatosMovimiento, tipoMovimientoPara, validarDatosMovimiento,
+  DatosMovimientoFin, ETIQUETA_MEDIO, normalizarDatosMovimiento, validarDatosMovimiento,
 } from 'src/app/shared/utils/movimiento-fin.util';
 
 /** Comprobante abierto de la entidad (InformeLiq facturado con saldo). */
@@ -276,7 +276,11 @@ export class RegistrarMovimientoComponent implements OnInit {
   private armarDatos(): DatosMovimientoFin | null {
     if (!this.entidad) return null;
     return {
-      tipo: tipoMovimientoPara(sentidoDeEntidadLiq(this.entidad.tipo)),
+      // El tipo que el usuario está registrando (el lado del modal; con cuenta,
+      // el de la cuenta), no el que deduce la contraparte: un proveedor externo
+      // no tiene sentido propio. Lo contrastan validarDatosMovimiento y, contra
+      // cada documento, validarDocumentoImputable.
+      tipo: this.esCobro ? 'cobro' : 'pago',
       entidad: this.entidad,
       fecha: this.fecha,
       concepto: this.concepto,

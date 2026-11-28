@@ -1,7 +1,8 @@
 import {
-  ComprobanteExterno, LineaImpuesto, TipoComprobanteExterno, ValoresComprobante, ValoresFinancierosComprobante,
+  ComprobanteExterno, EstadoFinancieroComprobante, LineaImpuesto, TipoComprobanteExterno, ValoresComprobante,
+  ValoresFinancierosComprobante,
 } from 'src/app/interfaces/comprobante-externo';
-import { esCero, importesIguales, redondear2 } from 'src/app/shared/utils/finanzas.util';
+import { esCero, importesIguales, redondear2, TOLERANCIA_IMPORTE } from 'src/app/shared/utils/finanzas.util';
 
 /** Utils PUROS del comprobante externo (sin Firestore ni Angular). Frente
  *  comprobantes y pagos a proveedores externos, B4a. Los usan el factory (al
@@ -119,6 +120,49 @@ export function valoresFinancierosIniciales(total: number): ValoresFinancierosCo
  *  que B5 necesita. */
 export function tieneImportesAplicados(vf: ValoresFinancierosComprobante): boolean {
   return !esCero(vf.totalPagado ?? 0) || !esCero(vf.totalAjustado ?? 0);
+}
+
+/** Acumulado del comprobante que mueve un movimiento: plata (cobro o pago) o
+ *  ajuste. Sin compensaciones: no hay liquidación (PE-13). */
+export type AcumuladoComprobante = 'totalPagado' | 'totalAjustado';
+
+/** El aplicarImporte del informe (finanzas.util), sobre la forma del
+ *  comprobante: suma `importe` (negativo = revierte) a un acumulado y
+ *  recalcula el saldo. Lanza Error si el acumulado o el saldo quedarían
+ *  negativos. Hoy lo usa sólo la reversión de `anular` (B5a); lo que imputa
+ *  llega en B5b. */
+export function aplicarImporteComprobante(
+  vf: ValoresFinancierosComprobante,
+  acumulado: AcumuladoComprobante,
+  importe: number,
+): ValoresFinancierosComprobante {
+  const actual: ValoresFinancierosComprobante = {
+    total: redondear2(vf.total),
+    totalPagado: redondear2(vf.totalPagado ?? 0),
+    totalAjustado: redondear2(vf.totalAjustado ?? 0),
+    saldo: 0,
+  };
+  const nuevoAcumulado = redondear2(actual[acumulado] + importe);
+  if (nuevoAcumulado < -TOLERANCIA_IMPORTE) {
+    throw new Error(`La reversión deja ${acumulado} negativo (${nuevoAcumulado}).`);
+  }
+  const base = { ...actual, [acumulado]: esCero(nuevoAcumulado) ? 0 : nuevoAcumulado };
+  const saldo = redondear2(base.total - base.totalPagado - base.totalAjustado);
+  if (saldo < -TOLERANCIA_IMPORTE) {
+    throw new Error(`El importe ${redondear2(importe)} supera el saldo del comprobante.`);
+  }
+  return { ...base, saldo: esCero(saldo) ? 0 : saldo };
+}
+
+/** Estado financiero derivado de los acumulados, como el del informe
+ *  (estadoFinancieroDe): saldo 0 → 'pagado', salvo que ya sea 'incobrable';
+ *  nada aplicado → 'pendiente'; si no → 'parcial'. */
+export function estadoFinancieroComprobanteDe(
+  vf: ValoresFinancierosComprobante,
+  actual?: EstadoFinancieroComprobante,
+): EstadoFinancieroComprobante {
+  if (esCero(vf.saldo)) return actual === 'incobrable' ? 'incobrable' : 'pagado';
+  return esCero(vf.totalPagado + vf.totalAjustado) ? 'pendiente' : 'parcial';
 }
 
 /** null si se puede anular; si no, el motivo. Un comprobante con importes

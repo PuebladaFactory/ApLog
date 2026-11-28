@@ -7,11 +7,11 @@ import { toISODateString } from 'src/app/servicios/fechas/date-range.service';
 import { MovimientoFinService } from 'src/app/servicios/finanzas-nueva/movimiento-fin.service';
 import { ladoDe } from 'src/app/shared/utils/cuentas-finanzas.util';
 import { fechaComprobanteLegible } from 'src/app/shared/utils/factura-electronica.util';
-import { sentidoDeEntidadLiq } from 'src/app/shared/utils/finanzas.util';
 import {
   DatosCierreSaldo, DatosDevolucion, ETIQUETA_MEDIO, ETIQUETA_MOTIVO_AJUSTE, ETIQUETA_TIPO_MOVIMIENTO,
   MotivoCierreSaldo, UMBRAL_CERRAR_DIFERENCIA, etiquetaConceptoMovimiento, motivosCierrePara,
-  normalizarCierreSaldo, normalizarDevolucion, tipoDevolucionDe, validarCierreSaldo, validarDevolucion,
+  normalizarCierreSaldo, normalizarDevolucion, sentidoDeMovimiento, tipoDevolucionDe, validarCierreSaldo,
+  validarDevolucion,
 } from 'src/app/shared/utils/movimiento-fin.util';
 
 export type ModoSaldoSinImputar = 'cerrar' | 'devolver';
@@ -82,9 +82,12 @@ export class SaldoSinImputarComponent implements OnInit {
   }
 
   /** El movimiento es del lado que cobra (nos deben): decide el texto del
-   *  cierre. Sale del sentido, no del tipo de contraparte. */
+   *  cierre. Sale del tipo del movimiento, no de la contraparte. Un ajuste no
+   *  tiene saldo sin imputar (validarCierreSaldo / validarDevolucion lo
+   *  rechazan), así que no llega acá. */
   get esLadoCobrar(): boolean {
-    return ladoDe(sentidoDeEntidadLiq(this.movimiento.entidad.tipo)) === 'cobrar';
+    const tipo = this.movimiento.tipo;
+    return tipo !== 'ajuste' && ladoDe(sentidoDeMovimiento(tipo)) === 'cobrar';
   }
 
   /** "un PAGO (OPG) al cliente" / "un COBRO (RC) del chofer". */

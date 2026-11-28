@@ -1,4 +1,5 @@
-import { InformeLiqNuevo, ValoresFinancierosLiq } from 'src/app/interfaces/informe-liq-nuevo';
+import { ComprobanteExterno } from 'src/app/interfaces/comprobante-externo';
+import { InformeLiqNuevo, TipoEntidadLiq, ValoresFinancierosLiq } from 'src/app/interfaces/informe-liq-nuevo';
 import {
   ConceptoMovimientoFin, DocumentoImputable, EntidadMovimientoFin, EstadoMovimientoFin, ImpuestoRetencionFin, ImputacionFin,
   MedioMovimientoFin, MotivoAjusteFin, MovimientoFin, OrigenImputacionFin, SentidoFin, TipoDocumentoImputable,
@@ -6,8 +7,10 @@ import {
 } from 'src/app/interfaces/movimiento-fin';
 import { diasEntre, esFechaNegocio } from 'src/app/shared/utils/fecha.util';
 import {
-  AcumuladoFinanciero, esCero, importesIguales, redondear2, sentidoDeEntidadLiq, totalMedios, TOLERANCIA_IMPORTE,
+  AcumuladoFinanciero, esCero, esEntidadLiq, importesIguales, redondear2, sentidoDeEntidadLiq, totalMedios,
+  TOLERANCIA_IMPORTE,
 } from 'src/app/shared/utils/finanzas.util';
+import { AcumuladoComprobante } from 'src/app/shared/utils/comprobante-externo.util';
 
 /** Armado y validación PUROS de movimientos de Finanzas (sin Firestore ni
  *  Angular). Los usa MovimientoFinService dentro de su transacción y la UI
@@ -46,6 +49,13 @@ export function tipoMovimientoPara(sentido: SentidoFin): 'cobro' | 'pago' {
   return sentido === 'ingreso' ? 'cobro' : 'pago';
 }
 
+/** La inversa: un cobro o un pago ya sabe su sentido por su propio tipo, sin
+ *  preguntárselo a la contraparte. El ajuste no tiene sentido propio: lo toma
+ *  de los documentos que imputa (sentidoDeDocumento). */
+export function sentidoDeMovimiento(tipo: 'cobro' | 'pago'): SentidoFin {
+  return tipo === 'cobro' ? 'ingreso' : 'egreso';
+}
+
 /** Medio listo para persistir: importe redondeado, textos recortados y en
  *  null los campos que no aplican a su tipo (Firestore no acepta undefined). */
 export function normalizarMedio(m: MedioMovimientoFin): MedioMovimientoFin {
@@ -82,13 +92,21 @@ export function normalizarDatosMovimiento(d: DatosMovimientoFin): DatosMovimient
 
 /** Validación previa, sin lecturas (los saldos de los informes se validan
  *  en la transacción). Recibe datos YA normalizados. Devuelve el mensaje de
- *  error o null. */
+ *  error o null.
+ *  El tipo de movimiento contra la contraparte: para las tres entidades del
+ *  informe sale de su tipo, también sin imputaciones (un pago a un cliente se
+ *  rechaza aunque sea un anticipo). Para el proveedor externo no hay nada que
+ *  validar antes de leer: el sentido lo pone cada comprobante, y la regla —el
+ *  tipo de movimiento coincide con el sentido del documento— la aplica
+ *  validarDocumentoImputable en la transacción. */
 export function validarDatosMovimiento(d: DatosMovimientoFin, hoy: string): string | null {
-  const sentido = sentidoDeEntidadLiq(d.entidad.tipo);
-  if (d.tipo !== tipoMovimientoPara(sentido)) {
-    return sentido === 'ingreso'
-      ? 'A un cliente se le registra un cobro, no un pago.'
-      : 'A un chofer o proveedor se le registra un pago, no un cobro.';
+  if (esEntidadLiq(d.entidad.tipo)) {
+    const sentido = sentidoDeEntidadLiq(d.entidad.tipo);
+    if (d.tipo !== tipoMovimientoPara(sentido)) {
+      return sentido === 'ingreso'
+        ? 'A un cliente se le registra un cobro, no un pago.'
+        : 'A un chofer o proveedor se le registra un pago, no un cobro.';
+    }
   }
   if (!d.entidad.id) return 'Falta la entidad.';
   if (d.concepto === 'prestamo' && d.tipo !== 'pago') return 'Un préstamo solo se registra como pago.';
@@ -124,20 +142,98 @@ export function validarDatosMovimiento(d: DatosMovimientoFin, hoy: string): stri
   return null;
 }
 
-/** Reglas sobre el InformeLiq RELEÍDO en la transacción: facturado y de la
- *  misma entidad. Tira Error (aborta la transacción). El saldo lo valida
- *  aplicarImporte. */
+/** Documentos que tienen deuda propia: los que un cobro, un pago o un ajuste
+ *  cancelan. Deja afuera a propósito 'movimientoFin', que no es una deuda sino
+ *  el espejo de un cierre o una devolución de un saldo sin imputar (F7b), y
+ *  cuyo sentido es el inverso del movimiento que lo imputa. */
+export type TipoDocumentoConDeuda = Exclude<TipoDocumentoImputable, 'movimientoFin'>;
+
+/** Un documento con deuda, RELEÍDO, con su tipo: la unión discriminada que
+ *  reciben sentidoDeDocumento y validarDocumentoImputable. */
+export type DocumentoConDeuda =
+  | { tipo: 'informeLiq'; id: string; liq: InformeLiqNuevo }
+  | { tipo: 'comprobanteExterno'; id: string; comprobante: ComprobanteExterno };
+
+/** Si TipoDocumentoImputable suma un valor, no compila hasta clasificarlo:
+ *  o tiene su rama en DocumentoConDeuda, o se lo saca a propósito de
+ *  TipoDocumentoConDeuda (PE-16). */
+type DocumentoConDeudaSinRama = Exclude<TipoDocumentoConDeuda, DocumentoConDeuda['tipo']>;
+export const CLASIFICACION_DOCUMENTOS_COMPLETA: [DocumentoConDeudaSinRama] extends [never] ? true : DocumentoConDeudaSinRama = true;
+
+/** ¿El documento imputado es una deuda (un comprobante) y no el espejo de un
+ *  cierre o una devolución? Reparto exhaustivo (PE-16). */
+export function esDocumentoConDeuda(tipo: TipoDocumentoImputable): tipo is TipoDocumentoConDeuda {
+  switch (tipo) {
+    case 'informeLiq':
+    case 'comprobanteExterno':
+      return true;
+    case 'movimientoFin':
+      return false;
+    default:
+      return tipo satisfies never;
+  }
+}
+
+/** El sentido de un documento con deuda. Es la ÚNICA respuesta para
+ *  cualquier documento: el InformeLiq lo deriva del tipo de su entidad; el
+ *  comprobante externo lo tiene escrito (PE-4). */
+export function sentidoDeDocumento(doc: DocumentoConDeuda): SentidoFin {
+  switch (doc.tipo) {
+    case 'informeLiq': return sentidoDeEntidadLiq(doc.liq.tipo);
+    case 'comprobanteExterno': return doc.comprobante.sentido;
+    default: return doc satisfies never;
+  }
+}
+
+/** Reglas sobre el documento RELEÍDO en la transacción. Tira Error (aborta la
+ *  transacción). El saldo lo valida aplicarImporte.
+ *  - informeLiq: exige 'facturado'.
+ *  - comprobanteExterno: exige 'vigente'. La puerta de 'facturado' no aplica
+ *    y es a propósito: el comprobante ES la factura, es pagable desde que se
+ *    carga (§6.3). Sin esta rama, un gasto no se podría pagar nunca.
+ *  - En los dos: el documento es de la contraparte del movimiento, y un cobro
+ *    imputa ingresos y un pago egresos (el ajuste no tiene sentido propio: lo
+ *    toma del documento). Para las tres entidades del informe esa regla es
+ *    redundante con la de la contraparte; para el proveedor externo es la
+ *    única que hay. */
 export function validarDocumentoImputable(
-  liq: InformeLiqNuevo,
-  idInfLiq: string,
+  doc: DocumentoConDeuda,
+  tipoMovimiento: TipoMovimientoFin,
   entidad: EntidadMovimientoFin,
 ): void {
-  const nro = liq.numeroInterno ?? idInfLiq;
-  if (liq.estado !== 'facturado') {
-    throw new Error(`El informe ${nro} está en estado '${liq.estado}': solo se cobra/paga un informe facturado.`);
+  let nombre: string;
+  switch (doc.tipo) {
+    case 'informeLiq': {
+      const liq = doc.liq;
+      nombre = `El informe ${liq.numeroInterno ?? doc.id}`;
+      if (liq.estado !== 'facturado') {
+        throw new Error(`${nombre} está en estado '${liq.estado}': solo se cobra/paga un informe facturado.`);
+      }
+      if (liq.tipo !== entidad.tipo || liq.entidad.id !== entidad.id) {
+        throw new Error(`${nombre} no pertenece a ${entidad.razonSocial}.`);
+      }
+      break;
+    }
+    case 'comprobanteExterno': {
+      const c = doc.comprobante;
+      nombre = `El comprobante ${[c.puntoVenta, c.numero].filter(Boolean).join('-') || doc.id}`;
+      if (c.estado !== 'vigente') {
+        throw new Error(`${nombre} está anulado: no se puede pagar ni ajustar.`);
+      }
+      if (entidad.tipo !== 'proveedorExterno' || c.entidad.id !== entidad.id) {
+        throw new Error(`${nombre} no pertenece a ${entidad.razonSocial}.`);
+      }
+      break;
+    }
+    default:
+      return doc satisfies never;
   }
-  if (liq.tipo !== entidad.tipo || liq.entidad.id !== entidad.id) {
-    throw new Error(`El informe ${nro} no pertenece a ${entidad.razonSocial}.`);
+  if (tipoMovimiento !== 'ajuste' && tipoMovimiento !== tipoMovimientoPara(sentidoDeDocumento(doc))) {
+    throw new Error(
+      tipoMovimiento === 'pago'
+        ? `${nombre} es un ingreso (nos deben): se cancela con un cobro, no con un pago.`
+        : `${nombre} es un egreso (les debemos): se cancela con un pago, no con un cobro.`,
+    );
   }
 }
 
@@ -352,6 +448,13 @@ export function acumuladoDeMovimiento(tipo: TipoMovimientoFin): AcumuladoFinanci
   return tipo === 'ajuste' ? 'totalAjustado' : 'totalCobrado';
 }
 
+/** El mismo reparto sobre un comprobante externo, que no reusa la forma del
+ *  informe (PE-13): un cobro o un pago van a totalPagado, un ajuste a
+ *  totalAjustado. */
+export function acumuladoComprobanteDeMovimiento(tipo: TipoMovimientoFin): AcumuladoComprobante {
+  return tipo === 'ajuste' ? 'totalAjustado' : 'totalPagado';
+}
+
 /** Reglas para anular, sobre el movimiento RELEÍDO en la transacción.
  *  Devuelve el mensaje de error o null. Un movimiento compensado en una
  *  liquidación (FC1) no se anula: primero se quita la compensación. */
@@ -413,20 +516,23 @@ export function reversionesDe(imputaciones: ImputacionFin[]): ReversionDocumento
 export interface RepartoReversiones {
   informeLiq: ReversionDocumento[];
   movimientoFin: ReversionDocumento[];
+  comprobanteExterno: ReversionDocumento[];
 }
 
 /** Reversiones de `anular`, repartidas por tipo de documento (PE-16):
  *  informeLiq → se le devuelve el saldo al informe; movimientoFin (F7b) → se
- *  le quita la imputación espejo al movimiento original. Reparto EXHAUSTIVO:
+ *  le quita la imputación espejo al movimiento original; comprobanteExterno
+ *  (B5a) → se le devuelve el saldo al comprobante. Reparto EXHAUSTIVO:
  *  si TipoDocumentoImputable suma un valor, no compila hasta darle su rama
  *  (antes eran dos filter por igualdad, y una reversión de un tipo nuevo se
  *  salteaba en silencio). Conserva el orden de aparición dentro de cada tipo. */
 export function repartirReversiones(reversiones: ReversionDocumento[]): RepartoReversiones {
-  const reparto: RepartoReversiones = { informeLiq: [], movimientoFin: [] };
+  const reparto: RepartoReversiones = { informeLiq: [], movimientoFin: [], comprobanteExterno: [] };
   for (const rev of reversiones) {
     switch (rev.tipo) {
       case 'informeLiq': reparto.informeLiq.push(rev); break;
       case 'movimientoFin': reparto.movimientoFin.push(rev); break;
+      case 'comprobanteExterno': reparto.comprobanteExterno.push(rev); break;
       default: rev.tipo satisfies never;
     }
   }
@@ -504,8 +610,14 @@ export const UMBRAL_CERRAR_DIFERENCIA = 1000;
 
 /** Datos de un ajuste a registrar: baja el saldo de comprobantes facturados
  *  de la entidad sin mover dinero. */
+/** Una contraparte que tiene InformeLiq. Hasta B6 el ajuste sólo existe sobre
+ *  informes: los motivos dependen del lado de la cuenta entera, y el lado de
+ *  una contraparte externa (que puede tener egresos e ingresos a la vez) se
+ *  resuelve recién cuando las cuentas lean los comprobantes. */
+export type EntidadLiqMovimientoFin = EntidadMovimientoFin & { tipo: TipoEntidadLiq };
+
 export interface DatosAjusteFin {
-  entidad: EntidadMovimientoFin;
+  entidad: EntidadLiqMovimientoFin;
   fecha: string;                         // 'YYYY-MM-DD', ≤ hoy
   motivo: MotivoAjusteElegible;
   imputaciones: ImputacionSolicitada[];  // ≥ 1
@@ -637,7 +749,8 @@ type MovimientoConSaldo = Pick<MovimientoFin, 'estado' | 'numero' | 'tipo' | 'fe
 /** Imputación propia de un cierre / devolución hacia el movimiento
  *  original (las espejo del original, origen 'cierre' | 'devolucion',
  *  también apuntan a un movimiento pero NO cuentan). Filtro a propósito:
- *  selecciona sólo documentos 'movimientoFin'; los 'informeLiq' quedan afuera. */
+ *  selecciona sólo documentos 'movimientoFin'; los documentos con deuda
+ *  ('informeLiq', 'comprobanteExterno') quedan afuera. */
 function esImputacionSobreSaldo(i: ImputacionFin): boolean {
   return i.documento.tipo === 'movimientoFin' && i.origen !== 'cierre' && i.origen !== 'devolucion';
 }

@@ -6,8 +6,8 @@ import { NgbModal } from '@ng-bootstrap/ng-bootstrap';
 import { Subject, switchMap, takeUntil } from 'rxjs';
 import Swal from 'sweetalert2';
 import { ConId } from 'src/app/interfaces/conId';
-import { InformeLiqNuevo } from 'src/app/interfaces/informe-liq-nuevo';
-import { EntidadMovimientoFin, SentidoFin, TipoContraparteFin } from 'src/app/interfaces/movimiento-fin';
+import { InformeLiqNuevo, TipoEntidadLiq } from 'src/app/interfaces/informe-liq-nuevo';
+import { SentidoFin } from 'src/app/interfaces/movimiento-fin';
 import { AccionListado, ColumnaListado, EventoAccionListado, OrdenListado } from 'src/app/interfaces/tabla-listado';
 import { toISODateString } from 'src/app/servicios/fechas/date-range.service';
 import { FinanzasConsultaService } from 'src/app/servicios/finanzas-nueva/finanzas-consulta.service';
@@ -22,7 +22,7 @@ import { CuentaEntidadFin, ladoDe } from 'src/app/shared/utils/cuentas-finanzas.
 import { nombreEntidadRef } from 'src/app/shared/utils/entidad-informe.util';
 import { fechaComprobanteLegible } from 'src/app/shared/utils/factura-electronica.util';
 import { TRAMOS_ANTIGUEDAD, sentidoDeEntidadLiq } from 'src/app/shared/utils/finanzas.util';
-import { MotivoAjusteElegible, UMBRAL_CERRAR_DIFERENCIA } from 'src/app/shared/utils/movimiento-fin.util';
+import { EntidadLiqMovimientoFin, MotivoAjusteElegible, UMBRAL_CERRAR_DIFERENCIA } from 'src/app/shared/utils/movimiento-fin.util';
 import { AccionesMovimientoService } from '../acciones-movimiento.service';
 import { FilaMovimiento, accionesMovimientos, columnasMovimientos } from '../listado-movimientos';
 import { RegistrarMovimientoComponent } from '../modales/registrar-movimiento/registrar-movimiento.component';
@@ -31,7 +31,13 @@ import { RegistrarAjusteComponent } from '../modales/registrar-ajuste/registrar-
 
 type FilaComprobante = FilaComprobanteCuenta<ConId<InformeLiqNuevo>>;
 
-const TIPOS_VALIDOS: readonly TipoContraparteFin[] = ['cliente', 'chofer', 'proveedor'];
+/** Las tres entidades del informe. El proveedor externo, que también es una
+ *  contraparte de Finanzas, todavía no tiene cuenta: el lado de toda la
+ *  pantalla (`sentido`, `esLadoCobrar`, los textos del saldo, el modal de
+ *  registrar, el Excel) es el de la cuenta entera, y el de una contraparte
+ *  externa —que puede tener egresos e ingresos a la vez— sale de sus
+ *  comprobantes, que la cuenta todavía no lee. B6 lo ensancha. */
+const TIPOS_VALIDOS: readonly TipoEntidadLiq[] = ['cliente', 'chofer', 'proveedor'];
 
 const ETIQUETA_ESTADO: Readonly<Record<InformeLiqNuevo['estado'], string>> = {
   borrador: 'Borrador',
@@ -66,7 +72,7 @@ const ETIQUETA_ESTADO: Readonly<Record<InformeLiqNuevo['estado'], string>> = {
 })
 export class CuentaEntidadComponent implements OnInit, OnDestroy {
 
-  tipo: TipoContraparteFin = 'cliente';
+  tipo: TipoEntidadLiq = 'cliente';
   idEntidad = '';
   nombre = '';
   cuit: number | null = null;
@@ -148,10 +154,10 @@ export class CuentaEntidadComponent implements OnInit, OnDestroy {
     this.route.paramMap
       .pipe(
         switchMap(params => {
-          const tipo = params.get('tipo') as TipoContraparteFin;
+          const tipo = TIPOS_VALIDOS.find(t => t === params.get('tipo'));
           this.idEntidad = params.get('id') ?? '';
-          this.tipo = TIPOS_VALIDOS.includes(tipo) ? tipo : 'cliente';
-          this.error = TIPOS_VALIDOS.includes(tipo) && this.idEntidad ? null : 'Cuenta inválida.';
+          this.tipo = tipo ?? 'cliente';
+          this.error = tipo && this.idEntidad ? null : 'Cuenta inválida.';
           this.columnasComprobante = this.armarColumnasComprobante();
           this.noExiste = false;
           this.cargando = true;
@@ -441,7 +447,7 @@ export class CuentaEntidadComponent implements OnInit, OnDestroy {
 
   /** La entidad como la guarda un movimiento (snapshot). null si la cuenta
    *  no está lista o la entidad no existe. */
-  private entidadMovimiento(): EntidadMovimientoFin | null {
+  private entidadMovimiento(): EntidadLiqMovimientoFin | null {
     if (!this.nombre || this.noExiste || this.cargando) return null;
     return { tipo: this.tipo, id: this.idEntidad, razonSocial: this.nombre, cuit: this.cuit ?? 0 };
   }

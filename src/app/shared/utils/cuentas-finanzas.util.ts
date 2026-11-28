@@ -1,10 +1,10 @@
-import { InformeLiqNuevo } from 'src/app/interfaces/informe-liq-nuevo';
+import { InformeLiqNuevo, TipoEntidadLiq } from 'src/app/interfaces/informe-liq-nuevo';
 import { MovimientoFin, SentidoFin, TipoContraparteFin } from 'src/app/interfaces/movimiento-fin';
 import { nombreEntidadRef } from 'src/app/shared/utils/entidad-informe.util';
 import { diasEntreONulo } from 'src/app/shared/utils/fecha.util';
 import {
-  TRAMOS_ANTIGUEDAD, TramoAntiguedad, esCero, normalizarValoresFinancieros, redondear2, sentidoDeEntidadLiq,
-  tramoAntiguedad,
+  TRAMOS_ANTIGUEDAD, TramoAntiguedad, esCero, esEntidadLiq, normalizarValoresFinancieros, redondear2,
+  sentidoDeEntidadLiq, tramoAntiguedad,
 } from 'src/app/shared/utils/finanzas.util';
 
 /** Cuentas por entidad del Frente Finanzas — cuenta corriente CALCULADA al
@@ -102,7 +102,7 @@ export function armarCuentas(
   /** Acumuladores del promedio ponderado por cuenta: Σ saldo × días y Σ saldo. */
   const ponderado = new Map<string, { suma: number; base: number }>();
 
-  const cuentaDe = (tipo: TipoContraparteFin, id: string, nombre: string, cuit: number): CuentaEntidadFin => {
+  const cuentaDe = (tipo: TipoEntidadLiq, id: string, nombre: string, cuit: number): CuentaEntidadFin => {
     const clave = `${tipo}_${id}`;
     let cuenta = mapa.get(clave);
     if (!cuenta) {
@@ -148,6 +148,12 @@ export function armarCuentas(
 
   for (const mov of movimientos) {
     if (mov.estado !== 'vigente' || esCero(mov.sinImputar)) continue;
+    // Filtro a propósito (PE-16), TEMPORAL: deja afuera los movimientos de un
+    // proveedor externo. El lado de su cuenta sale de sus comprobantes (puede
+    // tener egresos e ingresos a la vez), y estas cuentas todavía no los leen.
+    // B6 lo retira, cuando armarCuentas acepte los comprobantes. Entre B5a y
+    // B6 no existe ningún movimiento externo: no descarta datos reales.
+    if (!esEntidadLiq(mov.entidad.tipo)) continue;
     const c = cuentaDe(mov.entidad.tipo, mov.entidad.id, mov.entidad.razonSocial, mov.entidad.cuit);
     c.saldoAFavor = redondear2(c.saldoAFavor + mov.sinImputar);
   }

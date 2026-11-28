@@ -1,7 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { Observable, combineLatest, firstValueFrom, map } from 'rxjs';
 import { ConId } from 'src/app/interfaces/conId';
-import { InformeLiqNuevo } from 'src/app/interfaces/informe-liq-nuevo';
+import { InformeLiqNuevo, TipoEntidadLiq } from 'src/app/interfaces/informe-liq-nuevo';
 import { Chofer } from 'src/app/interfaces/chofer';
 import { Cliente } from 'src/app/interfaces/cliente';
 import { Proveedor } from 'src/app/interfaces/proveedor';
@@ -117,9 +117,11 @@ export class FinanzasConsultaService {
    *  informe `idInfLiq` (null = informe nuevo): los vigentes con saldo sin
    *  imputar + los ya compensados en este informe (`idsActuales`, aunque
    *  hayan quedado en 0) + el aviso de otros borradores que los eligieron
-   *  (F35). Ver armarCompensables. */
+   *  (F35). Ver armarCompensables. `entidad.tipo` es el de la liquidación, no
+   *  el de Finanzas (§10.4): un compensable es un anticipo que se aplica a un
+   *  InformeLiq, y un proveedor externo no tiene. */
   async obtenerCompensables(
-    entidad: { tipo: TipoContraparteFin; id: string },
+    entidad: { tipo: TipoEntidadLiq; id: string },
     idInfLiq: string | null,
     idsActuales: string[],
   ): Promise<CompensableFin[]> {

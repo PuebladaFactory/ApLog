@@ -1,4 +1,5 @@
 import { Anulacion } from './anulacion';
+import { TipoEntidadLiq } from './informe-liq-nuevo';
 
 /** Movimiento financiero — camino nuevo del Frente Finanzas. Colección
  *  `movimientosFin` (paralela a `movimientos` del módulo viejo, que queda
@@ -56,11 +57,13 @@ export interface MovimientoFin {
 }
 
 export type TipoMovimientoFin = 'cobro' | 'pago' | 'ajuste';
-/** Contrapartes posibles de un movimiento financiero. Hoy coincide con
- *  TipoEntidadLiq, pero es un tipo INDEPENDIENTE a propósito: en B5 suma
- *  'proveedorExterno', que tiene cuenta corriente y movimientos pero nunca
- *  un InformeLiq. No volver a declararlo como alias del tipo del informe. */
-export type TipoContraparteFin = 'cliente' | 'chofer' | 'proveedor';
+/** Contrapartes posibles de un movimiento financiero: las tres entidades del
+ *  informe más 'proveedorExterno' (B5a), que tiene cuenta corriente y
+ *  movimientos pero nunca un InformeLiq. Por eso no es alias del tipo del
+ *  informe: el sentido de un proveedor externo no sale de su tipo sino del
+ *  comprobante (PE-4). Para saber si una contraparte tiene informe:
+ *  esEntidadLiq (shared/utils/finanzas.util.ts). */
+export type TipoContraparteFin = TipoEntidadLiq | 'proveedorExterno';
 /** Sentido de la plata respecto de la empresa: 'ingreso' (nos deben / nos
  *  pagan) o 'egreso' (les debemos / les pagamos). El lado de la cuenta y el
  *  tipo de movimiento se derivan del sentido, nunca del tipo de contraparte
@@ -105,10 +108,13 @@ export interface RetencionFin {
   certificado: string;              // número de certificado
 }
 
-/** Documento al que se imputa. Hoy solo InformeLiq; se suman tipos
- *  (liquidación de comisiones de venta, saldo inicial de la migración)
- *  sin cambiar los movimientos existentes (§9.3). */
-export type TipoDocumentoImputable = 'informeLiq' | 'movimientoFin';   // movimientoFin: cierre / devolución de un saldo sin imputar (F7b)
+/** Documento al que se imputa: un InformeLiq, un comprobante externo (B5a) o
+ *  —en un cierre o una devolución de un saldo sin imputar (F7b)— otro
+ *  movimiento. Se suman tipos (liquidación de comisiones de venta, saldo
+ *  inicial de la migración) sin cambiar los movimientos existentes (§9.3).
+ *  Los que tienen deuda propia (todos menos 'movimientoFin') son
+ *  DocumentoConDeuda, en shared/utils/movimiento-fin.util.ts. */
+export type TipoDocumentoImputable = 'informeLiq' | 'movimientoFin' | 'comprobanteExterno';
 
 export interface DocumentoImputable {
   tipo: TipoDocumentoImputable;

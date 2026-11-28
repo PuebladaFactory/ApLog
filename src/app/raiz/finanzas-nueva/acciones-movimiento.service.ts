@@ -5,7 +5,7 @@ import { ConId } from 'src/app/interfaces/conId';
 import { MovimientoFin } from 'src/app/interfaces/movimiento-fin';
 import { MovimientoFinService } from 'src/app/servicios/finanzas-nueva/movimiento-fin.service';
 import { fechaComprobanteLegible } from 'src/app/shared/utils/factura-electronica.util';
-import { ETIQUETA_TIPO_MOVIMIENTO, movimientoOrigenDe } from 'src/app/shared/utils/movimiento-fin.util';
+import { ETIQUETA_TIPO_MOVIMIENTO, esDocumentoConDeuda, movimientoOrigenDe } from 'src/app/shared/utils/movimiento-fin.util';
 import { DetalleMovimientoComponent } from './modales/detalle-movimiento/detalle-movimiento.component';
 import { ImputarSaldoComponent } from './modales/imputar-saldo/imputar-saldo.component';
 import { ModoSaldoSinImputar, SaldoSinImputarComponent } from './modales/saldo-sin-imputar/saldo-sin-imputar.component';
@@ -62,8 +62,10 @@ export class AccionesMovimientoService {
   /** Pide el motivo (obligatorio) y delega en MovimientoFinService.anular. */
   async anular(m: ConId<MovimientoFin>, alProcesar?: (procesando: boolean) => void): Promise<void> {
     const tipo = ETIQUETA_TIPO_MOVIMIENTO[m.tipo].toLowerCase();
-    // Filtro a propósito: cuenta sólo documentos 'informeLiq'; los 'movimientoFin' (espejos F7b) no son comprobantes.
-    const comprobantes = new Set(m.imputaciones.filter(i => i.documento.tipo === 'informeLiq').map(i => i.documento.id)).size;
+    // Cuenta los documentos con deuda (informes y comprobantes externos); los 'movimientoFin' (espejos F7b) no son comprobantes.
+    const comprobantes = new Set(
+      m.imputaciones.filter(i => esDocumentoConDeuda(i.documento.tipo)).map(i => `${i.documento.tipo}_${i.documento.id}`),
+    ).size;
     const origen = movimientoOrigenDe(m);
     const r = await Swal.fire({
       title: `¿Anular el ${tipo} ${m.numero}?`,

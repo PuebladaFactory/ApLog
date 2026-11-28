@@ -1,6 +1,7 @@
 import { ComprobanteExterno } from 'src/app/interfaces/comprobante-externo';
 import {
-  buscarDuplicado, claveUnicidadComprobante, rechazoAnulacion, tieneImportesAplicados, valoresFinancierosIniciales,
+  aplicarImporteComprobante, buscarDuplicado, claveUnicidadComprobante, estadoFinancieroComprobanteDe, rechazoAnulacion,
+  tieneImportesAplicados, valoresFinancierosIniciales,
 } from './comprobante-externo.util';
 
 describe('comprobante-externo.util', () => {
@@ -81,5 +82,35 @@ describe('comprobante-externo.util', () => {
     it('medio centavo de residuo no cuenta como importe aplicado', () => {
       expect(tieneImportesAplicados({ total: 1, totalPagado: 0.004, totalAjustado: 0, saldo: 0.996 })).toBeFalse();
     });
+  });
+});
+
+describe('comprobante-externo.util — reversión de un importe (anular, B5a)', () => {
+
+  // YPF: total 32.339,09, con un pago de 30.000 y un ajuste de 2.339,09 aplicados.
+  const aplicado = { total: 32339.09, totalPagado: 30000, totalAjustado: 2339.09, saldo: 0 };
+
+  it('revertir un pago lo resta de totalPagado y devuelve el saldo', () => {
+    const vf = aplicarImporteComprobante(aplicado, 'totalPagado', -30000);
+    expect(vf).toEqual({ total: 32339.09, totalPagado: 0, totalAjustado: 2339.09, saldo: 30000 });
+    expect(estadoFinancieroComprobanteDe(vf, 'pagado')).toBe('parcial');
+  });
+
+  it('revertir el ajuste también: vuelve a pendiente, con el saldo igual al total', () => {
+    const sinPago = aplicarImporteComprobante(aplicado, 'totalPagado', -30000);
+    const vf = aplicarImporteComprobante(sinPago, 'totalAjustado', -2339.09);
+    expect(vf).toEqual(valoresFinancierosIniciales(32339.09));
+    expect(estadoFinancieroComprobanteDe(vf, 'parcial')).toBe('pendiente');
+  });
+
+  it('no deja un acumulado negativo ni un saldo negativo', () => {
+    expect(() => aplicarImporteComprobante(aplicado, 'totalPagado', -30000.02)).toThrowError(/negativo/);
+    expect(() => aplicarImporteComprobante(valoresFinancierosIniciales(100), 'totalPagado', 100.02)).toThrowError(/supera el saldo/);
+  });
+
+  it('el estado financiero: saldo 0 → pagado, salvo incobrable, que se conserva', () => {
+    expect(estadoFinancieroComprobanteDe(aplicado)).toBe('pagado');
+    expect(estadoFinancieroComprobanteDe(aplicado, 'incobrable')).toBe('incobrable');
+    expect(estadoFinancieroComprobanteDe(valoresFinancierosIniciales(100))).toBe('pendiente');
   });
 });
