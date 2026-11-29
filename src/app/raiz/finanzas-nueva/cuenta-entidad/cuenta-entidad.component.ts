@@ -5,9 +5,12 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { NgbModal } from '@ng-bootstrap/ng-bootstrap';
 import { Subject, switchMap, takeUntil } from 'rxjs';
 import Swal from 'sweetalert2';
+import { ComprobanteExterno, ETIQUETA_TIPO_COMPROBANTE_EXTERNO } from 'src/app/interfaces/comprobante-externo';
 import { ConId } from 'src/app/interfaces/conId';
-import { InformeLiqNuevo, TipoEntidadLiq } from 'src/app/interfaces/informe-liq-nuevo';
-import { SentidoFin } from 'src/app/interfaces/movimiento-fin';
+import { InformeLiqNuevo } from 'src/app/interfaces/informe-liq-nuevo';
+import { SentidoFin, TipoContraparteFin } from 'src/app/interfaces/movimiento-fin';
+import { CategoriaComprobanteService } from 'src/app/servicios/categoria-comprobante/categoria-comprobante.service';
+import { ProveedorExternoService } from 'src/app/servicios/proveedores-externos/proveedor-externo.service';
 import { AccionListado, ColumnaListado, EventoAccionListado, OrdenListado } from 'src/app/interfaces/tabla-listado';
 import { toISODateString } from 'src/app/servicios/fechas/date-range.service';
 import { FinanzasConsultaService } from 'src/app/servicios/finanzas-nueva/finanzas-consulta.service';
@@ -15,29 +18,31 @@ import { MovimientoFinService } from 'src/app/servicios/finanzas-nueva/movimient
 import { InformeLiqFactoryService } from 'src/app/servicios/informes-liq/informe-liq-factory.service';
 import { InformeLiqNuevoDetalleComponent } from 'src/app/shared/modales/informe-liq-nuevo-detalle/informe-liq-nuevo-detalle.component';
 import {
-  FilaComprobanteCuenta, LineaMayor, MayorCuenta, ResumenCuentaEntidad, SaldoPresentado, SeccionCuentaEntidad,
-  armarComprobantesCuenta, armarMayor, presentarSaldo, resumirCuentaEntidad,
+  FilaComprobanteCuenta, FilaComprobanteExternoCuenta, LineaMayor, MayorCuenta, ResumenCuentaEntidad, SaldoPresentado,
+  SeccionCuentaEntidad, armarComprobantesCuenta, armarComprobantesExternosCuenta, armarMayor, etiquetaSaldoAFavor,
+  presentarSaldo, resumirCuentaEntidad,
 } from 'src/app/shared/utils/cuenta-entidad.util';
-import { CuentaEntidadFin, ladoDe } from 'src/app/shared/utils/cuentas-finanzas.util';
+import { CuentaEntidadFin, LadoCuenta, ladoDe, sentidoDeLado } from 'src/app/shared/utils/cuentas-finanzas.util';
 import { nombreEntidadRef } from 'src/app/shared/utils/entidad-informe.util';
+import { ETIQUETA_TIPO_ENTIDAD } from 'src/app/shared/utils/exportacion-finanzas.util';
 import { fechaComprobanteLegible } from 'src/app/shared/utils/factura-electronica.util';
-import { TRAMOS_ANTIGUEDAD, sentidoDeEntidadLiq } from 'src/app/shared/utils/finanzas.util';
+import { TRAMOS_ANTIGUEDAD, esEntidadLiq, sentidoHabitual } from 'src/app/shared/utils/finanzas.util';
 import { EntidadLiqMovimientoFin, MotivoAjusteElegible, UMBRAL_CERRAR_DIFERENCIA } from 'src/app/shared/utils/movimiento-fin.util';
 import { AccionesMovimientoService } from '../acciones-movimiento.service';
 import { FilaMovimiento, accionesMovimientos, columnasMovimientos } from '../listado-movimientos';
 import { RegistrarMovimientoComponent } from '../modales/registrar-movimiento/registrar-movimiento.component';
 import { HistoriaComprobanteComponent } from '../modales/historia-comprobante/historia-comprobante.component';
 import { RegistrarAjusteComponent } from '../modales/registrar-ajuste/registrar-ajuste.component';
+import { ComprobanteExternoAltaComponent } from '../modales/comprobante-externo-alta/comprobante-externo-alta.component';
 
 type FilaComprobante = FilaComprobanteCuenta<ConId<InformeLiqNuevo>>;
+type FilaComprobanteExterno = FilaComprobanteExternoCuenta<ConId<ComprobanteExterno>>;
 
-/** Las tres entidades del informe. El proveedor externo, que también es una
- *  contraparte de Finanzas, todavía no tiene cuenta: el lado de toda la
- *  pantalla (`sentido`, `esLadoCobrar`, los textos del saldo, el modal de
- *  registrar, el Excel) es el de la cuenta entera, y el de una contraparte
- *  externa —que puede tener egresos e ingresos a la vez— sale de sus
- *  comprobantes, que la cuenta todavía no lee. B6 lo ensancha. */
-const TIPOS_VALIDOS: readonly TipoEntidadLiq[] = ['cliente', 'chofer', 'proveedor'];
+/** Las cuatro contrapartes de Finanzas tienen cuenta (B6). El lado de toda la
+ *  pantalla (`sentido`, `esLadoCobrar`, los textos del saldo, el Mayor, el
+ *  Excel) es el de la cuenta entera (ResumenCuentaEntidad.lado, ladoDeCuenta),
+ *  no el del tipo: una cuenta externa puede tener egresos e ingresos a la vez. */
+const TIPOS_VALIDOS: readonly TipoContraparteFin[] = ['cliente', 'chofer', 'proveedor', 'proveedorExterno'];
 
 const ETIQUETA_ESTADO: Readonly<Record<InformeLiqNuevo['estado'], string>> = {
   borrador: 'Borrador',
@@ -53,7 +58,9 @@ const ETIQUETA_ESTADO: Readonly<Record<InformeLiqNuevo['estado'], string>> = {
  *  - Encabezado: facturado abierto, emitido sin facturar, saldo a favor /
  *    anticipos y saldo total (F37), antigüedad por tramos.
  *  - Comprobantes: InformeLiq (sin borradores), abiertos o todos; "Ver" abre
- *    el detalle del informe.
+ *    el detalle del informe. En la cuenta de un proveedor externo (B6), sus
+ *    comprobantes externos, con "Ver" solamente: Historia, Ajustar y Cerrar
+ *    diferencia son movimientos, que sobre esa contraparte llegan en B5b.
  *  - Movimientos: los de la entidad, con los mismos gestos que la pestaña
  *    Movimientos (AccionesMovimientoService).
  *  - Mayor (F5b, F36/F37): cronológico con saldo acumulado, rango de fechas
@@ -72,7 +79,7 @@ const ETIQUETA_ESTADO: Readonly<Record<InformeLiqNuevo['estado'], string>> = {
 })
 export class CuentaEntidadComponent implements OnInit, OnDestroy {
 
-  tipo: TipoEntidadLiq = 'cliente';
+  tipo: TipoContraparteFin = 'cliente';
   idEntidad = '';
   nombre = '';
   cuit: number | null = null;
@@ -82,6 +89,11 @@ export class CuentaEntidadComponent implements OnInit, OnDestroy {
   resumen: ResumenCuentaEntidad | null = null;
   comprobantes: FilaComprobante[] = [];
   comprobantesVisibles: FilaComprobante[] = [];
+  /** Cuenta de un proveedor externo (B6): sus comprobantes, como documentos y
+   *  como filas. */
+  documentosExternos: ConId<ComprobanteExterno>[] = [];
+  comprobantesExternos: FilaComprobanteExterno[] = [];
+  comprobantesExternosVisibles: FilaComprobanteExterno[] = [];
   movimientos: FilaMovimiento[] = [];
   informes: ConId<InformeLiqNuevo>[] = [];
   mayor: MayorCuenta | null = null;
@@ -98,6 +110,13 @@ export class CuentaEntidadComponent implements OnInit, OnDestroy {
   readonly ordenComprobantes: OrdenListado = { key: 'emision', asc: false };
   readonly ordenMovimientos: OrdenListado = { key: 'fecha', asc: false };
   readonly trackComprobante = (f: FilaComprobante) => f.liq.idInfLiq;
+  readonly trackComprobanteExterno = (f: FilaComprobanteExterno) => f.comprobante.idComprobante;
+  readonly etiquetaTipo = ETIQUETA_TIPO_ENTIDAD;
+  readonly ordenComprobantesExternos: OrdenListado = { key: 'fecha', asc: false };
+  readonly accionesComprobanteExterno: AccionListado<FilaComprobanteExterno>[] = [
+    { id: 'ver', label: 'Ver', clase: 'btn-outline-primary' },
+  ];
+  readonly columnasComprobanteExterno = this.armarColumnasComprobanteExterno();
   readonly trackMovimiento = (m: FilaMovimiento) => m.idMovimiento;
   readonly accionesComprobante: AccionListado<FilaComprobante>[] = [
     { id: 'ver', label: 'Ver', clase: 'btn-outline-primary' },
@@ -119,6 +138,8 @@ export class CuentaEntidadComponent implements OnInit, OnDestroy {
 
   exportando = false;
   private exportServ = inject(FinanzasExportService);
+  private proveedorExternoService = inject(ProveedorExternoService);
+  private categoriaComprobanteService = inject(CategoriaComprobanteService);
 
   private destroy$ = new Subject<void>();
 
@@ -138,14 +159,30 @@ export class CuentaEntidadComponent implements OnInit, OnDestroy {
     return this.consulta.filtrosCuentaEntidad;
   }
 
+  /** La cuenta de un proveedor externo: comprobantes externos en vez de
+   *  informes, y sin registrar cobros, pagos ni ajustes hasta B5b. */
+  get esExterna(): boolean {
+    return !esEntidadLiq(this.tipo);
+  }
+
+  /** El lado de la cuenta entera (ladoDeCuenta); antes de que llegue el
+   *  primer dato, el habitual de la contraparte. */
+  get lado(): LadoCuenta {
+    return this.resumen?.lado ?? ladoDe(sentidoHabitual(this.tipo));
+  }
+
   get sentido(): SentidoFin {
-    return sentidoDeEntidadLiq(this.tipo);
+    return sentidoDeLado(this.lado);
   }
 
   /** La cuenta está del lado que cobra (nos deben): decide los textos de la
-   *  pantalla. Sale del sentido, no del tipo de contraparte. */
+   *  pantalla. Sale del lado de la cuenta, no del tipo de contraparte. */
   get esLadoCobrar(): boolean {
-    return ladoDe(this.sentido) === 'cobrar';
+    return this.lado === 'cobrar';
+  }
+
+  get textoSaldoAFavor(): string {
+    return etiquetaSaldoAFavor(this.sentido, this.tipo);
   }
 
   ngOnInit(): void {
@@ -166,18 +203,23 @@ export class CuentaEntidadComponent implements OnInit, OnDestroy {
         takeUntil(this.destroy$),
       )
       .subscribe({
-        next: async ({ informes, movimientos }) => {
+        next: async ({ informes, movimientos, comprobantes }) => {
           const ref = informes[0]?.entidad;
+          const comp = comprobantes[0]?.entidad;
           const mov = movimientos[0]?.entidad;
-          this.nombre = ref ? nombreEntidadRef(ref) : (mov?.razonSocial ?? '');
-          this.cuit = ref?.cuit ?? mov?.cuit ?? null;
+          this.nombre = ref ? nombreEntidadRef(ref) : comp ? comp.nombreComercial : (mov?.razonSocial ?? '');
+          this.cuit = ref?.cuit ?? comp?.cuit ?? mov?.cuit ?? null;
           this.informes = informes;
-          this.resumen = resumirCuentaEntidad(informes, movimientos, this.hoy);
+          this.documentosExternos = comprobantes;
+          this.resumen = resumirCuentaEntidad(informes, movimientos, this.hoy, this.tipo, comprobantes);
           this.comprobantes = armarComprobantesCuenta(informes, this.hoy);
+          this.comprobantesExternos = armarComprobantesExternosCuenta(comprobantes, this.hoy);
+          // El rótulo Cobrado / Pagado sale del lado, que recién se conoce con los datos.
+          this.columnasComprobante = this.armarColumnasComprobante();
           this.movimientos = movimientos;
           this.aplicarFiltroComprobantes();
           this.recalcularMayor();
-          if (!ref && !mov && !this.error) await this.buscarEntidad();
+          if (!ref && !comp && !mov && !this.error) await this.buscarEntidad();
           this.cargando = false;
         },
         error: e => {
@@ -196,10 +238,12 @@ export class CuentaEntidadComponent implements OnInit, OnDestroy {
     try {
       const libro = armarLibroCuenta({
         tipo: this.tipo,
+        lado: this.lado,
         nombre: this.nombre,
         cuit: this.cuit,
         resumen: this.resumen,
         comprobantes: this.comprobantesVisibles,
+        comprobantesExternos: this.comprobantesExternosVisibles,
         soloAbiertos: this.filtros.soloAbiertos,
         mayor: this.mayor,
         lineasMayor: this.lineasMayor,
@@ -263,13 +307,14 @@ export class CuentaEntidadComponent implements OnInit, OnDestroy {
 
   /** Saldo en palabras y con color según el lado (F5c). */
   presentar(saldo: number): SaldoPresentado {
-    return presentarSaldo(saldo, this.sentido);
+    return presentarSaldo(saldo, this.sentido, this.tipo);
   }
 
   /** Etiqueta de color por tipo de línea del Mayor (F5c). */
   etiquetaLinea(l: LineaMayor): { texto: string; clase: string } {
     switch (l.tipo) {
       case 'liquidacion': return { texto: 'Liquidación', clase: 'bg-secondary' };
+      case 'comprobante': return { texto: 'Comprobante', clase: 'bg-secondary' };
       case 'compensacion': return { texto: 'Compensación', clase: 'bg-light text-dark border' };
       case 'ajuste': return { texto: 'Ajuste', clase: 'bg-info text-dark' };
       default:
@@ -288,6 +333,11 @@ export class CuentaEntidadComponent implements OnInit, OnDestroy {
 
   /** Línea del Mayor: liquidación → historia; movimiento → detalle. */
   verLineaMayor(linea: MayorCuenta['lineas'][number]): void {
+    if (linea.tipo === 'comprobante') {
+      const c = this.documentosExternos.find(x => x.idComprobante === linea.idComprobante);
+      if (c) this.abrirComprobanteExterno(c);
+      return;
+    }
     if (linea.tipo === 'compensacion' || linea.tipo === 'liquidacion') {
       const liq = this.informes.find(i => i.idInfLiq === linea.idInfLiq);
       if (liq) this.abrirHistoria(liq);
@@ -298,7 +348,24 @@ export class CuentaEntidadComponent implements OnInit, OnDestroy {
   }
 
   private recalcularMayor(): void {
-    this.mayor = armarMayor(this.informes, this.movimientos, this.filtros.mayorDesde || null, this.filtros.mayorHasta || null);
+    this.mayor = armarMayor(
+      this.informes, this.movimientos, this.filtros.mayorDesde || null, this.filtros.mayorHasta || null,
+      this.lado, this.documentosExternos,
+    );
+  }
+
+  /** El comprobante externo en modo vista (el mismo modal de la pestaña
+   *  Comprobantes externos). Sus selects se arman con los catálogos de
+   *  proveedores y categorías, que no arranca HomeComponent: se arrancan acá
+   *  (los dos init son idempotentes). */
+  private abrirComprobanteExterno(c: ConId<ComprobanteExterno>): void {
+    this.proveedorExternoService.init();
+    this.categoriaComprobanteService.init();
+    const modalRef = this.modalService.open(ComprobanteExternoAltaComponent, {
+      windowClass: 'myCustomModalClass', centered: true, size: 'xl', scrollable: true,
+    });
+    modalRef.componentInstance.fromParent = { modo: 'vista', item: c };
+    modalRef.result.catch(() => {});
   }
 
   private abrirHistoria(liq: ConId<InformeLiqNuevo>): void {
@@ -320,7 +387,9 @@ export class CuentaEntidadComponent implements OnInit, OnDestroy {
   }
 
   get cantidadAbiertos(): number {
-    return this.comprobantes.filter(f => f.abierto).length;
+    return this.esExterna
+      ? this.comprobantesExternos.filter(f => f.abierto).length
+      : this.comprobantes.filter(f => f.abierto).length;
   }
 
   /** Pestaña desde la que se abrió la cuenta (?origen=…, F6a); por defecto
@@ -330,6 +399,7 @@ export class CuentaEntidadComponent implements OnInit, OnDestroy {
     if (o === 'antiguedad') return { ruta: '/finanzas/antiguedad', etiqueta: 'Antigüedad' };
     if (o === 'resumen') return { ruta: '/finanzas/resumen', etiqueta: 'Resumen' };
     if (o === 'movimientos') return { ruta: '/finanzas/movimientos', etiqueta: 'Movimientos' };
+    if (o === 'proveedores-externos') return { ruta: '/finanzas/proveedores-externos', etiqueta: 'Proveedores externos' };
     return { ruta: '/finanzas/cuentas', etiqueta: 'Cuentas' };
   }
 
@@ -337,16 +407,17 @@ export class CuentaEntidadComponent implements OnInit, OnDestroy {
     this.router.navigate([this.origen.ruta]);
   }
 
-  /** Registrar cobro (cliente) / pago (chofer, proveedor) con la entidad fija. */
+  /** Registrar cobro (cliente) / pago (chofer, proveedor) con la entidad fija.
+   *  Sobre un proveedor externo, no todavía: el pago es B5b. */
   registrar(): void {
-    if (!this.resumen || !this.nombre || this.noExiste) return;
+    if (!this.resumen || !this.nombre || this.noExiste || this.esExterna) return;
     const cuenta: CuentaEntidadFin = {
       clave: `${this.tipo}_${this.idEntidad}`,
       tipo: this.tipo,
       idEntidad: this.idEntidad,
       nombre: this.nombre,
       cuit: this.cuit ?? 0,
-      lado: ladoDe(this.sentido),
+      lado: this.lado,
       saldoFacturado: this.resumen.saldoFacturado,
       cantidadFacturados: this.resumen.cantidadFacturados,
       saldoMas60: 0,
@@ -437,6 +508,10 @@ export class CuentaEntidadComponent implements OnInit, OnDestroy {
     modalRef.result.catch(() => {});
   }
 
+  onAccionComprobanteExterno(ev: EventoAccionListado<FilaComprobanteExterno>): void {
+    if (ev.id === 'ver') this.abrirComprobanteExterno(ev.item.comprobante);
+  }
+
   onAccionMovimiento(ev: EventoAccionListado<FilaMovimiento>): void {
     const alProcesar = (p: boolean) => (this.procesando = p);
     if (ev.id === 'ver') this.accionesMov.verDetalle(ev.item, alProcesar);
@@ -446,16 +521,57 @@ export class CuentaEntidadComponent implements OnInit, OnDestroy {
   }
 
   /** La entidad como la guarda un movimiento (snapshot). null si la cuenta
-   *  no está lista o la entidad no existe. */
+   *  no está lista, la entidad no existe o es un proveedor externo (los
+   *  ajustes sobre esa contraparte son B5b). */
   private entidadMovimiento(): EntidadLiqMovimientoFin | null {
-    if (!this.nombre || this.noExiste || this.cargando) return null;
-    return { tipo: this.tipo, id: this.idEntidad, razonSocial: this.nombre, cuit: this.cuit ?? 0 };
+    const tipo = this.tipo;
+    if (!this.nombre || this.noExiste || this.cargando || !esEntidadLiq(tipo)) return null;
+    return { tipo, id: this.idEntidad, razonSocial: this.nombre, cuit: this.cuit ?? 0 };
   }
 
   private aplicarFiltroComprobantes(): void {
     this.comprobantesVisibles = this.filtros.soloAbiertos
       ? this.comprobantes.filter(f => f.abierto)
       : this.comprobantes;
+    this.comprobantesExternosVisibles = this.filtros.soloAbiertos
+      ? this.comprobantesExternos.filter(f => f.abierto)
+      : this.comprobantesExternos;
+  }
+
+  /** Columnas de los comprobantes de una cuenta externa (B6). Los importes van
+   *  sin signo; la nota de crédito se reconoce por su tipo y su sentido. */
+  private armarColumnasComprobanteExterno(): ColumnaListado<FilaComprobanteExterno>[] {
+    const apagado = (f: FilaComprobanteExterno) => (f.anulado ? 'text-muted' : '');
+    return [
+      {
+        key: 'tipo', label: 'Tipo',
+        valor: f => ETIQUETA_TIPO_COMPROBANTE_EXTERNO[f.tipoComprobante] + (f.anulado ? ' · anulado' : ''),
+        orden: f => f.tipoComprobante, clase: apagado,
+      },
+      { key: 'numero', label: 'Número', valor: f => f.numero || '—', orden: f => f.numero, clase: apagado },
+      {
+        key: 'fecha', label: 'Fecha', valor: f => fechaComprobanteLegible(f.fecha), orden: f => f.fecha, align: 'center',
+      },
+      {
+        key: 'periodo', label: 'Período', valor: f => `${f.periodo.slice(5, 7)}/${f.periodo.slice(0, 4)}`,
+        orden: f => f.periodo, align: 'center',
+      },
+      { key: 'categoria', label: 'Categoría', valor: f => f.categoria, orden: f => f.categoria },
+      {
+        key: 'sentido', label: 'Sentido', valor: f => (f.sentido === 'egreso' ? 'Le debemos' : 'Nos debe'),
+        orden: f => f.sentido,
+      },
+      { key: 'total', label: 'Total', valor: f => f.total, orden: f => f.total, tipo: 'moneda' },
+      { key: 'pagado', label: 'Pagado', valor: f => f.pagado, orden: f => f.pagado, tipo: 'moneda' },
+      { key: 'ajustado', label: 'Ajustado', valor: f => f.ajustado, orden: f => f.ajustado, tipo: 'moneda' },
+      {
+        key: 'saldo', label: 'Saldo', valor: f => f.saldo, orden: f => f.saldo, tipo: 'moneda',
+        clase: f => (f.abierto ? 'fw-bold' : 'text-muted'),
+      },
+      {
+        key: 'dias', label: 'Días', valor: f => f.dias ?? '—', orden: f => f.dias ?? -1, tipo: 'numero', align: 'center',
+      },
+    ];
   }
 
   private armarColumnasComprobante(): ColumnaListado<FilaComprobante>[] {

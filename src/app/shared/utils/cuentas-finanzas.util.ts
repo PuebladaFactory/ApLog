@@ -1,19 +1,23 @@
-import { InformeLiqNuevo, TipoEntidadLiq } from 'src/app/interfaces/informe-liq-nuevo';
+import { ComprobanteExterno } from 'src/app/interfaces/comprobante-externo';
+import { InformeLiqNuevo } from 'src/app/interfaces/informe-liq-nuevo';
 import { MovimientoFin, SentidoFin, TipoContraparteFin } from 'src/app/interfaces/movimiento-fin';
 import { nombreEntidadRef } from 'src/app/shared/utils/entidad-informe.util';
 import { diasEntreONulo } from 'src/app/shared/utils/fecha.util';
 import {
-  TRAMOS_ANTIGUEDAD, TramoAntiguedad, esCero, esEntidadLiq, normalizarValoresFinancieros, redondear2,
-  sentidoDeEntidadLiq, tramoAntiguedad,
+  TRAMOS_ANTIGUEDAD, TramoAntiguedad, esCero, normalizarValoresFinancieros, redondear2, sentidoDeEntidadLiq,
+  sentidoHabitual, tramoAntiguedad,
 } from 'src/app/shared/utils/finanzas.util';
+import { sentidoDeMovimiento } from 'src/app/shared/utils/movimiento-fin.util';
 
 /** Cuentas por entidad del Frente Finanzas — cuenta corriente CALCULADA al
  *  consultar (no hay agregado persistido, decisión F2 del diseño). PURO:
  *  recibe los documentos abiertos y devuelve una fila por entidad.
  *  Diseño: claude/diseno-finanzas.md §4.3, §4.5. */
 
-/** A cobrar: lo que nos deben (sentido 'ingreso': hoy, clientes). A pagar:
- *  lo que les debemos (sentido 'egreso': hoy, choferes y proveedores). */
+/** A cobrar: lo que nos deben (sentido 'ingreso'). A pagar: lo que les
+ *  debemos (sentido 'egreso'). Es el lado de la CUENTA, de presentación
+ *  (ladoDeCuenta); los umbrales de antigüedad no salen de acá sino del
+ *  sentido de cada documento (umbralesDeDocumento). */
 export type LadoCuenta = 'cobrar' | 'pagar';
 
 /** Antigüedad a partir de la cual el saldo se muestra como "+60 días". Sin
@@ -28,25 +32,31 @@ export interface CuentaEntidadFin {
   idEntidad: string;
   nombre: string;
   cuit: number;
+  /** De presentación: ladoDeCuenta. */
   lado: LadoCuenta;
-  /** Σ saldo de los InformeLiq facturados con saldo pendiente. */
+  /** Σ saldo de los InformeLiq facturados y de los comprobantes externos
+   *  vigentes con saldo. Un documento del sentido contrario al lado (una nota
+   *  de crédito) resta, acá y en tramos, saldoMas60 y saldoVencido. */
   saldoFacturado: number;
   cantidadFacturados: number;
   /** Parte de saldoFacturado con factura de más de DIAS_ALERTA_ANTIGUEDAD días. */
   saldoMas60: number;
   /** saldoFacturado repartido por antigüedad de la factura (F6a). */
   tramos: Record<TramoAntiguedad, number>;
-  /** Días desde la factura abierta más antigua (null si no hay facturados abiertos). */
+  /** Días desde la factura abierta más antigua del lado de la cuenta (null si
+   *  no hay facturados abiertos de ese lado). */
   diasMasAntiguo: number | null;
-  /** Días promedio de las facturas abiertas, ponderados por saldo (F47):
-   *  Σ saldo × días / Σ saldo, redondeado. null si no hay facturados
-   *  abiertos con fecha válida. */
+  /** Días promedio de las facturas abiertas del lado de la cuenta, ponderados
+   *  por saldo (F47): Σ saldo × días / Σ saldo, redondeado. null si no hay
+   *  facturados abiertos de ese lado con fecha válida. */
   diasPromedio: number | null;
-  /** Saldo con factura de más de UMBRALES_ANTIGUEDAD[lado].atencion días
-   *  (cobrar: +60, pagar: +15) — lo "vencido" según el lado (F6b). */
+  /** Saldo con factura de más de los días de atención del sentido de CADA
+   *  documento (umbralesDeDocumento; cobrar: +60, pagar: +15) — lo "vencido"
+   *  (F6b). Los del sentido contrario al lado restan. */
   saldoVencido: number;
-  /** Facturas abiertas con más de UMBRALES_ANTIGUEDAD[lado].critico días
-   *  (cobrar: +90, pagar: +30) — se marcan aunque el promedio sea bajo (F47). */
+  /** Facturas abiertas del lado de la cuenta con más de
+   *  UMBRALES_ANTIGUEDAD[lado].critico días (cobrar: +90, pagar: +30) — se
+   *  marcan aunque el promedio sea bajo (F47). */
   cantidadCriticas: number;
   /** Σ saldo de los InformeLiq emitidos sin factura (todavía no se cobran/pagan). */
   sinFacturar: number;
@@ -79,6 +89,97 @@ export function ladoDe(sentido: SentidoFin): LadoCuenta {
   return sentido === 'ingreso' ? 'cobrar' : 'pagar';
 }
 
+/** La inversa: el sentido de la plata de una cuenta de ese lado. */
+export function sentidoDeLado(lado: LadoCuenta): SentidoFin {
+  return lado === 'cobrar' ? 'ingreso' : 'egreso';
+}
+
+/** Lo que una cuenta necesita de un documento con deuda, venga de
+ *  `informesLiq` o de `comprobantesExternos` (PE-13). Una cuenta tiene
+ *  documentos de UNA sola colección (§10.5): un proveedor externo no se
+ *  liquida y un comprobante externo sólo admite proveedores externos. */
+export interface DocumentoConSaldo {
+  tipo: TipoContraparteFin;
+  idEntidad: string;
+  nombre: string;
+  cuit: number;
+  sentido: SentidoFin;
+  /** false: liquidación emitida todavía sin factura (sólo informes). */
+  facturado: boolean;
+  /** El saldo del documento, siempre ≥ 0: el signo lo pone su sentido
+   *  respecto del lado de la cuenta (signoEnCuenta). */
+  saldo: number;
+  /** Desde cuándo envejece ('YYYY-MM-DD'). */
+  fechaAntiguedad: string;
+}
+
+/** Un InformeLiq abierto como documento de la cuenta: emitido, o facturado
+ *  con saldo. null si no cuenta (otro estado, o saldo 0). */
+export function documentoDeInforme(liq: InformeLiqNuevo): DocumentoConSaldo | null {
+  if (liq.estado !== 'facturado' && liq.estado !== 'emitido') return null;
+  const saldo = normalizarValoresFinancieros(liq.valoresFinancieros, liq.valores.total).saldo;
+  if (esCero(saldo)) return null;
+  return {
+    tipo: liq.tipo, idEntidad: liq.entidad.id, nombre: nombreEntidadRef(liq.entidad), cuit: liq.entidad.cuit,
+    sentido: sentidoDeEntidadLiq(liq.tipo), facturado: liq.estado === 'facturado', saldo,
+    fechaAntiguedad: fechaBaseAntiguedad(liq),
+  };
+}
+
+/** Un comprobante externo abierto como documento de la cuenta: vigente y con
+ *  saldo. Es la factura (no hay "emitido sin facturar") y envejece desde su
+ *  fecha. null si está anulado o saldado. */
+export function documentoDeComprobante(c: ComprobanteExterno): DocumentoConSaldo | null {
+  if (c.estado !== 'vigente') return null;
+  const saldo = redondear2(c.valoresFinancieros?.saldo ?? 0);
+  if (esCero(saldo)) return null;
+  return {
+    tipo: 'proveedorExterno', idEntidad: c.entidad.id, nombre: c.entidad.nombreComercial, cuit: c.entidad.cuit ?? 0,
+    sentido: c.sentido, facturado: true, saldo, fechaAntiguedad: c.fecha,
+  };
+}
+
+/** EL LADO DE LA CUENTA (§10.5). Es de presentación: en qué sección aparece
+ *  la cuenta, qué dice su saldo ("nos debe" / "le debemos") y cómo se orienta
+ *  su Mayor. Sale de la suma con signo de los DOCUMENTOS abiertos (ingreso
+ *  suma, egreso resta), SIN el saldo a favor: un saldo a favor es una
+ *  posición transitoria, no la naturaleza de la cuenta. Por eso un cliente
+ *  con sólo un anticipo, o con más a favor que deuda, sigue del lado que
+ *  cobra. Si los documentos suman cero o no hay, desempata el sentido de los
+ *  movimientos con saldo; si tampoco hay, el sentido habitual de la
+ *  contraparte (sentidoHabitual). Para las tres entidades del informe da
+ *  siempre su lado de siempre: todos sus documentos tienen el mismo sentido. */
+export function ladoDeCuenta(
+  tipo: TipoContraparteFin,
+  documentos: DocumentoConSaldo[],
+  movimientos: Pick<MovimientoFin, 'tipo' | 'sinImputar'>[],
+): LadoCuenta {
+  const conSigno = (sentido: SentidoFin, importe: number) => (sentido === 'ingreso' ? importe : -importe);
+  const porDocumentos = redondear2(documentos.reduce((a, d) => a + conSigno(d.sentido, d.saldo), 0));
+  if (!esCero(porDocumentos)) return porDocumentos > 0 ? 'cobrar' : 'pagar';
+  const porMovimientos = redondear2(movimientos.reduce(
+    (a, m) => (m.tipo === 'ajuste' ? a : a + conSigno(sentidoDeMovimiento(m.tipo), m.sinImputar ?? 0)), 0,
+  ));
+  if (!esCero(porMovimientos)) return porMovimientos > 0 ? 'cobrar' : 'pagar';
+  return ladoDe(sentidoHabitual(tipo));
+}
+
+/** +1 si el documento o el movimiento es del lado de la cuenta; −1 si es del
+ *  sentido contrario (una nota de crédito en una cuenta a pagar), que resta:
+ *  es netear. */
+export function signoEnCuenta(sentido: SentidoFin, lado: LadoCuenta): 1 | -1 {
+  return ladoDe(sentido) === lado ? 1 : -1;
+}
+
+/** LOS UMBRALES DE UN DOCUMENTO (§10.5): van por SU sentido, no por el lado
+ *  de la cuenta. Un egreso envejece con los de "pagar" y un ingreso con los
+ *  de "cobrar", aunque estén en la misma cuenta: si los decidiera el lado,
+ *  una nota de crédito que da vuelta la suma re-clasificaría de golpe la
+ *  antigüedad de todos los documentos del proveedor. */
+export function umbralesDeDocumento(sentido: SentidoFin): { atencion: number; critico: number } {
+  return UMBRALES_ANTIGUEDAD[ladoDe(sentido)];
+}
+
 /** Fecha desde la que se cuenta la antigüedad de un InformeLiq: la de la
  *  factura; si no tiene (emitido), la de emisión; en último caso la de
  *  creación. Todas 'YYYY-MM-DD'. */
@@ -90,81 +191,102 @@ export function fechaBaseAntiguedad(liq: InformeLiqNuevo): string {
  *  - `informes`: InformeLiq 'emitido' (→ sinFacturar) y 'facturado' con
  *    saldo (→ saldoFacturado). Los de otros estados o con saldo 0 se
  *    ignoran.
+ *  - `comprobantes`: comprobantes externos vigentes con saldo (→
+ *    saldoFacturado); los anulados o saldados se ignoran (B6).
  *  - `movimientos`: movimientos con sinImputar > 0 (los anulados se
  *    ignoran) → saldoAFavor.
- *  Orden: por nombre. */
+ *  El lado de cada cuenta, ladoDeCuenta. Un documento del sentido contrario al
+ *  lado (una nota de crédito) resta en facturado, en su tramo, en +60 días y
+ *  en el vencido, con los umbrales de su propio sentido. "Más antigua", el
+ *  promedio ponderado y las críticas cuentan SÓLO los documentos del lado de
+ *  la cuenta: un crédito a favor no es deuda que envejece, así que hay un solo
+ *  juego de umbrales en juego (marcaCriticas no cambia). Orden: por nombre. */
 export function armarCuentas(
   informes: InformeLiqNuevo[],
   movimientos: MovimientoFin[],
   hoy: string,
+  comprobantes: ComprobanteExterno[],
 ): CuentaEntidadFin[] {
-  const mapa = new Map<string, CuentaEntidadFin>();
-  /** Acumuladores del promedio ponderado por cuenta: Σ saldo × días y Σ saldo. */
-  const ponderado = new Map<string, { suma: number; base: number }>();
-
-  const cuentaDe = (tipo: TipoEntidadLiq, id: string, nombre: string, cuit: number): CuentaEntidadFin => {
+  interface Grupo {
+    tipo: TipoContraparteFin; id: string; nombre: string; cuit: number;
+    documentos: DocumentoConSaldo[]; movimientos: MovimientoFin[];
+  }
+  const grupos = new Map<string, Grupo>();
+  const grupoDe = (tipo: TipoContraparteFin, id: string, nombre: string, cuit: number): Grupo => {
     const clave = `${tipo}_${id}`;
-    let cuenta = mapa.get(clave);
-    if (!cuenta) {
-      cuenta = {
-        clave, tipo, idEntidad: id, nombre, cuit, lado: ladoDe(sentidoDeEntidadLiq(tipo)),
-        saldoFacturado: 0, cantidadFacturados: 0, saldoMas60: 0, tramos: tramosEnCero(), diasMasAntiguo: null,
-        diasPromedio: null, saldoVencido: 0, cantidadCriticas: 0,
-        sinFacturar: 0, cantidadSinFacturar: 0, saldoAFavor: 0, neto: 0,
-      };
-      mapa.set(clave, cuenta);
+    let g = grupos.get(clave);
+    if (!g) {
+      g = { tipo, id, nombre, cuit, documentos: [], movimientos: [] };
+      grupos.set(clave, g);
     }
-    return cuenta;
+    return g;
   };
 
-  for (const liq of informes) {
-    if (liq.estado !== 'facturado' && liq.estado !== 'emitido') continue;
-    const saldo = normalizarValoresFinancieros(liq.valoresFinancieros, liq.valores.total).saldo;
-    if (esCero(saldo)) continue;
+  const documentos = [
+    ...informes.map(documentoDeInforme),
+    ...comprobantes.map(documentoDeComprobante),
+  ].filter((d): d is DocumentoConSaldo => d !== null);
+  for (const d of documentos) grupoDe(d.tipo, d.idEntidad, d.nombre, d.cuit).documentos.push(d);
+  for (const mov of movimientos) {
+    if (mov.estado !== 'vigente' || esCero(mov.sinImputar)) continue;
+    grupoDe(mov.entidad.tipo, mov.entidad.id, mov.entidad.razonSocial, mov.entidad.cuit).movimientos.push(mov);
+  }
 
-    const c = cuentaDe(liq.tipo, liq.entidad.id, nombreEntidadRef(liq.entidad), liq.entidad.cuit);
-    if (liq.estado === 'facturado') {
-      c.saldoFacturado = redondear2(c.saldoFacturado + saldo);
-      c.cantidadFacturados++;
-      const dias = diasEntreONulo(fechaBaseAntiguedad(liq), hoy);
-      const tramo = tramoAntiguedad(dias ?? 0);   // fecha rota → 0-30 (como resumirCuentaEntidad)
-      c.tramos[tramo] = redondear2(c.tramos[tramo] + saldo);
-      if (dias !== null) {
-        if (dias > DIAS_ALERTA_ANTIGUEDAD) c.saldoMas60 = redondear2(c.saldoMas60 + saldo);
-        c.diasMasAntiguo = c.diasMasAntiguo === null ? dias : Math.max(c.diasMasAntiguo, dias);
-        const u = UMBRALES_ANTIGUEDAD[c.lado];
-        if (dias > u.atencion) c.saldoVencido = redondear2(c.saldoVencido + saldo);
-        if (dias > u.critico) c.cantidadCriticas++;
-        const p = ponderado.get(c.clave) ?? { suma: 0, base: 0 };
-        p.suma += saldo * Math.max(dias, 0);
-        p.base += saldo;
-        ponderado.set(c.clave, p);
-      }
-    } else {
-      c.sinFacturar = redondear2(c.sinFacturar + saldo);
+  const cuentas = [...grupos.values()].map(g => cuentaDeGrupo(g, hoy));
+  return cuentas.sort((a, b) => a.nombre.localeCompare(b.nombre));
+}
+
+/** Una cuenta a partir de sus documentos abiertos y sus movimientos con saldo
+ *  (ver armarCuentas). */
+function cuentaDeGrupo(
+  g: { tipo: TipoContraparteFin; id: string; nombre: string; cuit: number; documentos: DocumentoConSaldo[]; movimientos: MovimientoFin[] },
+  hoy: string,
+): CuentaEntidadFin {
+  const lado = ladoDeCuenta(g.tipo, g.documentos, g.movimientos);
+  const c: CuentaEntidadFin = {
+    clave: `${g.tipo}_${g.id}`, tipo: g.tipo, idEntidad: g.id, nombre: g.nombre, cuit: g.cuit, lado,
+    saldoFacturado: 0, cantidadFacturados: 0, saldoMas60: 0, tramos: tramosEnCero(), diasMasAntiguo: null,
+    diasPromedio: null, saldoVencido: 0, cantidadCriticas: 0,
+    sinFacturar: 0, cantidadSinFacturar: 0, saldoAFavor: 0, neto: 0,
+  };
+  /** Promedio ponderado por saldo: Σ saldo × días y Σ saldo. */
+  let suma = 0;
+  let base = 0;
+
+  for (const d of g.documentos) {
+    const signo = signoEnCuenta(d.sentido, lado);
+    const importe = signo * d.saldo;
+    if (!d.facturado) {
+      c.sinFacturar = redondear2(c.sinFacturar + importe);
       c.cantidadSinFacturar++;
+      continue;
+    }
+    c.saldoFacturado = redondear2(c.saldoFacturado + importe);
+    c.cantidadFacturados++;
+    const dias = diasEntreONulo(d.fechaAntiguedad, hoy);
+    const tramo = tramoAntiguedad(dias ?? 0);   // fecha rota → 0-30 (como resumirCuentaEntidad)
+    c.tramos[tramo] = redondear2(c.tramos[tramo] + importe);
+    if (dias === null) continue;
+    if (dias > DIAS_ALERTA_ANTIGUEDAD) c.saldoMas60 = redondear2(c.saldoMas60 + importe);
+    const u = umbralesDeDocumento(d.sentido);
+    if (dias > u.atencion) c.saldoVencido = redondear2(c.saldoVencido + importe);
+    if (signo === 1) {
+      c.diasMasAntiguo = c.diasMasAntiguo === null ? dias : Math.max(c.diasMasAntiguo, dias);
+      if (dias > u.critico) c.cantidadCriticas++;
+      suma += d.saldo * Math.max(dias, 0);
+      base += d.saldo;
     }
   }
 
-  for (const mov of movimientos) {
-    if (mov.estado !== 'vigente' || esCero(mov.sinImputar)) continue;
-    // Filtro a propósito (PE-16), TEMPORAL: deja afuera los movimientos de un
-    // proveedor externo. El lado de su cuenta sale de sus comprobantes (puede
-    // tener egresos e ingresos a la vez), y estas cuentas todavía no los leen.
-    // B6 lo retira, cuando armarCuentas acepte los comprobantes. Entre B5a y
-    // B6 no existe ningún movimiento externo: no descarta datos reales.
-    if (!esEntidadLiq(mov.entidad.tipo)) continue;
-    const c = cuentaDe(mov.entidad.tipo, mov.entidad.id, mov.entidad.razonSocial, mov.entidad.cuit);
-    c.saldoAFavor = redondear2(c.saldoAFavor + mov.sinImputar);
+  for (const m of g.movimientos) {
+    // Un ajuste nunca tiene saldo sin imputar; si lo tuviera, cuenta como antes.
+    const signo = m.tipo === 'ajuste' ? 1 : signoEnCuenta(sentidoDeMovimiento(m.tipo), lado);
+    c.saldoAFavor = redondear2(c.saldoAFavor + signo * m.sinImputar);
   }
 
-  const cuentas = [...mapa.values()];
-  for (const c of cuentas) {
-    c.neto = redondear2(c.saldoFacturado - c.saldoAFavor);
-    const p = ponderado.get(c.clave);
-    c.diasPromedio = p && p.base > 0 ? Math.round(p.suma / p.base) : null;
-  }
-  return cuentas.sort((a, b) => a.nombre.localeCompare(b.nombre));
+  c.neto = redondear2(c.saldoFacturado - c.saldoAFavor);
+  c.diasPromedio = base > 0 ? Math.round(suma / base) : null;
+  return c;
 }
 
 export function totalizarCuentas(cuentas: CuentaEntidadFin[]): TotalesCuentas {

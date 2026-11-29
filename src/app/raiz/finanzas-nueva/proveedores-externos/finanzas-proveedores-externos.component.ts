@@ -6,10 +6,11 @@ import { ConIdType } from 'src/app/interfaces/conId';
 import {
   ETIQUETA_PERIODICIDAD_PROVEEDOR_EXTERNO, ProveedorExterno,
 } from 'src/app/interfaces/proveedor-externo';
-import { AccionListado, ColumnaListado, EventoAccionListado, OrdenListado } from 'src/app/interfaces/tabla-listado';
+import { AccionListado, ColumnaListado, EnlaceListado, EventoAccionListado, OrdenListado } from 'src/app/interfaces/tabla-listado';
 import { CategoriaComprobanteService } from 'src/app/servicios/categoria-comprobante/categoria-comprobante.service';
 import { ProveedorExternoService } from 'src/app/servicios/proveedores-externos/proveedor-externo.service';
 import { formatearCuit } from 'src/app/shared/utils/datos-empresa.util';
+import { enlaceCuenta } from '../enlace-cuenta';
 import { GestionCategoriasComprobanteComponent } from '../modales/gestion-categorias-comprobante/gestion-categorias-comprobante.component';
 import { ProveedorExternoAltaComponent } from '../modales/proveedor-externo-alta/proveedor-externo-alta.component';
 
@@ -17,8 +18,9 @@ type Fila = ConIdType<ProveedorExterno>;
 type FiltroEstado = 'activos' | 'inactivos' | 'todos';
 
 /** Finanzas → Proveedores externos (frente comprobantes y pagos a
- *  proveedores externos, B3): ABM de la entidad. Todavía no es una
- *  contraparte de Finanzas (sin cuenta ni movimientos hasta B5).
+ *  proveedores externos, B3): ABM de la entidad. Es una contraparte de
+ *  Finanzas con cuenta desde B6: la razón social es el acceso a su cuenta,
+ *  como en el resto de las pestañas (los movimientos sobre ella, B5b).
  *  Arranca los dos listeners que usa (ProveedorExternoService y
  *  CategoriaComprobanteService): HomeComponent no los abre porque 'user' no
  *  lee 'finanzas'. El botón "Categorías" abre el ABM del catálogo, oculto
@@ -39,8 +41,17 @@ export class FinanzasProveedoresExternosComponent implements OnInit, OnDestroy {
   readonly trackProveedor = (p: Fila) => p.idProveedorExterno;
 
   readonly columnas: ColumnaListado<Fila>[] = [
-    { key: 'nombreComercial', label: 'Nombre comercial', valor: p => p.nombreComercial, orden: p => p.nombreComercial },
-    { key: 'razonSocial', label: 'Razón social', valor: p => p.razonSocial, orden: p => p.razonSocial },
+    // Las dos columnas que nombran al proveedor llevan a su cuenta: la razón social, como
+    // en el resto de Finanzas (es lo que guarda el snapshot de un movimiento), y el nombre
+    // comercial, que es como lo conoce el usuario. Mismo destino y mismo origen.
+    {
+      key: 'nombreComercial', label: 'Nombre comercial', valor: p => p.nombreComercial, orden: p => p.nombreComercial,
+      enlace: p => this.enlaceCuenta(p),
+    },
+    {
+      key: 'razonSocial', label: 'Razón social', valor: p => p.razonSocial, orden: p => p.razonSocial,
+      enlace: p => this.enlaceCuenta(p),
+    },
     { key: 'cuit', label: 'CUIT', valor: p => (p.cuit !== null ? formatearCuit(p.cuit) : '—'), orden: p => String(p.cuit ?? '') },
     { key: 'categoria', label: 'Categoría por defecto', valor: p => p.categoria, orden: p => p.categoria },
     {
@@ -61,6 +72,10 @@ export class FinanzasProveedoresExternosComponent implements OnInit, OnDestroy {
   ];
 
   private destroy$ = new Subject<void>();
+
+  private enlaceCuenta(p: Fila): EnlaceListado {
+    return enlaceCuenta('proveedorExterno', p.idProveedorExterno, 'proveedores-externos');
+  }
 
   constructor(
     private proveedorExternoService: ProveedorExternoService,

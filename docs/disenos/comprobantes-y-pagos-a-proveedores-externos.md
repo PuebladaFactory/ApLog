@@ -413,7 +413,7 @@ así que la validación es defensa en profundidad y no debería dispararse nunca
 | `FinanzasConsultaService.obtenerEntidad` | Hoy resuelve **cualquier** tipo que no sea cliente ni chofer contra `proveedores` (rama `else` del ternario): con un tipo nuevo iría a la colección equivocada. Pasa a mapeo explícito, con el default fallando visible |
 | `CuentaEntidadComponent` | `TIPOS_VALIDOS` suma el tipo nuevo; hoy cualquier otro valor muestra "Cuenta inválida" y la cuenta sería inalcanzable |
 | `ETIQUETA_TIPO_ENTIDAD` | Suma la entrada; hoy es un `Record` de tres y en Excel/PDF la columna "Tipo" saldría en blanco, sin error |
-| `armarCuentas`, `cuenta-entidad.util` | Aceptan documentos de las dos colecciones (de ahí PE-13). No enumeran tipos de entidad, así que la contraparte nueva cae sola del lado correcto |
+| `armarCuentas`, `cuenta-entidad.util` | Aceptan documentos de las dos colecciones (de ahí PE-13). **Corrección (B6): no caen solas del lado correcto.** No enumeran tipos de entidad, pero desde B1 derivan el lado con `sentidoDeEntidadLiq`, así que el lado hay que resolverlo — ver §10.5 |
 | `RegistrarMovimientoComponent.armarOpciones` | Suma los proveedores externos activos a la lista de contrapartes |
 
 ### 6.5 Lo que se toca junto (o el build se cae)
@@ -498,6 +498,15 @@ Registrado para que dentro de seis meses no parezca un olvido.
    Combustible · Seguros · Honorarios profesionales · Suscripciones y servicios · Alquiler ·
    Impuestos y tasas · Mantenimiento y reparaciones. El usuario agrega las suyas.
 4. **Qué impuestos son recuperables** (§5.1, punto 3): una consulta al contador, una sola vez.
+5. **¿Los proveedores externos comparten la pestaña Cuentas con choferes y proveedores de
+   logística, o merecen vista propia?** Abierta a propósito desde B6: Nico quiere usarla antes
+   de decidir. A favor de dejarlos juntos: es el mismo gesto (pagar), y el usuario **ya los
+   tiene todos juntos en su Excel**, que es la evidencia más fuerte que hay. A favor de
+   separarlos: los umbrales de antigüedad, los estados y las alertas fueron pensados para la
+   operación logística, y mezclar el seguro de una camioneta con lo que se le debe a un chofer
+   puede enturbiar la lectura. **Lo que lo va a decidir con el uso:** si al mirar Cuentas se
+   busca "a quién le debo" en general, van juntos; si en la práctica siempre se filtra por tipo
+   antes de leer nada, la vista separada ya existía de hecho y conviene hacerla explícita.
 
 ---
 
@@ -624,6 +633,44 @@ ajuste se calculan antes de que haya documentos elegidos. En `armarCuentas` qued
 deliberado de los movimientos de contraparte externa, comentado según PE-16, **que B6 tiene
 que retirar**.
 
+### 10.5 El lado de una cuenta mixta, decidido en B6
+
+El problema: una contraparte externa puede tener documentos de los dos sentidos —una factura y
+su nota de crédito—, y el lado de la cuenta decidía umbrales, textos y secciones.
+
+**Se resuelve en dos niveles distintos, y ésa es la clave.**
+
+- **Los umbrales de antigüedad van por el sentido del DOCUMENTO**, no por el lado de la cuenta.
+  Si los decidiera el lado, una nota de crédito que da vuelta el neto re-clasificaría de golpe
+  la antigüedad de todos los documentos de ese proveedor. Para las tres entidades viejas da lo
+  mismo que hoy: todos los documentos de un cliente son ingresos y los de un chofer, egresos.
+- **El lado de la CUENTA sale de la suma con signo de los DOCUMENTOS abiertos**, cada uno con
+  el signo de su sentido, **sin el saldo a favor**. Si suman cero o no hay documentos, desempata
+  el sentido de los movimientos con saldo; si tampoco hay, queda del lado habitual de la
+  contraparte externa, que es egreso.
+
+  **Por qué no por el neto de la cuenta**, que era la propuesta anterior y estaba mal: el
+  `neto` de hoy es el facturado abierto menos el saldo a favor, y **ya puede ser negativo** —un
+  cliente con un anticipo mayor que su deuda, o con sólo un anticipo— así que esas cuentas
+  habrían saltado de lado y se habrían llevado puesta la alerta del Resumen de clientes con
+  saldo a favor y deuda a la vez. Un saldo a favor es una posición transitoria, no la
+  naturaleza de la cuenta.
+
+**Los totales en una cuenta mixta:** la nota de crédito entra **restando** en facturado, en su
+tramo y en el vencido, que es netear. "Más antigua", el promedio ponderado y el conteo de
+críticas se calculan **sólo sobre los documentos del lado de la cuenta**: un crédito a favor no
+es deuda que envejece, así que no necesita texto nuevo.
+
+**El Mayor se orienta por el sentido del documento relativo al lado de la cuenta:** en una
+cuenta "pagar" una factura egreso va al debe y la nota de crédito al haber; en una "cobrar", al
+revés. Lo mismo con los movimientos, que hoy van siempre al haber sólo porque siempre coinciden
+con el lado.
+
+**Invariante que simplifica todo esto:** una cuenta tiene documentos de **una sola colección**.
+Un proveedor externo no se liquida, así que nunca tiene informes; y el comprobante externo sólo
+admite proveedores externos, así que un cliente nunca tiene comprobantes. Lo garantiza el
+modelo, no la disciplina.
+
 ### 10.3 Precondición dura de B5: imputaciones que se identifican sólo por `documento.id`
 
 Hallazgo del cierre de B1, y la razón de que exista B1b. Hoy no rompe nada porque los ids son
@@ -747,6 +794,21 @@ exactamente lo que ya costó cinco entradas falsas en el frente anterior.
 - **Lo que B5a corrigió de esta spec:** el sentido de un documento no estaba donde §10.2 suponía
   —`ImputacionFin` guarda `{tipo, id}` sin sentido— y la "regla nueva" de `validarDatosMovimiento`
   aflojaba una validación existente en vez de preservarla. Las dos cosas están arriba.
-- B6 queda listo para instruir, y va **antes** de B5b.
+- **B6 cerrado y verificado (2026-11-28).** La cuenta de una contraparte externa se arma con
+  sus comprobantes abiertos; el filtro temporal de B5a se retiró; `obtenerEntidad` pasó a
+  mapeo explícito; `TIPOS_VALIDOS` admite el cuarto tipo. El lado quedó en dos funciones
+  separadas (§10.5). `idsDocumentos` se retiró del código, interfaz incluida: los movimientos
+  anteriores lo conservan en Firestore como dato inerte al que no hay que creerle. Tests
+  643 → 690.
+- **Técnica que vale repetir, de B6:** antes de tocar el código se sacó una **foto del
+  comportamiento actual** sobre cinco cuentas —dos clientes con casos borde, un cliente normal
+  y dos choferes— cubriendo cuentas, antigüedad, estados, alertas, resumen, filas, Mayor y los
+  tres libros exportados, y los tests comparan contra ella. Para un refactor cuyo invariante es
+  "no cambia nada" es más fuerte que cualquier aserción escrita a mano, y atrapó el caso borde
+  del cliente con sólo un anticipo. Sirve para B5b y B7. **Condición para que siga sirviendo:**
+  la foto tiene que ser regenerable con un comando documentado, y regenerarla tiene que ser
+  deliberado — si no, el día que un test falle legítimamente nadie va a saber qué hacer con un
+  JSON de miles de líneas y la salida fácil va a ser desactivar el test.
+- B5b es el último bloque del núcleo: ahí la contraparte se vuelve pagable.
 - El frente de recálculo de tarifas cierra primero, con sus pruebas: un cambio verificado no se
   mezcla con uno sin verificar en la misma pasada.

@@ -31,8 +31,8 @@ import { CondicionIvaContraparte } from './configuracion-empresa';
  *  - `idProveedorExterno` es el id del documento: NO se persiste en el body.
  *
  *  Es una contraparte de Finanzas ('proveedorExterno' en TipoContraparteFin,
- *  desde B5a), pero ninguna pantalla la ofrece todavía: su cuenta llega en B6
- *  y el pago en B5b. */
+ *  desde B5a) y tiene cuenta desde B6, armada con sus comprobantes; ninguna
+ *  pantalla ofrece todavía registrarle un pago o un ajuste (B5b). */
 export interface ProveedorExterno {
   idProveedorExterno: string;
   nombreComercial: string;

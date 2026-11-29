@@ -125,7 +125,7 @@ function movimiento(tipo: TipoMovimientoFin, entidad: EntidadMovimientoFin, extr
   return {
     id: 'm1', idMovimiento: 'm1', tipo, numero: 'RC-000001', fecha: '2026-11-10', fechaRegistro: '2026-11-10T12:00:00.000Z',
     entidad, concepto: 'normal', motivoAjuste: tipo === 'ajuste' ? 'bonificacion' : null,
-    medios: tipo === 'ajuste' ? [] : [TRANSFERENCIA], total: 100, imputaciones: [], idsDocumentos: [],
+    medios: tipo === 'ajuste' ? [] : [TRANSFERENCIA], total: 100, imputaciones: [],
     totalImputado: 100, sinImputar: 0, observaciones: '', estado: 'vigente', anulacion: null, usuario: 'u@x', ...extra,
   };
 }
@@ -163,10 +163,10 @@ describe('Finanzas — no regresión del ensanche (B5a)', () => {
     });
 
     it(`${tipo}: el lado de la cuenta en armarCuentas, por un informe y por un saldo a favor`, () => {
-      const porInforme = armarCuentas([informeFacturado(tipo, 'i1')], [], '2026-11-20');
+      const porInforme = armarCuentas([informeFacturado(tipo, 'i1')], [], '2026-11-20', []);
       expect(porInforme.map(c => c.lado)).toEqual([esperado.lado]);
       const porMovimiento = armarCuentas(
-        [], [movimiento(esperado.movimiento, entidadDe(tipo, 'e2'), { sinImputar: 40, totalImputado: 60 })], '2026-11-20',
+        [], [movimiento(esperado.movimiento, entidadDe(tipo, 'e2'), { sinImputar: 40, totalImputado: 60 })], '2026-11-20', [],
       );
       expect(porMovimiento.map(c => [c.tipo, c.lado, c.saldoAFavor])).toEqual([[tipo, esperado.lado, 40]]);
     });
@@ -214,12 +214,13 @@ describe('Finanzas — no regresión del ensanche (B5a)', () => {
     expect(validarDatosMovimiento({ ...base, tipo: 'cobro' }, '2026-11-20')).toBeNull();
   });
 
-  it('proveedor externo: armarCuentas lo deja afuera hasta B6 (filtro temporal), sin tocar las demás cuentas', () => {
+  it('proveedor externo: armarCuentas lo incluye desde B6 (el filtro temporal de B5a se retiró), sin tocar las demás cuentas', () => {
     const cuentas = armarCuentas([], [
       movimiento('pago', entidadDe('chofer', 'c1'), { sinImputar: 40, totalImputado: 60 }),
       movimiento('pago', entidadDe('proveedorExterno', 'x1'), { sinImputar: 70, totalImputado: 30 }),
-    ], '2026-11-20');
-    expect(cuentas.map(c => c.clave)).toEqual(['chofer_c1']);
+    ], '2026-11-20', []);
+    // Sin comprobantes, el lado lo desempata el sentido del movimiento con saldo (un pago: a pagar).
+    expect(cuentas.map(c => [c.clave, c.lado, c.saldoAFavor])).toEqual([['chofer_c1', 'pagar', 40], ['proveedorExterno_x1', 'pagar', 70]]);
   });
 
   it('proveedor externo: el tipo de movimiento sale del lado del modal, no de la contraparte', () => {

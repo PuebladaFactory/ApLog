@@ -1,7 +1,7 @@
 import { Component, OnDestroy, OnInit, ViewChild, inject } from '@angular/core';
 import { FinanzasExportService, FormatoExportacionFin } from 'src/app/servicios/finanzas-nueva/finanzas-export.service';
 import { TablaListadoComponent } from 'src/app/shared/tabla/tabla-listado/tabla-listado.component';
-import { armarLibroAntiguedad } from 'src/app/shared/utils/exportacion-finanzas.util';
+import { ETIQUETA_TIPO_ENTIDAD, armarLibroAntiguedad } from 'src/app/shared/utils/exportacion-finanzas.util';
 import { Router } from '@angular/router';
 import { Subject, takeUntil } from 'rxjs';
 import { AccionListado, ColumnaListado, EventoAccionListado, OrdenListado } from 'src/app/interfaces/tabla-listado';
@@ -180,7 +180,7 @@ export class FinanzasAntiguedadComponent implements OnInit, OnDestroy {
       },
     ];
     if (!cobrar) {
-      columnas.push({ key: 'tipo', label: 'Tipo', valor: c => c.tipo, orden: c => c.tipo, clase: 'text-capitalize' });
+      columnas.push({ key: 'tipo', label: 'Tipo', valor: c => ETIQUETA_TIPO_ENTIDAD[c.tipo], orden: c => c.tipo });
     }
     for (const t of TRAMOS_ANTIGUEDAD) {
       columnas.push({

@@ -1,16 +1,17 @@
 import { ColumnaDoc, HojaDoc, LibroTabular, TablaDoc, ValorCeldaDoc } from 'src/app/interfaces/documento-tabular';
-import { InformeLiqNuevo, TipoEntidadLiq } from 'src/app/interfaces/informe-liq-nuevo';
+import { ETIQUETA_TIPO_COMPROBANTE_EXTERNO } from 'src/app/interfaces/comprobante-externo';
+import { InformeLiqNuevo } from 'src/app/interfaces/informe-liq-nuevo';
 import { MovimientoFin, TipoContraparteFin } from 'src/app/interfaces/movimiento-fin';
 import {
-  FilaComprobanteCuenta, LineaMayor, MayorCuenta, ResumenCuentaEntidad, informeLiqAportaATotales, presentarSaldo,
-  textoPeriodoCorto,
+  FilaComprobanteCuenta, FilaComprobanteExternoCuenta, LineaMayor, MayorCuenta, ResumenCuentaEntidad,
+  etiquetaSaldoAFavor, informeLiqAportaATotales, presentarSaldo, textoPeriodoCorto,
 } from 'src/app/shared/utils/cuenta-entidad.util';
 import {
   CuentaEntidadFin, DIAS_ALERTA_ANTIGUEDAD, EstadoAntiguedad, LadoCuenta, UMBRALES_ANTIGUEDAD, estadoCuenta, etiquetaEstadoAntiguedad,
-  marcaCriticas, totalizarCuentas,
+  marcaCriticas, sentidoDeLado, signoEnCuenta, totalizarCuentas,
 } from 'src/app/shared/utils/cuentas-finanzas.util';
 import { fechaComprobanteLegible } from 'src/app/shared/utils/factura-electronica.util';
-import { TRAMOS_ANTIGUEDAD, redondear2, sentidoDeEntidadLiq } from 'src/app/shared/utils/finanzas.util';
+import { TRAMOS_ANTIGUEDAD, esEntidadLiq, redondear2 } from 'src/app/shared/utils/finanzas.util';
 import {
   ETIQUETA_TIPO_MOVIMIENTO, FiltrosMovimientosFin, etiquetaConceptoMovimiento, resumenMedios,
 } from 'src/app/shared/utils/movimiento-fin.util';
@@ -30,7 +31,9 @@ const ETIQUETA_ESTADO_LIQ: Readonly<Record<InformeLiqNuevo['estado'], string>> =
   anulado: 'Anulado',
 };
 
-const ETIQUETA_TIPO_ENTIDAD: Readonly<Record<TipoContraparteFin, string>> = {
+/** Etiqueta de cada tipo de contraparte. La usan también las pantallas de
+ *  cuentas (B6): 'proveedorExterno' no se lee bien capitalizado. */
+export const ETIQUETA_TIPO_ENTIDAD: Readonly<Record<TipoContraparteFin, string>> = {
   cliente: 'Cliente',
   chofer: 'Chofer',
   proveedor: 'Proveedor',
@@ -253,16 +256,19 @@ export function armarLibroMovimientos(
 // Cuenta de la entidad (F40)
 // ---------------------------------------------------------------------------
 
-/** `tipo`: sólo las tres entidades del informe hasta B6. Los textos del libro
- *  dependen del lado de la cuenta entera, que para un proveedor externo sale
- *  de sus comprobantes (ver CuentaEntidadComponent.tipo). */
+/** Los textos del libro salen del `lado` de la cuenta entera (ladoDeCuenta,
+ *  B6), no del tipo de contraparte. Una cuenta tiene documentos de una sola
+ *  colección (§10.5): `comprobantes` para las tres entidades del informe,
+ *  `comprobantesExternos` para un proveedor externo. */
 export interface DatosExportCuenta {
-  tipo: TipoEntidadLiq;
+  tipo: TipoContraparteFin;
+  lado: LadoCuenta;
   nombre: string;
   cuit: number | null;
   resumen: ResumenCuentaEntidad;
   /** Las filas visibles (filtro "solo abiertos" aplicado). */
   comprobantes: FilaComprobanteCuenta[];
+  comprobantesExternos: FilaComprobanteExternoCuenta[];
   soloAbiertos: boolean;
   mayor: MayorCuenta;
   /** Líneas del Mayor en el orden elegido. */
@@ -274,19 +280,26 @@ export interface DatosExportCuenta {
 }
 
 export function armarLibroCuenta(d: DatosExportCuenta): LibroTabular {
-  const sentido = sentidoDeEntidadLiq(d.tipo);
+  const sentido = sentidoDeLado(d.lado);
   const ingreso = sentido === 'ingreso';
-  const cobrado = ingreso ? 'Cobrado' : 'Pagado';
+  const externa = !esEntidadLiq(d.tipo);
+  const cobrado = externa ? 'Pagos y créditos' : ingreso ? 'Cobrado' : 'Pagado';
+  const aFavor = etiquetaSaldoAFavor(sentido, d.tipo);
   const encabezado = `${ETIQUETA_TIPO_ENTIDAD[d.tipo]} ${d.nombre}${d.cuit ? ` — CUIT ${d.cuit}` : ''}`;
   const fecha = `Al ${fechaComprobanteLegible(d.hoy)}`;
 
   // --- Resumen ---
-  const st = presentarSaldo(d.resumen.saldoTotal, sentido);
-  const resumen = tabla('Saldo de la cuenta', [col('Concepto', 'texto', 40), col('Importe', 'moneda', 18)], [
-    [`Facturado abierto (${d.resumen.cantidadFacturados})`, d.resumen.saldoFacturado],
-    [`Emitido sin facturar (${d.resumen.cantidadSinFacturar})`, d.resumen.sinFacturar],
-    [ingreso ? 'Saldo a favor del cliente' : 'Anticipos / saldo a favor', -d.resumen.saldoAFavor],
-  ], ['Saldo de la cuenta', d.resumen.saldoTotal]);
+  const st = presentarSaldo(d.resumen.saldoTotal, sentido, d.tipo);
+  const resumen = tabla('Saldo de la cuenta', [col('Concepto', 'texto', 40), col('Importe', 'moneda', 18)], externa
+    ? [
+      [`Comprobantes abiertos (${d.resumen.cantidadFacturados})`, d.resumen.saldoFacturado],
+      [aFavor, -d.resumen.saldoAFavor],
+    ]
+    : [
+      [`Facturado abierto (${d.resumen.cantidadFacturados})`, d.resumen.saldoFacturado],
+      [`Emitido sin facturar (${d.resumen.cantidadSinFacturar})`, d.resumen.sinFacturar],
+      [aFavor, -d.resumen.saldoAFavor],
+    ], ['Saldo de la cuenta', d.resumen.saldoTotal]);
   const tramos = tabla('Antigüedad del facturado', [
     ...TRAMOS_ANTIGUEDAD.map(t => col(`${ETIQUETA_TRAMO[t]} días`, 'moneda', 15)),
     col('Más antigua (días)', 'numero', 12),
@@ -296,10 +309,80 @@ export function armarLibroCuenta(d: DatosExportCuenta): LibroTabular {
     titulo: `Cuenta — ${d.nombre}`,
     subtitulos: [encabezado, `${fecha} · saldo: ${pesos(st.importe)} ${st.texto}`],
     tablas: [resumen, tramos],
-    notas: [`Saldo de la cuenta = facturado abierto + emitido sin facturar - ${ingreso ? 'saldo a favor' : 'anticipos / saldo a favor'}.`],
+    notas: [externa
+      ? 'Saldo de la cuenta = comprobantes abiertos (las notas de crédito restan) - anticipos / saldo a favor.'
+      : `Saldo de la cuenta = facturado abierto + emitido sin facturar - ${ingreso ? 'saldo a favor' : 'anticipos / saldo a favor'}.`],
   };
 
   // --- Comprobantes ---
+  const hojaComp = externa ? hojaComprobantesExternos(d, encabezado, fecha) : hojaComprobantesLiq(d, encabezado, fecha, cobrado);
+
+  // --- Mayor ---
+  const colsMayor: ColumnaDoc[] = [
+    col('Fecha', 'fecha', 11), col('Tipo', 'texto', 13), col('Comprobante', 'texto', 13), col('Detalle', 'texto', 44),
+    col(externa ? 'Comprobantes' : 'Liquidado', 'moneda', 15), col(cobrado, 'moneda', 15), col('Saldo', 'moneda', 15),
+    col('Situación', 'texto', 16),
+  ];
+  const filaMayor = (l: LineaMayor): ValorCeldaDoc[] => [
+    l.fecha, tipoLineaMayor(l), l.referencia, l.detalle,
+    l.debe || null, l.haber || null,
+    l.informativa ? null : l.saldo,
+    l.informativa ? 'informativa' : presentarSaldo(l.saldo, sentido, d.tipo).texto,
+  ];
+  const filasMayor = d.lineasMayor.map(filaMayor);
+  if (d.mayorDesde) {
+    const anterior: ValorCeldaDoc[] = [
+      d.mayorDesde, 'Saldo anterior', null, `Saldo antes del ${fechaComprobanteLegible(d.mayorDesde)}`,
+      null, null, d.mayor.saldoAnterior, presentarSaldo(d.mayor.saldoAnterior, sentido, d.tipo).texto,
+    ];
+    // Pegada a lo más viejo: arriba si el orden es ascendente, abajo si es descendente.
+    const ascendente = d.lineasMayor.length < 2 || d.lineasMayor[0].fecha <= d.lineasMayor[d.lineasMayor.length - 1].fecha;
+    if (ascendente) filasMayor.unshift(anterior);
+    else filasMayor.push(anterior);
+  }
+  const rango = d.mayorDesde && d.mayorHasta
+    ? `Del ${fechaComprobanteLegible(d.mayorDesde)} al ${fechaComprobanteLegible(d.mayorHasta)}`
+    : d.mayorDesde ? `Desde el ${fechaComprobanteLegible(d.mayorDesde)}`
+      : d.mayorHasta ? `Hasta el ${fechaComprobanteLegible(d.mayorHasta)}` : 'Toda la historia';
+  const sf = presentarSaldo(d.mayor.saldoFinal, sentido, d.tipo);
+  const saldoNegativo = presentarSaldo(-1, sentido, d.tipo).texto;
+  const hojaMayor: HojaDoc = {
+    nombre: 'Mayor',
+    titulo: `Mayor — ${d.nombre}`,
+    subtitulos: [encabezado, `${rango} · saldo final ${pesos(sf.importe)} ${sf.texto}`],
+    tablas: [tabla(null, colsMayor, filasMayor, [
+      'Totales del rango / saldo final', null, null, null, d.mayor.totalDebe, d.mayor.totalHaber, d.mayor.saldoFinal, sf.texto,
+    ])],
+    notas: externa
+      ? [
+        'Comprobantes: los del lado de la cuenta, a su fecha. Pagos y créditos: los pagos y anticipos, y las notas de crédito si la cuenta es a pagar.',
+        `Saldo positivo: ${ingreso ? 'nos debe' : 'le debemos'}; negativo: ${saldoNegativo}.`,
+      ]
+      : [
+        'Liquidado: liquidaciones emitidas, a la fecha de emisión. Las compensaciones son informativas (no mueven el saldo).',
+        'Una devolución o un cierre de saldo van en Liquidado: suben el saldo porque la entidad deja de tener saldo a favor.',
+        `Saldo positivo: ${ingreso ? 'nos debe' : 'le debemos'}; negativo: ${saldoNegativo}.`,
+      ],
+  };
+
+  // --- Movimientos ---
+  const colsMov = columnasMovimientos(false);
+  const hojaMov: HojaDoc = {
+    nombre: 'Movimientos',
+    titulo: `Movimientos — ${d.nombre}`,
+    subtitulos: [encabezado, `${fecha} · ${d.movimientos.length} movimiento(s)`],
+    tablas: [tabla(null, colsMov, filasMovimientos(d.movimientos, false), totalVigentes(colsMov, d.movimientos, false))],
+    notas: ['Los totales suman solo los movimientos vigentes.'],
+  };
+
+  return {
+    nombreArchivo: sanearNombreArchivo(`Cuenta ${d.nombre} ${d.hoy}`),
+    hojas: [hojaResumen, hojaComp, hojaMayor, hojaMov],
+  };
+}
+
+/** Hoja Comprobantes de una cuenta de las tres entidades del informe. */
+function hojaComprobantesLiq(d: DatosExportCuenta, encabezado: string, fecha: string, cobrado: string): HojaDoc {
   const colsComp: ColumnaDoc[] = [
     col('Número', 'texto', 13), col('Período', 'texto', 12), col('Estado', 'texto', 18),
     col('Emisión', 'fecha', 11), col('Factura', 'fecha', 11),
@@ -320,7 +403,7 @@ export function armarLibroCuenta(d: DatosExportCuenta): LibroTabular {
   const estadosQueNoSuman = [...new Set(d.comprobantes.filter(f => !informeLiqAportaATotales(f.estado))
     .map(f => `'${ETIQUETA_ESTADO_LIQ[f.estado]}'`))];
   const hayNoVigentes = estadosQueNoSuman.length > 0;
-  const hojaComp: HojaDoc = {
+  return {
     nombre: 'Comprobantes',
     titulo: `Comprobantes — ${d.nombre}`,
     subtitulos: [encabezado, `${fecha} · ${d.soloAbiertos ? 'solo abiertos' : 'todos'} · ${d.comprobantes.length} comprobante(s)`],
@@ -330,67 +413,43 @@ export function armarLibroCuenta(d: DatosExportCuenta): LibroTabular {
       ? [`Los totales suman solo los comprobantes vigentes (emitidos y facturados). Los que están en estado ${estadosQueNoSuman.join(' o ')} se listan como registro y no suman.`]
       : [],
   };
+}
 
-  // --- Mayor ---
-  const colsMayor: ColumnaDoc[] = [
-    col('Fecha', 'fecha', 11), col('Tipo', 'texto', 13), col('Comprobante', 'texto', 13), col('Detalle', 'texto', 44),
-    col('Liquidado', 'moneda', 15), col(cobrado, 'moneda', 15), col('Saldo', 'moneda', 15), col('Situación', 'texto', 16),
+/** Hoja Comprobantes de la cuenta de un proveedor externo (B6). Los importes
+ *  de cada fila van sin signo, como en la pantalla; el total los netea: un
+ *  comprobante del sentido contrario al lado (una nota de crédito) resta. Los
+ *  anulados se listan y no suman. */
+function hojaComprobantesExternos(d: DatosExportCuenta, encabezado: string, fecha: string): HojaDoc {
+  const cols: ColumnaDoc[] = [
+    col('Tipo', 'texto', 16), col('Número', 'texto', 18), col('Fecha', 'fecha', 11), col('Período', 'texto', 9),
+    col('Categoría', 'texto', 18), col('Total', 'moneda', 15), col('Pagado', 'moneda', 14),
+    col('Ajustado', 'moneda', 13), col('Saldo', 'moneda', 15), col('Días', 'numero', 6),
   ];
-  const filaMayor = (l: LineaMayor): ValorCeldaDoc[] => [
-    l.fecha, tipoLineaMayor(l), l.referencia, l.detalle,
-    l.debe || null, l.haber || null,
-    l.informativa ? null : l.saldo,
-    l.informativa ? 'informativa' : presentarSaldo(l.saldo, sentido).texto,
+  const fila = (f: FilaComprobanteExternoCuenta, signo: number): ValorCeldaDoc[] => [
+    ETIQUETA_TIPO_COMPROBANTE_EXTERNO[f.tipoComprobante] + (f.anulado ? ' · anulado' : ''),
+    f.numero || '—', f.fecha, `${f.periodo.slice(5, 7)}/${f.periodo.slice(0, 4)}`, f.categoria,
+    signo * f.total, signo * f.pagado, signo * f.ajustado, signo * f.saldo, f.dias,
   ];
-  const filasMayor = d.lineasMayor.map(filaMayor);
-  if (d.mayorDesde) {
-    const anterior: ValorCeldaDoc[] = [
-      d.mayorDesde, 'Saldo anterior', null, `Saldo antes del ${fechaComprobanteLegible(d.mayorDesde)}`,
-      null, null, d.mayor.saldoAnterior, presentarSaldo(d.mayor.saldoAnterior, sentido).texto,
-    ];
-    // Pegada a lo más viejo: arriba si el orden es ascendente, abajo si es descendente.
-    const ascendente = d.lineasMayor.length < 2 || d.lineasMayor[0].fecha <= d.lineasMayor[d.lineasMayor.length - 1].fecha;
-    if (ascendente) filasMayor.unshift(anterior);
-    else filasMayor.push(anterior);
-  }
-  const rango = d.mayorDesde && d.mayorHasta
-    ? `Del ${fechaComprobanteLegible(d.mayorDesde)} al ${fechaComprobanteLegible(d.mayorHasta)}`
-    : d.mayorDesde ? `Desde el ${fechaComprobanteLegible(d.mayorDesde)}`
-      : d.mayorHasta ? `Hasta el ${fechaComprobanteLegible(d.mayorHasta)}` : 'Toda la historia';
-  const sf = presentarSaldo(d.mayor.saldoFinal, sentido);
-  const hojaMayor: HojaDoc = {
-    nombre: 'Mayor',
-    titulo: `Mayor — ${d.nombre}`,
-    subtitulos: [encabezado, `${rango} · saldo final ${pesos(sf.importe)} ${sf.texto}`],
-    tablas: [tabla(null, colsMayor, filasMayor, [
-      'Totales del rango / saldo final', null, null, null, d.mayor.totalDebe, d.mayor.totalHaber, d.mayor.saldoFinal, sf.texto,
-    ])],
-    notas: [
-      'Liquidado: liquidaciones emitidas, a la fecha de emisión. Las compensaciones son informativas (no mueven el saldo).',
-      'Una devolución o un cierre de saldo van en Liquidado: suben el saldo porque la entidad deja de tener saldo a favor.',
-      `Saldo positivo: ${ingreso ? 'nos debe' : 'le debemos'}; negativo: ${ingreso ? 'a favor del cliente' : 'a favor nuestro'}.`,
-    ],
-  };
-
-  // --- Movimientos ---
-  const colsMov = columnasMovimientos(false);
-  const hojaMov: HojaDoc = {
-    nombre: 'Movimientos',
-    titulo: `Movimientos — ${d.nombre}`,
-    subtitulos: [encabezado, `${fecha} · ${d.movimientos.length} movimiento(s)`],
-    tablas: [tabla(null, colsMov, filasMovimientos(d.movimientos, false), totalVigentes(colsMov, d.movimientos, false))],
-    notas: ['Los totales suman solo los movimientos vigentes.'],
-  };
-
+  const filas = d.comprobantesExternos.map(f => fila(f, 1));
+  const vigentes = d.comprobantesExternos.filter(f => !f.anulado).map(f => fila(f, signoEnCuenta(f.sentido, d.lado)));
+  const hayAnulados = d.comprobantesExternos.some(f => f.anulado);
+  const hayContrarios = d.comprobantesExternos.some(f => !f.anulado && signoEnCuenta(f.sentido, d.lado) === -1);
   return {
-    nombreArchivo: sanearNombreArchivo(`Cuenta ${d.nombre} ${d.hoy}`),
-    hojas: [hojaResumen, hojaComp, hojaMayor, hojaMov],
+    nombre: 'Comprobantes',
+    titulo: `Comprobantes — ${d.nombre}`,
+    subtitulos: [encabezado, `${fecha} · ${d.soloAbiertos ? 'solo abiertos' : 'todos'} · ${d.comprobantesExternos.length} comprobante(s)`],
+    tablas: [tabla(null, cols, filas, filaTotal(cols, vigentes, [5, 6, 7, 8], hayAnulados ? 'Total vigentes' : 'Total'))],
+    notas: [
+      ...(hayContrarios ? ['En el total, las notas de crédito restan.'] : []),
+      ...(hayAnulados ? ['Los comprobantes anulados se listan como registro y no suman.'] : []),
+    ],
   };
 }
 
 function tipoLineaMayor(l: LineaMayor): string {
   switch (l.tipo) {
     case 'liquidacion': return 'Liquidación';
+    case 'comprobante': return 'Comprobante';
     case 'compensacion': return 'Compensación';
     case 'ajuste': return 'Ajuste';
     default:

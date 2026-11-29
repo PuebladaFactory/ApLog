@@ -1,10 +1,20 @@
+import {
+  ComprobanteExterno, ETIQUETA_TIPO_COMPROBANTE_EXTERNO, EstadoFinancieroComprobante, TipoComprobanteExterno,
+} from 'src/app/interfaces/comprobante-externo';
 import { EstadoFinancieroLiq, InformeLiqNuevo } from 'src/app/interfaces/informe-liq-nuevo';
-import { MovimientoFin, SentidoFin } from 'src/app/interfaces/movimiento-fin';
-import { fechaBaseAntiguedad } from 'src/app/shared/utils/cuentas-finanzas.util';
-import { esDevolucion, esSobreSaldo, mismoDocumento, movimientoOrigenDe } from 'src/app/shared/utils/movimiento-fin.util';
+import { MovimientoFin, SentidoFin, TipoContraparteFin } from 'src/app/interfaces/movimiento-fin';
+import { numeroLegible } from 'src/app/shared/utils/comprobante-externo-form.util';
+import {
+  DocumentoConSaldo, LadoCuenta, documentoDeComprobante, documentoDeInforme, fechaBaseAntiguedad, ladoDeCuenta,
+  signoEnCuenta,
+} from 'src/app/shared/utils/cuentas-finanzas.util';
+import {
+  esDevolucion, esSobreSaldo, mismoDocumento, movimientoOrigenDe, sentidoDeMovimiento,
+} from 'src/app/shared/utils/movimiento-fin.util';
 import { diasEntreONulo } from 'src/app/shared/utils/fecha.util';
 import {
-  TRAMOS_ANTIGUEDAD, TramoAntiguedad, esCero, normalizarValoresFinancieros, redondear2, tramoAntiguedad,
+  TRAMOS_ANTIGUEDAD, TramoAntiguedad, esCero, normalizarValoresFinancieros, redondear2, sentidoDeEntidadLiq,
+  tramoAntiguedad,
 } from 'src/app/shared/utils/finanzas.util';
 
 /** Cuenta de UNA entidad (Frente Finanzas, F5) — utils PUROS sobre todos sus
@@ -34,7 +44,9 @@ export function informeLiqAportaATotales(estado: InformeLiqNuevo['estado']): boo
 export type SeccionCuentaEntidad = 'comprobantes' | 'movimientos' | 'mayor';
 
 export interface ResumenCuentaEntidad {
-  saldoFacturado: number;           // Σ saldo de facturados con saldo
+  /** El lado de la cuenta (ladoDeCuenta): decide los textos de la pantalla. */
+  lado: LadoCuenta;
+  saldoFacturado: number;           // Σ saldo de facturados con saldo (las notas de crédito restan)
   cantidadFacturados: number;
   sinFacturar: number;              // Σ saldo de emitidos (todavía no se cobran/pagan)
   cantidadSinFacturar: number;
@@ -42,7 +54,7 @@ export interface ResumenCuentaEntidad {
   saldoTotal: number;               // saldoFacturado + sinFacturar − saldoAFavor (F37)
   /** saldoFacturado por tramo de antigüedad (desde la fecha de la factura). */
   tramos: Record<TramoAntiguedad, number>;
-  diasMasAntiguo: number | null;
+  diasMasAntiguo: number | null;    // sólo los documentos del lado de la cuenta
 }
 
 /** Un InformeLiq en la sección Comprobantes de la cuenta. */
@@ -91,39 +103,103 @@ export function armarComprobantesCuenta<L extends InformeLiqNuevo>(informes: L[]
       (b.liq.numeroInterno ?? '').localeCompare(a.liq.numeroInterno ?? ''));
 }
 
-/** Resumen del encabezado de la cuenta (F37). */
+/** Resumen del encabezado de la cuenta (F37). Mismo criterio que
+ *  armarCuentas: el lado por ladoDeCuenta, y un documento del sentido
+ *  contrario al lado resta. `comprobantes`: los comprobantes externos de la
+ *  entidad (vacío para las tres entidades del informe, §10.5). */
 export function resumirCuentaEntidad(
   informes: InformeLiqNuevo[],
   movimientos: MovimientoFin[],
   hoy: string,
+  tipo: TipoContraparteFin,
+  comprobantes: ComprobanteExterno[],
 ): ResumenCuentaEntidad {
+  const documentos = [
+    ...informes.map(documentoDeInforme),
+    ...comprobantes.map(documentoDeComprobante),
+  ].filter((d): d is DocumentoConSaldo => d !== null);
+  const conSaldo = movimientos.filter(m => m.estado === 'vigente' && !esCero(m.sinImputar ?? 0));
+  const lado = ladoDeCuenta(tipo, documentos, conSaldo);
+
   const tramos = Object.fromEntries(TRAMOS_ANTIGUEDAD.map(t => [t, 0])) as Record<TramoAntiguedad, number>;
   const r: ResumenCuentaEntidad = {
-    saldoFacturado: 0, cantidadFacturados: 0, sinFacturar: 0, cantidadSinFacturar: 0,
+    lado, saldoFacturado: 0, cantidadFacturados: 0, sinFacturar: 0, cantidadSinFacturar: 0,
     saldoAFavor: 0, saldoTotal: 0, tramos, diasMasAntiguo: null,
   };
-  for (const liq of informes) {
-    if (liq.estado !== 'facturado' && liq.estado !== 'emitido') continue;
-    const saldo = normalizarValoresFinancieros(liq.valoresFinancieros, liq.valores.total).saldo;
-    if (esCero(saldo)) continue;
-    if (liq.estado === 'emitido') {
-      r.sinFacturar = redondear2(r.sinFacturar + saldo);
+  for (const d of documentos) {
+    const signo = signoEnCuenta(d.sentido, lado);
+    const importe = signo * d.saldo;
+    if (!d.facturado) {
+      r.sinFacturar = redondear2(r.sinFacturar + importe);
       r.cantidadSinFacturar++;
       continue;
     }
-    r.saldoFacturado = redondear2(r.saldoFacturado + saldo);
+    r.saldoFacturado = redondear2(r.saldoFacturado + importe);
     r.cantidadFacturados++;
-    const dias = diasEntreONulo(fechaBaseAntiguedad(liq), hoy);
+    const dias = diasEntreONulo(d.fechaAntiguedad, hoy);
     const tramo = tramoAntiguedad(dias ?? 0);
-    r.tramos[tramo] = redondear2(r.tramos[tramo] + saldo);
-    if (dias !== null) r.diasMasAntiguo = r.diasMasAntiguo === null ? dias : Math.max(r.diasMasAntiguo, dias);
+    r.tramos[tramo] = redondear2(r.tramos[tramo] + importe);
+    if (dias !== null && signo === 1) r.diasMasAntiguo = r.diasMasAntiguo === null ? dias : Math.max(r.diasMasAntiguo, dias);
   }
-  for (const m of movimientos) {
-    if (m.estado !== 'vigente' || esCero(m.sinImputar ?? 0)) continue;
-    r.saldoAFavor = redondear2(r.saldoAFavor + m.sinImputar);
+  for (const m of conSaldo) {
+    const signo = m.tipo === 'ajuste' ? 1 : signoEnCuenta(sentidoDeMovimiento(m.tipo), lado);
+    r.saldoAFavor = redondear2(r.saldoAFavor + signo * m.sinImputar);
   }
   r.saldoTotal = redondear2(r.saldoFacturado + r.sinFacturar - r.saldoAFavor);
   return r;
+}
+
+/** Un comprobante externo en la sección Comprobantes de la cuenta de un
+ *  proveedor externo (B6). Los anulados se listan como registro: no están
+ *  abiertos y no suman. */
+export interface FilaComprobanteExternoCuenta<C extends ComprobanteExterno = ComprobanteExterno> {
+  comprobante: C;
+  tipoComprobante: TipoComprobanteExterno;
+  numero: string;                   // legible: "A 1420-00395653"; '' si no tiene
+  fecha: string;
+  periodo: string;                  // 'YYYY-MM'
+  categoria: string;
+  sentido: SentidoFin;
+  total: number;
+  pagado: number;
+  ajustado: number;
+  saldo: number;
+  dias: number | null;              // antigüedad (sólo vigentes con saldo)
+  abierto: boolean;                 // vigente con saldo
+  anulado: boolean;
+  estadoFinanciero: EstadoFinancieroComprobante;
+}
+
+/** Filas de Comprobantes de una cuenta externa: todos sus comprobantes,
+ *  vigentes y anulados. Orden: fecha más reciente primero. */
+export function armarComprobantesExternosCuenta<C extends ComprobanteExterno>(
+  comprobantes: C[],
+  hoy: string,
+): FilaComprobanteExternoCuenta<C>[] {
+  return comprobantes
+    .map(c => {
+      const anulado = c.estado !== 'vigente';
+      const saldo = anulado ? 0 : redondear2(c.valoresFinancieros?.saldo ?? 0);
+      const abierto = !anulado && !esCero(saldo);
+      return {
+        comprobante: c,
+        tipoComprobante: c.tipoComprobante,
+        numero: numeroLegible(c),
+        fecha: c.fecha,
+        periodo: c.periodo,
+        categoria: c.categoria,
+        sentido: c.sentido,
+        total: redondear2(c.valores.total),
+        pagado: redondear2(c.valoresFinancieros?.totalPagado ?? 0),
+        ajustado: redondear2(c.valoresFinancieros?.totalAjustado ?? 0),
+        saldo,
+        dias: abierto ? diasEntreONulo(c.fecha, hoy) : null,
+        abierto,
+        anulado,
+        estadoFinanciero: c.estadoFinanciero,
+      };
+    })
+    .sort((a, b) => b.fecha.localeCompare(a.fecha) || b.numero.localeCompare(a.numero));
 }
 
 // ---------------------------------------------------------------------------
@@ -136,7 +212,7 @@ export function resumirCuentaEntidad(
  *  entregó; la compensación solo lo aplica a una liquidación. */
 export interface LineaMayor {
   fecha: string;                    // 'YYYY-MM-DD'
-  tipo: 'liquidacion' | 'cobro' | 'pago' | 'ajuste' | 'compensacion';
+  tipo: 'liquidacion' | 'comprobante' | 'cobro' | 'pago' | 'ajuste' | 'compensacion';
   concepto: 'normal' | 'anticipo' | 'prestamo' | 'devolucion' | null;  // solo movimientos (F5c; devolución F7b)
   referencia: string;               // número del informe o del movimiento
   detalle: string;
@@ -147,6 +223,7 @@ export interface LineaMayor {
   sinFacturar: boolean;             // liquidación emitida todavía sin factura
   idInfLiq: string | null;
   idMovimiento: string | null;
+  idComprobante: string | null;     // comprobante externo (B6)
 }
 
 /** Saldo presentado al usuario (F5c): importe siempre positivo + qué
@@ -158,7 +235,11 @@ export interface SaldoPresentado {
   clase: 'saldo-deuda-cobrar' | 'saldo-deuda-pagar' | 'saldo-favor' | 'saldo-cero';
 }
 
-export function presentarSaldo(saldo: number, sentido: SentidoFin): SaldoPresentado {
+/** `contraparte` sólo cambia el texto del saldo a favor del otro lado en una
+ *  cuenta que cobra: "a favor del cliente", o "a favor del proveedor" en la
+ *  cuenta de un proveedor externo que da del lado que cobra (por una nota de
+ *  crédito). Sin ella, el de siempre. */
+export function presentarSaldo(saldo: number, sentido: SentidoFin, contraparte?: TipoContraparteFin): SaldoPresentado {
   if (esCero(saldo)) return { importe: 0, texto: 'saldado', clase: 'saldo-cero' };
   const ingreso = sentido === 'ingreso';
   if (saldo > 0) {
@@ -170,9 +251,20 @@ export function presentarSaldo(saldo: number, sentido: SentidoFin): SaldoPresent
   }
   return {
     importe: redondear2(-saldo),
-    texto: ingreso ? 'a favor del cliente' : 'a favor nuestro',
+    texto: ingreso ? `a favor ${delOtro(contraparte)}` : 'a favor nuestro',
     clase: 'saldo-favor',
   };
+}
+
+function delOtro(contraparte: TipoContraparteFin | undefined): string {
+  return contraparte === 'proveedorExterno' ? 'del proveedor' : 'del cliente';
+}
+
+/** "Saldo a favor del cliente" / "Anticipos / saldo a favor": la tarjeta y el
+ *  renglón del saldo a favor según el lado (y la contraparte, ver
+ *  presentarSaldo). */
+export function etiquetaSaldoAFavor(sentido: SentidoFin, contraparte?: TipoContraparteFin): string {
+  return sentido === 'ingreso' ? `Saldo a favor ${delOtro(contraparte)}` : 'Anticipos / saldo a favor';
 }
 
 export interface MayorCuenta {
@@ -200,26 +292,38 @@ export function textoPeriodoCorto(periodo: InformeLiqNuevo['periodo']): string {
 type InformeConId = InformeLiqNuevo & { idInfLiq: string };
 type MovimientoConId = MovimientoFin & { idMovimiento: string };
 
-/** Mayor cronológico de la cuenta (F36/F37):
- *  - Liquidación emitida o facturada: DEBE por su total, a la fecha de
- *    EMISIÓN; las emitidas sin factura van marcadas. Después, sus
- *    compensaciones como líneas informativas.
- *  - Cobro / pago / anticipo / ajuste VIGENTE: HABER por su total, a su
- *    fecha.
+/** Mayor cronológico de la cuenta (F36/F37), orientado al `lado` de la cuenta
+ *  (§10.5): el DEBE sube el saldo del lado y el HABER lo baja.
+ *  - Liquidación emitida o facturada, o comprobante externo vigente: por su
+ *    total, a la fecha de EMISIÓN (del comprobante, la suya); al debe si su
+ *    sentido es el del lado, al haber si es el contrario (una nota de crédito
+ *    en una cuenta a pagar). Las liquidaciones emitidas sin factura van
+ *    marcadas; después, sus compensaciones como líneas informativas.
+ *  - Cobro / pago / anticipo VIGENTE: por su total, a su fecha; al haber si
+ *    su sentido es el del lado (un cobro en una cuenta que cobra) y al debe
+ *    si es el contrario (una devolución, F7b).
+ *  - Ajuste VIGENTE: al haber, salvo un cierre de saldo, que va al debe. El
+ *    ajuste no tiene sentido propio y el movimiento no guarda el de sus
+ *    documentos; el de un proveedor externo queda abierto hasta B5b.
  *  - Borradores, revertidos, anulados y movimientos anulados no entran.
- *  Saldo final = Σ total de liquidaciones − Σ total de movimientos = saldo
- *  total de la cuenta (resumirCuentaEntidad). `desde` / `hasta`
- *  ('YYYY-MM-DD' o null = sin límite): lo anterior a `desde` va al saldo
- *  anterior; lo posterior a `hasta` no se muestra. Mismo día: primero las
- *  liquidaciones, después los movimientos. Puro. */
+ *  Para las tres entidades del informe cada línea cae donde caía siempre.
+ *  Saldo final = saldo total de la cuenta (resumirCuentaEntidad).
+ *  `desde` / `hasta` ('YYYY-MM-DD' o null = sin límite): lo anterior a
+ *  `desde` va al saldo anterior; lo posterior a `hasta` no se muestra. Mismo
+ *  día: primero los documentos, después los movimientos. Puro. */
 export function armarMayor(
   informes: InformeConId[],
   movimientos: MovimientoConId[],
   desde: string | null,
   hasta: string | null,
+  lado: LadoCuenta,
+  comprobantes: ComprobanteExterno[],
 ): MayorCuenta {
   type Base = Omit<LineaMayor, 'saldo'> & { orden: number };
   const base: Base[] = [];
+  /** Un documento sube el saldo del lado (debe) o lo baja (haber). */
+  const columna = (sentido: SentidoFin, total: number) =>
+    signoEnCuenta(sentido, lado) === 1 ? { debe: total, haber: 0 } : { debe: 0, haber: total };
 
   for (const liq of informes) {
     if (liq.estado !== 'emitido' && liq.estado !== 'facturado') continue;
@@ -230,8 +334,8 @@ export function armarMayor(
       fecha, orden: 0, tipo: 'liquidacion', concepto: null,
       referencia: liq.numeroInterno ?? liq.idInfLiq,
       detalle: `Liquidación ${textoPeriodoCorto(liq.periodo)}${sinFacturar ? ' (sin facturar)' : ''}`,
-      debe: total, haber: 0, informativa: false, sinFacturar,
-      idInfLiq: liq.idInfLiq, idMovimiento: null,
+      ...columna(sentidoDeEntidadLiq(liq.tipo), total), informativa: false, sinFacturar,
+      idInfLiq: liq.idInfLiq, idMovimiento: null, idComprobante: null,
     });
     for (const c of compensacionesDeLiq(liq)) {
       base.push({
@@ -239,16 +343,29 @@ export function armarMayor(
         referencia: liq.numeroInterno ?? liq.idInfLiq,
         detalle: `Compensa ${c.numero} — $ ${redondear2(c.importe).toFixed(2)} (ya descontado al entregarse)`,
         debe: 0, haber: 0, informativa: true, sinFacturar: false,
-        idInfLiq: liq.idInfLiq, idMovimiento: c.idMovimiento,
+        idInfLiq: liq.idInfLiq, idMovimiento: c.idMovimiento, idComprobante: null,
       });
     }
+  }
+
+  for (const c of comprobantes) {
+    if (c.estado !== 'vigente') continue;
+    base.push({
+      fecha: c.fecha, orden: 0, tipo: 'comprobante', concepto: null,
+      referencia: numeroLegible(c) || ETIQUETA_TIPO_COMPROBANTE_EXTERNO[c.tipoComprobante],
+      detalle: `${ETIQUETA_TIPO_COMPROBANTE_EXTERNO[c.tipoComprobante]} · ${c.categoria} · ${c.periodo.slice(5, 7)}/${c.periodo.slice(0, 4)}`,
+      ...columna(c.sentido, redondear2(c.valores.total)), informativa: false, sinFacturar: false,
+      idInfLiq: null, idMovimiento: null, idComprobante: c.idComprobante,
+    });
   }
 
   for (const m of movimientos) {
     if (m.estado !== 'vigente') continue;
     // F7b: un cierre de saldo (ajuste) o una devolución SUBEN el saldo — la
-    // entidad deja de tener saldo a favor / anticipo —: van al debe.
+    // entidad deja de tener saldo a favor / anticipo —: van al debe. La
+    // devolución lo hace por su sentido, contrario al del lado.
     const sobreSaldo = esSobreSaldo(m);
+    const baja = m.tipo === 'ajuste' ? !sobreSaldo : signoEnCuenta(sentidoDeMovimiento(m.tipo), lado) === 1;
     const origen = movimientoOrigenDe(m);
     const detalle = m.tipo === 'ajuste'
       ? `Ajuste${m.motivoAjuste ? ` (${ETIQUETA_MOTIVO_MAYOR[m.motivoAjuste] ?? m.motivoAjuste})` : ''}` +
@@ -260,9 +377,9 @@ export function armarMayor(
     base.push({
       fecha: m.fecha, orden: 2, tipo: m.tipo, concepto: esDevolucion(m) ? 'devolucion' : m.concepto,
       referencia: m.numero, detalle,
-      debe: sobreSaldo ? redondear2(m.total) : 0, haber: sobreSaldo ? 0 : redondear2(m.total),
+      debe: baja ? 0 : redondear2(m.total), haber: baja ? redondear2(m.total) : 0,
       informativa: false, sinFacturar: false,
-      idInfLiq: null, idMovimiento: m.idMovimiento,
+      idInfLiq: null, idMovimiento: m.idMovimiento, idComprobante: null,
     });
   }
 

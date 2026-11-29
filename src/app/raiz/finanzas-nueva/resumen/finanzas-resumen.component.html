@@ -206,7 +206,7 @@
                   @let st = estadoDe(c);
                   <tr>
                     <td><a class="enlace-entidad" [routerLink]="['/finanzas/cuenta', c.tipo, c.idEntidad]"
-                        [queryParams]="{ origen: 'resumen' }">{{ c.nombre }}</a> @if (lado === 'pagar') { <span class="text-muted small text-capitalize">· {{ c.tipo }}</span> }</td>
+                        [queryParams]="{ origen: 'resumen' }">{{ c.nombre }}</a> @if (lado === 'pagar') { <span class="text-muted small">· {{ etiquetaTipo[c.tipo] }}</span> }</td>
                     <td class="text-end text-danger">{{ c.saldoVencido | formatearValor: '$' }}</td>
                     <td class="text-end">{{ c.saldoFacturado | formatearValor: '$' }}</td>
                     <td class="text-center">{{ c.diasPromedio ?? '—' }}</td>

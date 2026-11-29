@@ -148,8 +148,10 @@ export const ALICUOTAS_IVA: readonly number[] = [0, 2.5, 5, 10.5, 21, 27];
 /** Acumulados financieros del comprobante. Invariante:
  *  saldo = total − totalPagado − totalAjustado. `totalPagado`, no
  *  `totalCobrado` (PE-13): NO reusa la forma de ValoresFinancierosLiq; la
- *  interfaz mínima compartida con el informe es de B6. Nace con los dos
- *  acumulados en 0 y saldo = total; nada los mueve hasta B5. */
+ *  interfaz mínima compartida con el informe es DocumentoConSaldo
+ *  (cuentas-finanzas.util, B6). Nace con los dos acumulados en 0 y saldo =
+ *  total, y el saldo nunca queda negativo: sólo lo mueve
+ *  aplicarImporteComprobante, que lo rechaza. */
 export interface ValoresFinancierosComprobante {
   total: number;
   totalPagado: number;

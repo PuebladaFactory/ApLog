@@ -39,14 +39,6 @@ export interface MovimientoFin {
   total: number;                    // cobro/pago: Σ medios.importe; ajuste: Σ imputaciones.importe
 
   imputaciones: ImputacionFin[];
-  // Ids de los documentos imputados (sin repetir), SIN el tipo — pensado para
-  // array-contains. Es deliberadamente GRUESO: la identidad real de un
-  // documento imputado es tipo + id (mismoDocumento, movimiento-fin.util), así
-  // que una consulta sobre este campo trae candidatos y el filtro fino va en
-  // memoria con mismoDocumento sobre las imputaciones. Hoy ninguna consulta lo
-  // lee. No cambiar su forma sin migrar los documentos (spec de comprobantes
-  // externos, 10.3).
-  idsDocumentos: string[];
   totalImputado: number;            // Σ imputaciones.importe
   sinImputar: number;               // total − totalImputado (≥ 0): saldo a favor / anticipo pendiente
 

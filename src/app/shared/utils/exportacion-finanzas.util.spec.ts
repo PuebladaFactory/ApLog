@@ -14,12 +14,13 @@ function fila(estado: InformeLiqNuevo['estado'], numero: string): FilaComprobant
 
 function datos(comprobantes: FilaComprobanteCuenta[]): DatosExportCuenta {
   return {
-    tipo: 'cliente', nombre: 'Cliente', cuit: null,
+    tipo: 'cliente', lado: 'cobrar', nombre: 'Cliente', cuit: null,
     resumen: {
+      lado: 'cobrar',
       saldoFacturado: 0, cantidadFacturados: 0, sinFacturar: 0, cantidadSinFacturar: 0, saldoAFavor: 0, saldoTotal: 0,
       tramos: { '0-30': 0, '31-60': 0, '61-90': 0, '90+': 0 }, diasMasAntiguo: null,
     },
-    comprobantes, soloAbiertos: false,
+    comprobantes, comprobantesExternos: [], soloAbiertos: false,
     mayor: { saldoAnterior: 0, lineas: [], totalDebe: 0, totalHaber: 0, saldoFinal: 0 },
     lineasMayor: [], mayorDesde: '', mayorHasta: '', movimientos: [], hoy: '2026-11-02',
   };

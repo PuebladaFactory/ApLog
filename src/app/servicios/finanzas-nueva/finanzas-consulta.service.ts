@@ -1,10 +1,12 @@
 import { Injectable, inject } from '@angular/core';
-import { Observable, combineLatest, firstValueFrom, map } from 'rxjs';
+import { Observable, combineLatest, firstValueFrom, map, of } from 'rxjs';
+import { ComprobanteExterno } from 'src/app/interfaces/comprobante-externo';
 import { ConId } from 'src/app/interfaces/conId';
 import { InformeLiqNuevo, TipoEntidadLiq } from 'src/app/interfaces/informe-liq-nuevo';
 import { Chofer } from 'src/app/interfaces/chofer';
 import { Cliente } from 'src/app/interfaces/cliente';
 import { Proveedor } from 'src/app/interfaces/proveedor';
+import { ProveedorExterno } from 'src/app/interfaces/proveedor-externo';
 import { MovimientoFin, TipoContraparteFin } from 'src/app/interfaces/movimiento-fin';
 import { DbFirestoreService } from 'src/app/servicios/database/db-firestore.service';
 import { toISODateString } from 'src/app/servicios/fechas/date-range.service';
@@ -13,6 +15,7 @@ import { CompensableFin, armarCompensables } from 'src/app/shared/utils/compensa
 import { SeccionCuentaEntidad } from 'src/app/shared/utils/cuenta-entidad.util';
 import { CuentaEntidadFin, EstadoAntiguedad, LadoCuenta, armarCuentas } from 'src/app/shared/utils/cuentas-finanzas.util';
 import { FiltrosComprobantesExternos, rangoInicialPeriodos } from 'src/app/shared/utils/comprobante-externo-form.util';
+import { esEntidadLiq } from 'src/app/shared/utils/finanzas.util';
 import { FiltrosMovimientosFin, rangoInicialMovimientos } from 'src/app/shared/utils/movimiento-fin.util';
 import { mesDe } from 'src/app/shared/utils/resumen-finanzas.util';
 
@@ -29,6 +32,8 @@ export class FinanzasConsultaService {
 
   private readonly COL_LIQ = 'informesLiq';
   private readonly COL_MOV = 'movimientosFin';
+  /** Mismo valor que ComprobanteExternoService.COLECCION (B6). */
+  private readonly COL_COMP = 'comprobantesExternos';
 
   /** Filtros de la pestaña Cuentas, recordados durante la sesión. */
   filtrosCuentas: { lado: LadoCuenta; texto: string } = { lado: 'cobrar', texto: '' };
@@ -93,6 +98,19 @@ export class FinanzasConsultaService {
     );
   }
 
+  /** En vivo (B6): comprobantes externos abiertos = vigentes con saldo. La
+   *  consulta es sólo `valoresFinancieros.saldo > 0` (un campo, índice
+   *  simple), como la de los movimientos con saldo; los anulados se descartan
+   *  en memoria. El saldo de un comprobante nunca es negativo: nace igual al
+   *  total (> 0) y sólo lo mueve aplicarImporteComprobante, que lo rechaza. */
+  observarComprobantesAbiertos(): Observable<ConId<ComprobanteExterno>[]> {
+    return this.db.observarMayorQue<ComprobanteExterno>(this.COL_COMP, 'valoresFinancieros.saldo', 0).pipe(
+      map(items => items
+        .filter(c => c.estado === 'vigente')
+        .map(c => ({ ...c, idComprobante: c.id }))),
+    );
+  }
+
   /** En vivo: movimientos VIGENTES con saldo sin imputar (anticipos / saldo
    *  a favor). La consulta es solo `sinImputar > 0` (índice simple); los
    *  anulados se descartan en memoria. */
@@ -135,54 +153,90 @@ export class FinanzasConsultaService {
     return armarCompensables([...conSaldo, ...extra], entidad, idInfLiq, borradores);
   }
 
-  /** En vivo (F5): TODOS los InformeLiq y movimientos de una entidad
+  /** En vivo (F5): TODOS los documentos y movimientos de una entidad
    *  (`entidad.id == id`: una igualdad sobre un campo anidado → índice simple
    *  automático; el tipo se filtra en memoria). Incluye borradores,
-   *  revertidos y anulados: la pantalla decide qué mostrar. */
+   *  revertidos y anulados: la pantalla decide qué mostrar. Los documentos son
+   *  de UNA sola colección (§10.5): InformeLiq para las tres entidades del
+   *  informe, comprobantes externos para un proveedor externo; la otra no se
+   *  consulta. */
   observarCuentaEntidad(
     tipo: TipoContraparteFin,
     idEntidad: string,
-  ): Observable<{ informes: ConId<InformeLiqNuevo>[]; movimientos: ConId<MovimientoFin>[] }> {
-    const informes$ = this.db.observarPorCampo<InformeLiqNuevo>(this.COL_LIQ, 'entidad.id', idEntidad).pipe(
-      map(items => items.filter(i => i.tipo === tipo).map(i => ({ ...i, idInfLiq: i.id }))),
-    );
+  ): Observable<{
+    informes: ConId<InformeLiqNuevo>[]; movimientos: ConId<MovimientoFin>[]; comprobantes: ConId<ComprobanteExterno>[];
+  }> {
+    const liquidable = esEntidadLiq(tipo);
+    const informes$ = liquidable
+      ? this.db.observarPorCampo<InformeLiqNuevo>(this.COL_LIQ, 'entidad.id', idEntidad).pipe(
+        map(items => items.filter(i => i.tipo === tipo).map(i => ({ ...i, idInfLiq: i.id }))),
+      )
+      : of([]);
+    const comprobantes$ = liquidable
+      ? of([])
+      : this.db.observarPorCampo<ComprobanteExterno>(this.COL_COMP, 'entidad.id', idEntidad).pipe(
+        map(items => items.map(c => ({ ...c, idComprobante: c.id }))),
+      );
     const movimientos$ = this.db.observarPorCampo<MovimientoFin>(this.COL_MOV, 'entidad.id', idEntidad).pipe(
       map(items => items.filter(m => m.entidad.tipo === tipo).map(m => ({ ...m, idMovimiento: m.id }))),
     );
-    return combineLatest([informes$, movimientos$]).pipe(
-      map(([informes, movimientos]) => ({ informes, movimientos })),
+    return combineLatest([informes$, movimientos$, comprobantes$]).pipe(
+      map(([informes, movimientos, comprobantes]) => ({ informes, movimientos, comprobantes })),
     );
   }
 
   /** One-shot (F5b): nombre y CUIT desde el documento de la entidad
-   *  (clientes / choferes / proveedores) — para una cuenta que todavía no
-   *  tiene informes ni movimientos. null si el documento no existe. */
+   *  (clientes / choferes / proveedores / proveedoresExternos) — para una
+   *  cuenta que todavía no tiene documentos ni movimientos. null si el
+   *  documento no existe. Mapeo explícito por tipo (B6): antes cualquier tipo
+   *  que no fuera cliente ni chofer caía a `proveedores` por el else de un
+   *  ternario; un tipo desconocido ahora falla visible. */
   async obtenerEntidad(
     tipo: TipoContraparteFin,
     id: string,
   ): Promise<{ nombre: string; cuit: number | null; activo: boolean } | null> {
-    if (tipo === 'chofer') {
-      const c = await this.db.getById<Chofer>('choferes', id);
-      if (!c) return null;
-      return {
-        nombre: `${c.datosPersonales?.apellido ?? ''} ${c.datosPersonales?.nombre ?? ''}`.trim(),
-        cuit: c.datosPersonales?.cuit ?? null,
-        activo: c.activo !== false,
-      };
+    switch (tipo) {
+      case 'chofer': {
+        const c = await this.db.getById<Chofer>('choferes', id);
+        if (!c) return null;
+        return {
+          nombre: `${c.datosPersonales?.apellido ?? ''} ${c.datosPersonales?.nombre ?? ''}`.trim(),
+          cuit: c.datosPersonales?.cuit ?? null,
+          activo: c.activo !== false,
+        };
+      }
+      case 'cliente': {
+        const e = await this.db.getById<Cliente>('clientes', id);
+        if (!e) return null;
+        return { nombre: e.razonSocial ?? '', cuit: e.cuit ?? null, activo: e.activo !== false };
+      }
+      case 'proveedor': {
+        const e = await this.db.getById<Proveedor>('proveedores', id);
+        if (!e) return null;
+        return { nombre: e.razonSocial ?? '', cuit: e.cuit ?? null, activo: e.activo !== false };
+      }
+      case 'proveedorExterno': {
+        const e = await this.db.getById<ProveedorExterno>('proveedoresExternos', id);
+        if (!e) return null;
+        return { nombre: e.nombreComercial ?? '', cuit: e.cuit ?? null, activo: e.activo !== false };
+      }
+      default: {
+        const desconocido: never = tipo;
+        throw new Error(`Tipo de contraparte desconocido: ${desconocido}`);
+      }
     }
-    const e = tipo === 'cliente'
-      ? await this.db.getById<Cliente>('clientes', id)
-      : await this.db.getById<Proveedor>('proveedores', id);
-    if (!e) return null;
-    return { nombre: e.razonSocial ?? '', cuit: e.cuit ?? null, activo: e.activo !== false };
   }
 
   /** En vivo (F6b): la base de las cuentas sin armar — informes abiertos +
-   *  movimientos vigentes con saldo. El Resumen la usa para las cuentas y
-   *  las alertas con los mismos dos listeners. */
-  observarBaseCuentas(): Observable<{ informes: ConId<InformeLiqNuevo>[]; movimientos: ConId<MovimientoFin>[] }> {
-    return combineLatest([this.observarInformesAbiertos(), this.observarMovimientosConSaldo()]).pipe(
-      map(([informes, movimientos]) => ({ informes, movimientos })),
+   *  movimientos vigentes con saldo + comprobantes externos abiertos (B6). El
+   *  Resumen la usa para las cuentas y las alertas con los mismos listeners. */
+  observarBaseCuentas(): Observable<{
+    informes: ConId<InformeLiqNuevo>[]; movimientos: ConId<MovimientoFin>[]; comprobantes: ConId<ComprobanteExterno>[];
+  }> {
+    return combineLatest([
+      this.observarInformesAbiertos(), this.observarMovimientosConSaldo(), this.observarComprobantesAbiertos(),
+    ]).pipe(
+      map(([informes, movimientos, comprobantes]) => ({ informes, movimientos, comprobantes })),
     );
   }
 
@@ -199,8 +253,8 @@ export class FinanzasConsultaService {
   /** En vivo: una cuenta por entidad (ver armarCuentas). `hoy` en
    *  'YYYY-MM-DD' (toISODateString). */
   observarCuentas(hoy: string): Observable<CuentaEntidadFin[]> {
-    return combineLatest([this.observarInformesAbiertos(), this.observarMovimientosConSaldo()]).pipe(
-      map(([informes, movimientos]) => armarCuentas(informes, movimientos, hoy)),
+    return this.observarBaseCuentas().pipe(
+      map(({ informes, movimientos, comprobantes }) => armarCuentas(informes, movimientos, hoy, comprobantes)),
     );
   }
 }

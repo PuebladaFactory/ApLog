@@ -143,7 +143,7 @@ export function solicitudesDe(compensaciones: CompensacionLiq[]): CompensacionSo
 // Escrituras sobre el movimiento
 // ---------------------------------------------------------------------------
 
-type CamposImputacionMovimiento = Pick<MovimientoFin, 'imputaciones' | 'idsDocumentos' | 'totalImputado' | 'sinImputar'>;
+type CamposImputacionMovimiento = Pick<MovimientoFin, 'imputaciones' | 'totalImputado' | 'sinImputar'>;
 
 /** Campos del movimiento dejando UNA compensación de `importe` en el
  *  informe `doc` (reemplaza la que hubiera para ese informe; importe 0 =

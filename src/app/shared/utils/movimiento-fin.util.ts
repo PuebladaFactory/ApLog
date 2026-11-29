@@ -281,7 +281,6 @@ export function armarMovimiento(p: {
     medios: p.datos.medios.map(m => ({ ...m })),
     total,
     imputaciones: p.imputaciones,
-    idsDocumentos: [...new Set(p.imputaciones.map(i => i.documento.id))],
     totalImputado,
     sinImputar: esCero(sinImputar) ? 0 : sinImputar,
     observaciones: p.datos.observaciones,
@@ -576,13 +575,13 @@ export function validarImputacionSaldo(
 }
 
 /** Campos del movimiento después de sumarle `nuevas` imputaciones (para una
- *  escritura parcial): imputaciones, idsDocumentos, totalImputado y
+ *  escritura parcial): imputaciones, totalImputado y
  *  sinImputar recalculados desde el total. Tira Error si lo imputado
  *  superaría el total (inconsistencia). */
 export function acumularImputaciones(
   mov: Pick<MovimientoFin, 'numero' | 'total' | 'imputaciones'>,
   nuevas: ImputacionFin[],
-): Pick<MovimientoFin, 'imputaciones' | 'idsDocumentos' | 'totalImputado' | 'sinImputar'> {
+): Pick<MovimientoFin, 'imputaciones' | 'totalImputado' | 'sinImputar'> {
   const imputaciones = [...(mov.imputaciones ?? []), ...nuevas];
   const totalImputado = redondear2(imputaciones.reduce((acc, i) => acc + i.importe, 0));
   const sinImputar = redondear2(mov.total - totalImputado);
@@ -591,7 +590,6 @@ export function acumularImputaciones(
   }
   return {
     imputaciones,
-    idsDocumentos: [...new Set(imputaciones.map(i => i.documento.id))],
     totalImputado,
     sinImputar: esCero(sinImputar) ? 0 : sinImputar,
   };
@@ -610,10 +608,10 @@ export const UMBRAL_CERRAR_DIFERENCIA = 1000;
 
 /** Datos de un ajuste a registrar: baja el saldo de comprobantes facturados
  *  de la entidad sin mover dinero. */
-/** Una contraparte que tiene InformeLiq. Hasta B6 el ajuste sólo existe sobre
- *  informes: los motivos dependen del lado de la cuenta entera, y el lado de
- *  una contraparte externa (que puede tener egresos e ingresos a la vez) se
- *  resuelve recién cuando las cuentas lean los comprobantes. */
+/** Una contraparte que tiene InformeLiq. Hasta B5b el ajuste sólo existe
+ *  sobre informes: un ajuste es un movimiento, y los movimientos sobre una
+ *  contraparte externa llegan en B5b. Los motivos dependen del lado de la
+ *  cuenta entera, que desde B6 sale de ladoDeCuenta. */
 export type EntidadLiqMovimientoFin = EntidadMovimientoFin & { tipo: TipoEntidadLiq };
 
 export interface DatosAjusteFin {
@@ -708,7 +706,6 @@ export function armarAjuste(p: {
     medios: [],
     total,
     imputaciones: p.imputaciones,
-    idsDocumentos: [...new Set(p.imputaciones.map(i => i.documento.id))],
     totalImputado: total,
     sinImputar: 0,
     observaciones: p.datos.observaciones,
@@ -886,7 +883,6 @@ export function armarCierreSaldo(p: {
     medios: [],
     total: imputacion.importe,
     imputaciones: [imputacion],
-    idsDocumentos: [p.idMovimientoOrigen],
     totalImputado: imputacion.importe,
     sinImputar: 0,
     observaciones: p.datos.observaciones,
@@ -922,7 +918,6 @@ export function armarDevolucion(p: {
     medios: [{ ...p.datos.medio }],
     total: imputacion.importe,
     imputaciones: [imputacion],
-    idsDocumentos: [p.idMovimientoOrigen],
     totalImputado: imputacion.importe,
     sinImputar: 0,
     observaciones: p.datos.observaciones,
@@ -944,7 +939,7 @@ export function tipoDevolucionDe(tipoOriginal: TipoMovimientoFin): 'cobro' | 'pa
 export function quitarImputacionesDe(
   mov: Pick<MovimientoFin, 'numero' | 'total' | 'imputaciones'>,
   documento: DocumentoImputable,
-): Pick<MovimientoFin, 'imputaciones' | 'idsDocumentos' | 'totalImputado' | 'sinImputar'> {
+): Pick<MovimientoFin, 'imputaciones' | 'totalImputado' | 'sinImputar'> {
   const restantes = (mov.imputaciones ?? []).filter(i => !mismoDocumento(i.documento, documento));
   return acumularImputaciones({ numero: mov.numero, total: mov.total, imputaciones: restantes }, []);
 }

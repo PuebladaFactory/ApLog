@@ -1,7 +1,8 @@
 import { Component, OnDestroy, OnInit, ViewChild, inject } from '@angular/core';
 import { FinanzasExportService, FormatoExportacionFin } from 'src/app/servicios/finanzas-nueva/finanzas-export.service';
 import { TablaListadoComponent } from 'src/app/shared/tabla/tabla-listado/tabla-listado.component';
-import { armarLibroCuentas } from 'src/app/shared/utils/exportacion-finanzas.util';
+import { ETIQUETA_TIPO_ENTIDAD, armarLibroCuentas } from 'src/app/shared/utils/exportacion-finanzas.util';
+import { esEntidadLiq } from 'src/app/shared/utils/finanzas.util';
 import { Router } from '@angular/router';
 import { Subject, takeUntil } from 'rxjs';
 import { NgbModal } from '@ng-bootstrap/ng-bootstrap';
@@ -44,8 +45,15 @@ export class FinanzasCuentasComponent implements OnInit, OnDestroy {
 
   readonly acciones: AccionListado<Fila>[] = [
     { id: 'cuenta', label: 'Ver cuenta', clase: 'btn-outline-primary' },
-    { id: 'cobrar', label: 'Registrar cobro', clase: 'btn-outline-success', permiso: 'finanzas.agregar', visible: c => c.lado === 'cobrar' },
-    { id: 'pagar', label: 'Registrar pago', clase: 'btn-outline-success', permiso: 'finanzas.agregar', visible: c => c.lado === 'pagar' },
+    // Sobre un proveedor externo no se registra todavía: el pago es B5b (su cuenta sí se ve, B6).
+    {
+      id: 'cobrar', label: 'Registrar cobro', clase: 'btn-outline-success', permiso: 'finanzas.agregar',
+      visible: c => c.lado === 'cobrar' && esEntidadLiq(c.tipo),
+    },
+    {
+      id: 'pagar', label: 'Registrar pago', clase: 'btn-outline-success', permiso: 'finanzas.agregar',
+      visible: c => c.lado === 'pagar' && esEntidadLiq(c.tipo),
+    },
   ];
 
   /** La tabla: de ahí salen las filas EN EL ORDEN que se ve (F57). */
@@ -149,7 +157,7 @@ export class FinanzasCuentasComponent implements OnInit, OnDestroy {
       },
     ];
     if (!cobrar) {
-      columnas.push({ key: 'tipo', label: 'Tipo', valor: c => c.tipo, orden: c => c.tipo, clase: 'text-capitalize' });
+      columnas.push({ key: 'tipo', label: 'Tipo', valor: c => ETIQUETA_TIPO_ENTIDAD[c.tipo], orden: c => c.tipo });
     }
     columnas.push(
       { key: 'cuit', label: 'CUIT', valor: c => c.cuit, orden: c => String(c.cuit) },

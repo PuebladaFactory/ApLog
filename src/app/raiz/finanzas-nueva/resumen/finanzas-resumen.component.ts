@@ -7,6 +7,7 @@ import {
   CLASE_ESTADO_ANTIGUEDAD, CuentaEntidadFin, EstadoAntiguedad, LadoCuenta, TotalesCuentas, UMBRALES_ANTIGUEDAD,
   armarCuentas, estadoCuenta, etiquetaEstadoAntiguedad, marcaCriticas, topVencidos, totalizarCuentas,
 } from 'src/app/shared/utils/cuentas-finanzas.util';
+import { ETIQUETA_TIPO_ENTIDAD } from 'src/app/shared/utils/exportacion-finanzas.util';
 import { fechaComprobanteLegible } from 'src/app/shared/utils/factura-electronica.util';
 import {
   AlertaFinanzas, EvolucionMes, FlujoMes, MESES_EVOLUCION, armarAlertas, armarEvolucion, flujoDelMes,
@@ -51,6 +52,7 @@ export class FinanzasResumenComponent implements OnInit, OnDestroy {
   readonly hoyLegible = fechaComprobanteLegible(this.hoy);
   readonly mesActual = mesDe(this.hoy);
   readonly umbrales = UMBRALES_ANTIGUEDAD;
+  readonly etiquetaTipo = ETIQUETA_TIPO_ENTIDAD;
 
   totalesCobrar: TotalesCuentas = totalizarCuentas([]);
   totalesPagar: TotalesCuentas = totalizarCuentas([]);
@@ -95,8 +97,8 @@ export class FinanzasResumenComponent implements OnInit, OnDestroy {
     this.consulta.observarBaseCuentas()
       .pipe(takeUntil(this.destroy$))
       .subscribe({
-        next: ({ informes, movimientos }) => {
-          const cuentas = armarCuentas(informes, movimientos, this.hoy);
+        next: ({ informes, movimientos, comprobantes }) => {
+          const cuentas = armarCuentas(informes, movimientos, this.hoy, comprobantes);
           this.totalesCobrar = totalizarCuentas(cuentas.filter(c => c.lado === 'cobrar' && this.tieneAlgo(c)));
           this.totalesPagar = totalizarCuentas(cuentas.filter(c => c.lado === 'pagar' && this.tieneAlgo(c)));
           this.topCobrar = topVencidos(cuentas, 'cobrar');

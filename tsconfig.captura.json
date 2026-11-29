@@ -1,0 +1,10 @@
+/* Sólo para `npm run capturar:cuentas` (capturar-cuentas.js): compila la
+   captura de la foto de no regresión de las cuentas, que no es un spec. */
+{
+  "extends": "./tsconfig.spec.json",
+  "include": [
+    "src/app/shared/utils/cuentas-no-regresion.captura.ts",
+    "src/**/*.d.ts",
+    "src/environments/version.ts"
+  ]
+}

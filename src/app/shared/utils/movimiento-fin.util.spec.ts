@@ -140,14 +140,15 @@ describe('movimiento-fin.util — quitarImputacionesDe, identidad tipo + id', ()
     expect(r.imputaciones).toEqual([delInforme]);
     expect(r.totalImputado).toBe(100);
     expect(r.sinImputar).toBe(100);
-    expect(r.idsDocumentos).toEqual(['X']);
+    // B6: idsDocumentos ya no se escribe (no tenía ningún lector).
+    expect('idsDocumentos' in r).toBeFalse();
   });
 
   it('no regresión: con ids únicos deja las mismas imputaciones que antes y la misma forma del campo persistido', () => {
     const imputaciones = [imp('informeLiq', 'L1', 100), imp('movimientoFin', 'AJ1', 30, 'cierre'), imp('informeLiq', 'L2', 20)];
     const r = quitarImputacionesDe({ numero: 'RC-1', total: 200, imputaciones }, { tipo: 'movimientoFin', id: 'AJ1' });
     expect(r.imputaciones).toEqual(restantesAntes(imputaciones, 'AJ1'));
-    expect(r.idsDocumentos).toEqual(['L1', 'L2']);
+    expect('idsDocumentos' in r).toBeFalse();
     expect(r.totalImputado).toBe(120);
     expect(r.sinImputar).toBe(80);
   });

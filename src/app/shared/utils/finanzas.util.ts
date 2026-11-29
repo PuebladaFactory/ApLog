@@ -34,6 +34,15 @@ export function esEntidadLiq(tipo: TipoContraparteFin): tipo is TipoEntidadLiq {
   }
 }
 
+/** El sentido habitual de una contraparte: el de sus documentos de siempre.
+ *  Para las tres entidades del informe es el único (sentidoDeEntidadLiq); para
+ *  el proveedor externo es egreso: le compramos, y la nota de crédito es la
+ *  excepción (PE-14). Es el último recurso del lado de una cuenta sin nada
+ *  abierto (ladoDeCuenta, cuentas-finanzas.util). */
+export function sentidoHabitual(tipo: TipoContraparteFin): SentidoFin {
+  return esEntidadLiq(tipo) ? sentidoDeEntidadLiq(tipo) : 'egreso';
+}
+
 /** Medio centavo: por debajo, un importe se considera cero. */
 export const TOLERANCIA_IMPORTE = 0.005;
 

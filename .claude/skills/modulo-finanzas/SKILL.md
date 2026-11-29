@@ -1,6 +1,6 @@
 ---
 name: modulo-finanzas
-description: Finanzas de ApLog (colección movimientosFin, MovimientoFinService, FinanzasConsultaService) — cobros, pagos, Recibo y Orden de pago, imputación de saldos, ajustes, cuentas calculadas desde informesLiq y los generadores de demo, más el retiro del módulo viejo (movimientos, resumenFinanzas). Leer antes de trabajar sobre finanzas, cobros, pagos, cuentas o saldos.
+description: Finanzas de ApLog (colección movimientosFin, MovimientoFinService, FinanzasConsultaService) — cobros, pagos, Recibo y Orden de pago, imputación de saldos, ajustes, cuentas calculadas desde informesLiq y comprobantes externos (el lado de una cuenta mixta, la antigüedad y el Mayor), proveedores y comprobantes externos, y los generadores de demo, más el retiro del módulo viejo (movimientos, resumenFinanzas). Leer antes de trabajar sobre finanzas, cobros, pagos, cuentas o saldos.
 ---
 
 ## Frente Finanzas — cobros, pagos y cuentas (Octubre 2026)
@@ -21,7 +21,8 @@ y `g1…g4b`.
   `estadoFinanciero` ('pendiente' | 'parcial' | 'cobrado' | 'incobrable';
   para chofer/proveedor 'cobrado' significa pagado). No hay agregado por
   entidad: las cuentas se calculan al consultar sobre los informes abiertos
-  (emitidos + facturados con saldo) y los movimientos con `sinImputar > 0`.
+  (emitidos + facturados con saldo), los comprobantes externos vigentes con
+  saldo (B6) y los movimientos con `sinImputar > 0`.
 - `movimientosFin` (`interfaces/movimiento-fin.ts`): `tipo` cobro | pago |
   ajuste, número `RC-000001` / `OPG-000001` / `AJ-000001`
   (`NumeradorService.leerProximoNumeroMovimientoFin`, dentro de la
@@ -30,9 +31,14 @@ y `g1…g4b`.
   `fechaRegistro`, snapshot de la entidad, `concepto` normal | anticipo |
   préstamo, `medios[]` (efectivo, transferencia, cheque, e-cheq, retención
   con impuesto + jurisdicción + certificado, otro; total = Σ medios),
-  `imputaciones[]`, `idsDocumentos` (array-contains), `totalImputado`,
-  `sinImputar` (saldo a favor / anticipo), `motivoAjuste`, `estado`
-  vigente | anulado + `anulacion`.
+  `imputaciones[]`, `totalImputado`, `sinImputar` (saldo a favor / anticipo),
+  `motivoAjuste`, `estado` vigente | anulado + `anulacion`.
+- **`idsDocumentos` se retiró en B6** (de la interfaz y de los cinco
+  constructores): no tenía ningún lector en `src`, `functions`, los índices ni
+  las reglas. **Los movimientos anteriores a B6 lo traen en Firestore y no hay
+  que creerle:** las escrituras parciales posteriores (imputar saldo,
+  compensar, quitar una compensación o un espejo) ya no lo actualizan, así que
+  puede no coincidir con sus `imputaciones`. Nada en el código sabe que existe.
 - **Contraparte y sentido** (frente comprobantes y pagos a proveedores
   externos, B1 y B5a; spec `docs/disenos/comprobantes-y-pagos-a-proveedores-externos.md`,
   PE-4, PE-5, PE-6 y PE-16):
@@ -44,10 +50,12 @@ y `g1…g4b`.
     tipo del informe diría que se lo puede liquidar. No volver a declararlo
     como alias. Para saber si una contraparte tiene informe: `esEntidadLiq`
     (finanzas.util, reparto exhaustivo).
-  - **Ninguna pantalla ofrece todavía la contraparte nueva** (B5a no cambia
-    comportamiento): `armarOpciones` de `RegistrarMovimientoComponent` sigue
-    con clientes, choferes y proveedores. El pago llega en B5b; la cuenta, en
-    B6, que va **antes** que B5b.
+  - **Todavía no se le registra nada a la contraparte nueva:** `armarOpciones`
+    de `RegistrarMovimientoComponent` sigue con clientes, choferes y
+    proveedores, y en su cuenta (B6) no están "Registrar pago" ni "Registrar
+    ajuste" (tampoco las acciones de registrar en su fila de Cuentas). El pago
+    llega en B5b; la cuenta llegó en B6, antes, para que esté bien cuando
+    haya pagos.
   - **El lado de la cuenta se deriva del sentido, no del tipo de entidad.**
     `SentidoFin` ('ingreso' | 'egreso'). `ladoDe` (cuentas-finanzas.util),
     `tipoMovimientoPara` y `motivosAjustePara` (movimiento-fin.util),
@@ -79,19 +87,17 @@ y `g1…g4b`.
       ingresos, un pago egresos; el ajuste no se compara). Para las tres
       entidades es redundante con la contraparte; para el proveedor externo es
       la única regla.
-    - **Lo que necesita el lado de la cuenta entera, angostado a
-      `TipoEntidadLiq` hasta B6:** `CuentaEntidadComponent.tipo` (y
-      `TIPOS_VALIDOS`), `DatosExportCuenta.tipo` (`armarLibroCuenta`) y los
-      motivos de ajuste (`RegistrarAjusteComponent.entidad` y
-      `DatosAjusteFin.entidad`, tipo `EntidadLiqMovimientoFin`). Una
-      contraparte externa puede tener egresos e ingresos a la vez (una nota de
-      crédito), y su lado sale de sus comprobantes, que las cuentas todavía no
-      leen.
-    - **Dos filtros a propósito, temporales:** `armarCuentas` deja afuera los
-      movimientos de un proveedor externo (B6 lo retira) y `flujoDelMes` no
-      clasifica un ajuste suyo (hoy no puede existir; si su lado se lee del
-      comprobante en la consulta o se guarda en el ajuste queda abierto hasta
-      después de B6). Entre B5a y B6 no existe ningún movimiento externo.
+    - **Lo de la cuenta entera** (`CuentaEntidadComponent.tipo`,
+      `TIPOS_VALIDOS`, `DatosExportCuenta.tipo`) se angostó en B5a y **B6 lo
+      devolvió a la unión ancha**, con el lado de la cuenta (ver "Cuentas con
+      comprobantes externos", abajo). **Siguen angostados hasta B5b los
+      motivos de ajuste** (`RegistrarAjusteComponent.entidad` y
+      `DatosAjusteFin.entidad`, tipo `EntidadLiqMovimientoFin`): un ajuste es
+      un movimiento, y los movimientos sobre una contraparte externa son B5b.
+    - **Un filtro a propósito, temporal:** `flujoDelMes` no clasifica un
+      ajuste de proveedor externo (hoy no puede existir; si su lado se lee del
+      comprobante en la consulta o se guarda en el ajuste queda abierto). El
+      de `armarCuentas` que dejó B5a **se retiró en B6**.
     - `ETIQUETA_TIPO_ENTIDAD` (exportacion-finanzas.util) suma 'Proveedor
       externo': lo exige el `Record`.
     - `FinanzasConsultaService.obtenerCompensables` recibe un `TipoEntidadLiq`
@@ -119,10 +125,99 @@ y `g1…g4b`.
   recibe una imputación ESPEJO ('cierre' / 'devolucion') para que su
   `sinImputar` cierre sin tocar a los consumidores.
   **La identidad de un documento imputado es tipo + id** (`mismoDocumento`,
-  movimiento-fin.util; nada compara `documento.id` solo), y `idsDocumentos`
-  guarda ids sin tipo a propósito: es un filtro grueso (hoy sin lectores), así
-  que una consulta sobre él trae candidatos y el filtro fino va en memoria con
-  `mismoDocumento`.
+  movimiento-fin.util; nada compara `documento.id` solo).
+- **Cuentas con comprobantes externos** (B6; spec §10.5). El lado se resuelve
+  en **dos niveles distintos**, escritos como dos funciones de
+  `cuentas-finanzas.util`:
+  - **El lado de la CUENTA, `ladoDeCuenta`**, es de presentación: en qué
+    sección aparece, qué dice su saldo y cómo se orienta su Mayor. Sale de la
+    suma con signo de los **documentos** abiertos (ingreso suma, egreso
+    resta), **sin el saldo a favor**; si suman cero o no hay, desempata el
+    sentido de los movimientos con saldo; si tampoco hay, `sentidoHabitual`
+    (egreso para un proveedor externo). **No por el neto de la cuenta:** un
+    cliente con sólo un anticipo, o con más a favor que deuda, tiene neto
+    negativo y habría saltado de lado (y se habría llevado la alerta del
+    Resumen). Un saldo a favor es una posición transitoria, no la naturaleza
+    de la cuenta.
+  - **Los umbrales de antigüedad de un DOCUMENTO, `umbralesDeDocumento`**,
+    van por su propio sentido: un egreso envejece con los de pagar (15 / 30) y
+    un ingreso con los de cobrar (60 / 90), aunque estén en la misma cuenta.
+  - **Totales de una cuenta mixta:** el documento del sentido contrario al
+    lado (una nota de crédito) **resta** (`signoEnCuenta`) en facturado, en su
+    tramo, en +60 días y en el vencido. "Más antigua", el promedio ponderado y
+    las críticas cuentan **sólo los documentos del lado de la cuenta**: un
+    crédito a favor no es deuda que envejece, así que hay un solo juego de
+    umbrales en juego y `marcaCriticas` no cambia. `estadoCuenta` sigue con
+    los umbrales del lado (es un promedio de toda la cuenta).
+  - **Mayor orientado al lado:** el debe sube el saldo del lado y el haber lo
+    baja. Un documento va al debe si su sentido es el del lado y al haber si
+    es el contrario; un cobro o un pago, al haber si su sentido es el del
+    lado y al debe si es el contrario (así caen las devoluciones, que es lo
+    que pasaba antes). El ajuste no tiene sentido propio: al haber, salvo un
+    cierre de saldo (al debe). Para clientes y choferes, cada línea cae donde
+    caía.
+  - **Una cuenta tiene documentos de UNA sola colección** (lo garantiza el
+    modelo): informes para las tres entidades, comprobantes externos para un
+    proveedor externo. `DocumentoConSaldo` (PE-13) es lo que una cuenta
+    necesita de un documento venga de donde venga (`documentoDeInforme`,
+    `documentoDeComprobante`); `observarCuentaEntidad` consulta sólo la
+    colección que corresponde.
+  - **Lectura de los abiertos:** `observarComprobantesAbiertos`, por
+    `valoresFinancieros.saldo > 0` (un campo, sin índice compuesto) y los
+    vigentes en memoria, como `sinImputar > 0`. Es seguro porque el saldo de
+    un comprobante nunca es negativo. `observarBaseCuentas` y
+    `observarCuentas` suman ese listener; `armarCuentas` y
+    `resumirCuentaEntidad` reciben los comprobantes.
+  - **La cuenta de un proveedor externo** (`finanzas/cuenta/proveedorExterno/:id`):
+    tarjetas sin "Emitido sin facturar", sección Comprobantes con columnas
+    propias (tipo, número, fecha, período, categoría, sentido, total, pagado,
+    ajustado, saldo, días; `armarComprobantesExternosCuenta`) y sólo "Ver" (el
+    modal del comprobante en modo vista), Mayor con "Comprobantes" / "Pagos y
+    créditos", y libro de Excel/PDF con su propia hoja de Comprobantes (el
+    total netea las notas de crédito). Sin Historia, Ajustar, Cerrar
+    diferencia ni registrar: son movimientos (B5b). Los textos del saldo a
+    favor dicen "del proveedor" (`presentarSaldo` y `etiquetaSaldoAFavor`
+    con la contraparte); para las tres entidades no cambian.
+  - `obtenerEntidad` pasó a mapeo explícito por tipo (las cuatro colecciones;
+    un tipo desconocido falla visible): antes cualquier tipo que no fuera
+    cliente ni chofer caía a `proveedores`. `ETIQUETA_TIPO_ENTIDAD` se
+    exporta y la usan las pantallas de cuentas para mostrar el tipo.
+  - La no regresión de clientes y choferes compara contra una foto: ver
+    "Foto de no regresión de las cuentas", abajo.
+- **Foto de no regresión de las cuentas** (B6).
+  - **Qué es:** `shared/utils/cuentas-no-regresion.esperado.json`, lo que
+    devolvían las cuentas para los fixtures de `cuentas-finanzas.fixtures.ts`
+    (dos clientes con casos borde —sólo un anticipo, más a favor que deuda—,
+    un cliente completo y dos choferes), capturado con el código **anterior**
+    a B6. Lo compara `cuentas-finanzas.util.spec.ts`, en "Cuentas — no
+    regresión para clientes y choferes". Es la prueba de que generalizar las
+    cuentas a los comprobantes externos no movió nada de lo que ya existía.
+  - **Qué cubre:** `armarCuentas` campo por campo (lado, totales, tramos, +60,
+    vencido, críticas, promedio); `estadoCuenta` y `marcaCriticas`; los libros
+    de Cuentas y de Antigüedad de los dos lados; las alertas del Resumen; y
+    por entidad, `resumirCuentaEntidad`, las filas de Comprobantes, el Mayor
+    con y sin rango (cada línea en su columna) y el libro de la cuenta. No
+    cubre proveedores externos: eso lo prueban tests escritos a mano en el
+    mismo spec.
+  - **Cómo se regenera:** `npm run capturar:cuentas`. Corre sólo
+    `cuentas-no-regresion.captura.ts` (no es un spec: no termina en
+    `.spec.ts`, así que `npm test` y `test:ci` no lo corren; se compila con
+    `tsconfig.captura.json`), toma la foto que imprime y reescribe el JSON.
+    Si la captura falla, el JSON no se toca. La captura imprime exactamente lo
+    que el spec compara: si cambia uno, cambia el otro.
+  - **Regenerarla es un acto deliberado, nunca un reflejo ante un test en
+    rojo.** Se regenera cuando un cambio de comportamiento de las cuentas de
+    clientes o choferes es **querido** —se decidió, y se puede nombrar— y
+    después de leer el diff entero. Si el test falla y nadie decidió cambiar
+    nada, lo que está mal es el código, no la foto.
+  - **Un diff inesperado en ese JSON es la señal, no la molestia:** quiere
+    decir que el comportamiento de una cuenta existente cambió (un lado, un
+    total, una línea del Mayor que se mudó de columna, un texto del libro).
+    Cada línea del diff es un cambio que ve el usuario; si no se puede
+    explicar con el cambio que se está haciendo, no se commitea.
+  - Cambiar los fixtures también cambia la foto: hacerlo con un código que se
+    sepa correcto, regenerar y revisar que lo único que cambió sea lo que el
+    fixture nuevo agrega.
 - Compensaciones en la liquidación (FC1/FC2): `InformeLiqNuevo.compensaciones`
   (cada línea apunta a un movimiento con saldo de la misma entidad),
   `valores.totalCompensaciones` y `valores.neto` (opcionales: docs viejos
@@ -168,8 +263,8 @@ y `g1…g4b`.
 - **Proveedores externos** (`proveedoresExternos`, `interfaces/proveedor-externo.ts`;
   B3, §6.1 de la spec). La contraparte que no es cliente, chofer ni proveedor de
   choferes. Es una contraparte de Finanzas desde B5a (`'proveedorExterno'` en
-  `TipoContraparteFin`), pero todavía sin cuenta ni movimientos: no aparece en
-  `armarCuentas` ni en registrar un movimiento (B6 y B5b). Hoy es un ABM.
+  `TipoContraparteFin`) y tiene cuenta desde B6, armada con sus comprobantes;
+  todavía no aparece en registrar un movimiento (B5b).
   - Campos: `nombreComercial` (como lo conoce el usuario) y `razonSocial` (la de
     la factura) separados a propósito; `cuit` **opcional** (`number | null`: a
     algunos se les paga sin factura y se cargan igual; dígito verificador y
@@ -302,9 +397,14 @@ y `g1…g4b`.
   - **Valores financieros propios** (`ValoresFinancierosComprobante { total,
     totalPagado, totalAjustado, saldo }`, PE-13): `totalPagado`, no
     `totalCobrado`. No reusa `ValoresFinancierosLiq`; la interfaz mínima
-    compartida (`DocumentoConSaldo`) es de B6. `EstadoFinancieroComprobante`:
-    `'pendiente' | 'parcial' | 'pagado' | 'incobrable'`. Nace `'pendiente'` con
-    saldo = total; nada lo mueve hasta B5.
+    compartida es `DocumentoConSaldo` (B6, cuentas-finanzas.util).
+    `EstadoFinancieroComprobante`: `'pendiente' | 'parcial' | 'pagado' |
+    'incobrable'`. Nace `'pendiente'` con saldo = total. **El saldo nunca es
+    negativo:** el total es > 0, una edición que cambia valores lo reinicia
+    (y con importes aplicados no se pueden cambiar), y lo único que lo mueve
+    es `aplicarImporteComprobante`, que rechaza dejarlo negativo. De eso
+    depende la consulta `saldo > 0` de las cuentas: B5b tiene que imputar por
+    esa función.
   - **Estados: `'vigente' | 'anulado'`.** Sin borrador, emitido, revertido ni
     papelera. **La puerta de `'facturado'` no aplica:** el comprobante es la
     factura: la rama `'comprobanteExterno'` de `validarDocumentoImputable`
@@ -431,8 +531,9 @@ transiciones y el invariante "un emitido no puede tener ajustes": skill `modulo-
 "Máquina de estados del InformeLiq".
 
 ### Consultas y pantallas (`raiz/finanzas-nueva/`, ruta `finanzas`, dev/admin/demo; lazy, fuera de RaizModule)
-- `FinanzasConsultaService`: informes abiertos y movimientos con saldo en
-  vivo, movimientos por rango de `fecha`, cuenta de una entidad, facturados
+- `FinanzasConsultaService`: informes abiertos, comprobantes externos abiertos
+  (B6) y movimientos con saldo en vivo, movimientos por rango de `fecha`,
+  cuenta de una entidad, facturados
   por `factura.fecha`, compensables; filtros de cada pestaña recordados en
   la sesión. Índice compuesto `informesLiq (estado, estadoFinanciero)`.
 - Utils puros en `shared/utils/`: `finanzas.util` (redondeo con tolerancia,
@@ -440,8 +541,9 @@ transiciones y el invariante "un emitido no puede tener ajustes": skill `modulo-
   `diasEntreONulo` de `fecha.util`), `movimiento-fin.util`
   (validar/armar movimientos, ajustes, cierres, devoluciones, totales),
   `cuentas-finanzas.util` (`armarCuentas`: facturado, +60, sin facturar, a
-  favor, tramos, días promedio ponderados por saldo, estado),
-  `cuenta-entidad.util` (comprobantes, Mayor, historia),
+  favor, tramos, días promedio ponderados por saldo, estado; el lado de la
+  cuenta y los umbrales por documento, B6),
+  `cuenta-entidad.util` (comprobantes, comprobantes externos, Mayor, historia),
   `resumen-finanzas.util`, `compensacion.util`, `exportacion-finanzas.util`,
   `recibo-movimiento.util`, `numero-letras.util`, `datos-empresa.util`,
   `comprobante-externo.util` (invariante, unicidad, guardas) y
@@ -458,9 +560,14 @@ transiciones y el invariante "un emitido no puede tener ajustes": skill `modulo-
   volver a la pestaña de origen): tarjetas, comprobantes, movimientos,
   Mayor (liquidación al DEBE con su fecha de emisión; cobros/pagos al HABER;
   cierres y devoluciones al DEBE; compensaciones informativas sin efecto en
-  el saldo; saldo final = saldo de la cuenta) e historia de un comprobante.
-  El nombre de la entidad es un enlace a la cuenta en las 4 pestañas y en el
-  detalle del movimiento (`enlaceCuenta`, `ColumnaListado.enlace`).
+  el saldo; saldo final = saldo de la cuenta; desde B6, orientado al lado de
+  la cuenta) e historia de un comprobante. Para un proveedor externo, ver
+  "Cuentas con comprobantes externos".
+  El nombre de la entidad es un enlace a la cuenta en 5 pestañas (Resumen,
+  Cuentas, Antigüedad, Movimientos y Proveedores externos) y en el detalle del
+  movimiento (`enlaceCuenta`, `ColumnaListado.enlace`). En Proveedores externos
+  son dos columnas, nombre comercial y razón social, con el mismo destino y el
+  origen `'proveedores-externos'` para volver.
 - Modales: registrar movimiento, detalle, imputar saldo, registrar ajuste,
   cerrar / devolver saldo, historia; compensaciones de la liquidación
   (`shared/modales/compensaciones-liq`). Importes con `appMonto` +
