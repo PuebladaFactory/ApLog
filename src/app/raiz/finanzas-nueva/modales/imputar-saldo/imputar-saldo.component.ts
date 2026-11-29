@@ -3,32 +3,25 @@ import { NgbActiveModal } from '@ng-bootstrap/ng-bootstrap';
 import { firstValueFrom } from 'rxjs';
 import Swal from 'sweetalert2';
 import { ConId } from 'src/app/interfaces/conId';
-import { InformeLiqNuevo } from 'src/app/interfaces/informe-liq-nuevo';
 import { MovimientoFin } from 'src/app/interfaces/movimiento-fin';
 import { toISODateString } from 'src/app/servicios/fechas/date-range.service';
 import { FinanzasConsultaService } from 'src/app/servicios/finanzas-nueva/finanzas-consulta.service';
 import { MovimientoFinService } from 'src/app/servicios/finanzas-nueva/movimiento-fin.service';
 import { InformeLiqFactoryService } from 'src/app/servicios/informes-liq/informe-liq-factory.service';
-import { fechaBaseAntiguedad } from 'src/app/shared/utils/cuentas-finanzas.util';
+import { FilaDocumentoImputable, documentosAbiertosDe } from 'src/app/shared/utils/documentos-imputables.util';
+import { ETIQUETA_TIPO_ENTIDAD } from 'src/app/shared/utils/exportacion-finanzas.util';
 import { fechaComprobanteLegible } from 'src/app/shared/utils/factura-electronica.util';
-import { diasEntreONulo } from 'src/app/shared/utils/fecha.util';
+import { distribuirFifo, esCero, esEntidadLiq, redondear2, TOLERANCIA_IMPORTE } from 'src/app/shared/utils/finanzas.util';
 import {
-  distribuirFifo, esCero, normalizarValoresFinancieros, redondear2, TOLERANCIA_IMPORTE,
-} from 'src/app/shared/utils/finanzas.util';
-import {
-  ETIQUETA_CONCEPTO, ETIQUETA_TIPO_MOVIMIENTO, ImputacionSolicitada, normalizarSolicitudes, validarImputacionSaldo,
+  ETIQUETA_CONCEPTO, ETIQUETA_TIPO_MOVIMIENTO, ImputacionSolicitada, normalizarSolicitudes, sentidoDeMovimiento,
+  tipoDocumentoDeContraparte, validarImputacionSaldo,
 } from 'src/app/shared/utils/movimiento-fin.util';
 
-/** Comprobante abierto de la entidad (InformeLiq facturado con saldo). */
-interface FilaComprobante {
-  liq: ConId<InformeLiqNuevo>;
-  periodo: string;
-  fechaFactura: string;     // legible
-  dias: number | null;
-  total: number;
-  saldo: number;
+/** Comprobante abierto de la entidad: InformeLiq facturado con saldo o, para
+ *  un proveedor externo, comprobante externo vigente con saldo (B5b). */
+type FilaComprobante = FilaDocumentoImputable & {
   importe: number | null;   // a imputar (appMonto: null si el input queda vacío)
-}
+};
 
 /** Finanzas — imputar el saldo sin imputar de un cobro o pago (saldo a
  *  favor del cliente, anticipo o préstamo) a comprobantes facturados de la
@@ -49,6 +42,7 @@ export class ImputarSaldoComponent implements OnInit {
 
   readonly hoy = toISODateString(new Date());
   readonly etiquetaTipo = ETIQUETA_TIPO_MOVIMIENTO;
+  readonly etiquetaEntidad = ETIQUETA_TIPO_ENTIDAD;
   readonly etiquetaConcepto = ETIQUETA_CONCEPTO;
   readonly fechaLegible = fechaComprobanteLegible;
 
@@ -66,14 +60,21 @@ export class ImputarSaldoComponent implements OnInit {
 
   async ngOnInit(): Promise<void> {
     const entidad = this.movimiento.entidad;
+    const tipo = this.movimiento.tipo;
     this.cargando = true;
     try {
-      const abiertos = await firstValueFrom(this.consulta.observarInformesAbiertos());
-      this.filas = abiertos
-        .filter(l => l.estado === 'facturado' && l.tipo === entidad.tipo && l.entidad.id === entidad.id)
-        .map(l => this.armarFila(l))
-        .filter(f => f.saldo > 0)
-        .sort((a, b) => fechaBaseAntiguedad(a.liq).localeCompare(fechaBaseAntiguedad(b.liq)));
+      // La colección sale de la contraparte; sólo los del sentido del
+      // movimiento (un cobro imputa ingresos, un pago egresos). Un ajuste no
+      // tiene saldo: validarImputacionSaldo lo rechaza.
+      const deInformes = tipoDocumentoDeContraparte(entidad.tipo) === 'informeLiq';
+      const [informes, comprobantes] = await Promise.all([
+        deInformes ? firstValueFrom(this.consulta.observarInformesAbiertos()) : Promise.resolve([]),
+        deInformes ? Promise.resolve([]) : firstValueFrom(this.consulta.observarComprobantesAbiertos()),
+      ]);
+      this.filas = documentosAbiertosDe(
+        entidad, informes, comprobantes, l => this.factory.textoPeriodo(l.periodo), this.hoy,
+        tipo === 'ajuste' ? null : sentidoDeMovimiento(tipo),
+      ).map(f => ({ ...f, importe: 0 }));
     } catch (e: any) {
       this.error = `No se pudieron leer los comprobantes: ${e?.message ?? e}`;
     } finally {
@@ -84,6 +85,11 @@ export class ImputarSaldoComponent implements OnInit {
   // ---------------------------------------------------------------------------
   // Derivados
   // ---------------------------------------------------------------------------
+
+  /** Cuenta de un proveedor externo: comprobantes externos (B5b). */
+  get esExterna(): boolean {
+    return !esEntidadLiq(this.movimiento.entidad.tipo);
+  }
 
   get disponible(): number {
     return this.movimiento.sinImputar;
@@ -105,7 +111,7 @@ export class ImputarSaldoComponent implements OnInit {
   /** Error de validación en vivo (mismo util que el servicio + saldo por fila). */
   get errorValidacion(): string | null {
     const excedida = this.filas.find(f => (Number(f.importe) || 0) - f.saldo > TOLERANCIA_IMPORTE);
-    if (excedida) return `El importe del comprobante ${excedida.liq.numeroInterno} supera su saldo.`;
+    if (excedida) return `El importe del comprobante ${excedida.numero} supera su saldo.`;
     return validarImputacionSaldo(this.movimiento, normalizarSolicitudes(this.solicitudes()));
   }
 
@@ -176,21 +182,6 @@ export class ImputarSaldoComponent implements OnInit {
   private solicitudes(): ImputacionSolicitada[] {
     return this.filas
       .filter(f => (Number(f.importe) || 0) > 0)
-      .map(f => ({ idInfLiq: f.liq.idInfLiq, importe: Number(f.importe) }));
-  }
-
-  private armarFila(liq: ConId<InformeLiqNuevo>): FilaComprobante {
-    const vf = normalizarValoresFinancieros(liq.valoresFinancieros, liq.valores.total);
-    const base = fechaBaseAntiguedad(liq);
-    const dias = diasEntreONulo(base, this.hoy);
-    return {
-      liq,
-      periodo: this.factory.textoPeriodo(liq.periodo),
-      fechaFactura: fechaComprobanteLegible(base),
-      dias,
-      total: vf.total,
-      saldo: vf.saldo,
-      importe: 0,
-    };
+      .map(f => ({ idDocumento: f.id, importe: Number(f.importe) }));
   }
 }

@@ -2,7 +2,7 @@
   <div>
     <h4 class="modal-title">Registrar ajuste</h4>
     <div class="text-muted">
-      <span class="text-capitalize">{{ entidad.tipo }}</span> {{ entidad.razonSocial }} — CUIT {{ entidad.cuit }}
+      <span>{{ etiquetaTipo[entidad.tipo] }}</span> {{ entidad.razonSocial }} — CUIT {{ entidad.cuit }}
     </div>
   </div>
   <button type="button" class="btn-close" [disabled]="guardando" (click)="cancelar()"></button>
@@ -29,19 +29,19 @@
     </div>
   </div>
 
-  <h6 class="mb-1">Comprobantes facturados con saldo</h6>
+  <h6 class="mb-1">{{ esExterna ? 'Comprobantes abiertos' : 'Comprobantes facturados con saldo' }}</h6>
   @if (filas.length === 0) {
     <div class="alert alert-info py-2">
-      {{ entidad.razonSocial }} no tiene informes facturados con saldo: no hay nada para ajustar.
+      {{ entidad.razonSocial }} no tiene {{ esExterna ? 'comprobantes abiertos' : 'informes facturados con saldo' }}: no hay nada para ajustar.
     </div>
   } @else {
     <table class="table table-sm table-striped align-middle">
       <thead>
         <tr>
           <th style="width: 2rem;"></th>
-          <th>Informe</th>
+          <th>{{ esExterna ? 'Comprobante' : 'Informe' }}</th>
           <th>Período</th>
-          <th>Factura</th>
+          <th>{{ esExterna ? 'Fecha' : 'Factura' }}</th>
           <th class="text-center">Días</th>
           <th class="text-end">Total</th>
           <th class="text-end">Saldo</th>
@@ -49,15 +49,15 @@
         </tr>
       </thead>
       <tbody>
-        @for (f of filas; track f.liq.idInfLiq) {
+        @for (f of filas; track f.id) {
           <tr>
             <td>
               <input type="checkbox" class="form-check-input" [checked]="(f.importe ?? 0) > 0"
                 (change)="alternarFila(f, $any($event.target).checked)" [disabled]="guardando" />
             </td>
-            <td>{{ f.liq.numeroInterno }}</td>
+            <td>{{ f.numero }}</td>
             <td>{{ f.periodo }}</td>
-            <td>{{ f.fechaFactura }}</td>
+            <td>{{ f.fecha }}</td>
             <td class="text-center col-importe">{{ f.dias ?? '—' }}</td>
             <td class="text-end col-importe">{{ f.total | formatearValor: '$' }}</td>
             <td class="text-end col-importe">{{ f.saldo | formatearValor: '$' }}</td>

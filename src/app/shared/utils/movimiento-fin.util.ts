@@ -1,9 +1,11 @@
-import { ComprobanteExterno } from 'src/app/interfaces/comprobante-externo';
-import { InformeLiqNuevo, TipoEntidadLiq, ValoresFinancierosLiq } from 'src/app/interfaces/informe-liq-nuevo';
+import {
+  ComprobanteExterno, ETIQUETA_TIPO_COMPROBANTE_EXTERNO, ValoresFinancierosComprobante,
+} from 'src/app/interfaces/comprobante-externo';
+import { InformeLiqNuevo, ValoresFinancierosLiq } from 'src/app/interfaces/informe-liq-nuevo';
 import {
   ConceptoMovimientoFin, DocumentoImputable, EntidadMovimientoFin, EstadoMovimientoFin, ImpuestoRetencionFin, ImputacionFin,
-  MedioMovimientoFin, MotivoAjusteFin, MovimientoFin, OrigenImputacionFin, SentidoFin, TipoDocumentoImputable,
-  TipoMedioFin, TipoMovimientoFin,
+  MedioMovimientoFin, MotivoAjusteFin, MovimientoFin, OrigenImputacionFin, SentidoFin, TipoContraparteFin,
+  TipoDocumentoImputable, TipoMedioFin, TipoMovimientoFin,
 } from 'src/app/interfaces/movimiento-fin';
 import { diasEntre, esFechaNegocio } from 'src/app/shared/utils/fecha.util';
 import {
@@ -11,16 +13,31 @@ import {
   TOLERANCIA_IMPORTE,
 } from 'src/app/shared/utils/finanzas.util';
 import { AcumuladoComprobante } from 'src/app/shared/utils/comprobante-externo.util';
+import { numeroLegible } from 'src/app/shared/utils/comprobante-externo-form.util';
+// Ciclo deliberado y seguro: cuentas-finanzas.util importa sentidoDeMovimiento
+// de acá; los dos módulos sólo se usan al llamar, nunca al evaluarse.
+import { LadoCuenta, sentidoDeLado } from 'src/app/shared/utils/cuentas-finanzas.util';
 
 /** Armado y validación PUROS de movimientos de Finanzas (sin Firestore ni
  *  Angular). Los usa MovimientoFinService dentro de su transacción y la UI
  *  para validar antes de confirmar. Diseño: claude/diseno-finanzas.md §4.2,
  *  §9.1, §9.2. */
 
-/** Una imputación pedida por la UI: a qué InformeLiq y cuánto. */
+/** Una imputación pedida por la UI: a qué documento y cuánto. `idDocumento`
+ *  es el id de un InformeLiq o, para un proveedor externo, el de un
+ *  comprobante externo: la colección sale de la contraparte del movimiento
+ *  (tipoDocumentoDeContraparte), porque una cuenta tiene documentos de una sola
+ *  colección (§10.5 de la spec). */
 export interface ImputacionSolicitada {
-  idInfLiq: string;
+  idDocumento: string;
   importe: number;
+}
+
+/** De qué colección son los documentos que imputa un movimiento, según su
+ *  contraparte: InformeLiq para las tres entidades del informe, comprobante
+ *  externo para un proveedor externo (B5b). */
+export function tipoDocumentoDeContraparte(tipo: TipoContraparteFin): TipoDocumentoConDeuda {
+  return esEntidadLiq(tipo) ? 'informeLiq' : 'comprobanteExterno';
 }
 
 /** Datos de un cobro / pago a registrar. */
@@ -84,7 +101,7 @@ export function normalizarDatosMovimiento(d: DatosMovimientoFin): DatosMovimient
     ...d,
     medios: d.medios.map(normalizarMedio),
     imputaciones: d.imputaciones
-      .map(i => ({ idInfLiq: i.idInfLiq, importe: redondear2(Number(i.importe) || 0) }))
+      .map(i => ({ idDocumento: i.idDocumento, importe: redondear2(Number(i.importe) || 0) }))
       .filter(i => !esCero(i.importe)),
     observaciones: (d.observaciones ?? '').trim(),
   };
@@ -123,7 +140,7 @@ export function validarDatosMovimiento(d: DatosMovimientoFin, hoy: string): stri
     if (m.fechaCobro !== null && !esFechaNegocio(m.fechaCobro)) return 'Fecha de cobro del cheque inválida.';
   }
 
-  const ids = d.imputaciones.map(i => i.idInfLiq);
+  const ids = d.imputaciones.map(i => i.idDocumento);
   if (new Set(ids).size !== ids.length) return 'Un comprobante aparece más de una vez.';
   if (d.imputaciones.some(i => !(i.importe > 0))) return 'Hay un importe a imputar inválido.';
 
@@ -253,6 +270,41 @@ export function armarImputacion(
     fechaFactura: liq.factura?.fecha ?? null,
     totalDocumento: vfAntes.total,
     saldoAntes: vfAntes.saldo,
+    importe: redondear2(importe),
+    fecha,
+    origen,
+  };
+}
+
+/** El número con que se muestra un documento con deuda: el interno del
+ *  informe, o el legible del comprobante externo (su tipo si no tiene número). */
+export function numeroDeDocumento(doc: DocumentoConDeuda): string {
+  switch (doc.tipo) {
+    case 'informeLiq': return doc.liq.numeroInterno ?? doc.id;
+    case 'comprobanteExterno':
+      return numeroLegible(doc.comprobante) || ETIQUETA_TIPO_COMPROBANTE_EXTERNO[doc.comprobante.tipoComprobante];
+    default: return doc satisfies never;
+  }
+}
+
+/** El mismo snapshot sobre un comprobante externo (B5b): su número legible,
+ *  su período ('YYYY-MM', que es lo que lee el Recibo) y su fecha como fecha de
+ *  la factura. */
+export function armarImputacionComprobante(
+  c: ComprobanteExterno,
+  idComprobante: string,
+  vfAntes: ValoresFinancierosComprobante,
+  importe: number,
+  fecha: string,
+  origen: OrigenImputacionFin,
+): ImputacionFin {
+  return {
+    documento: { tipo: 'comprobanteExterno', id: idComprobante },
+    numeroDocumento: numeroDeDocumento({ tipo: 'comprobanteExterno', id: idComprobante, comprobante: c }),
+    periodoClave: c.periodo,
+    fechaFactura: c.fecha,
+    totalDocumento: redondear2(vfAntes.total),
+    saldoAntes: redondear2(vfAntes.saldo),
     importe: redondear2(importe),
     fecha,
     origen,
@@ -546,7 +598,7 @@ export function repartirReversiones(reversiones: ReversionDocumento[]): RepartoR
  *  de importe 0 descartadas. */
 export function normalizarSolicitudes(solicitudes: ImputacionSolicitada[]): ImputacionSolicitada[] {
   return solicitudes
-    .map(i => ({ idInfLiq: i.idInfLiq, importe: redondear2(Number(i.importe) || 0) }))
+    .map(i => ({ idDocumento: i.idDocumento, importe: redondear2(Number(i.importe) || 0) }))
     .filter(i => !esCero(i.importe));
 }
 
@@ -564,7 +616,7 @@ export function validarImputacionSaldo(
   if (mov.tipo === 'ajuste') return 'Un ajuste no tiene saldo para imputar.';
   if (!(mov.sinImputar > 0)) return `El movimiento ${mov.numero} no tiene saldo sin imputar.`;
   if (solicitudes.length === 0) return 'Elegí al menos un comprobante.';
-  const ids = solicitudes.map(i => i.idInfLiq);
+  const ids = solicitudes.map(i => i.idDocumento);
   if (new Set(ids).size !== ids.length) return 'Un comprobante aparece más de una vez.';
   if (solicitudes.some(i => !(i.importe > 0))) return 'Hay un importe a imputar inválido.';
   const total = redondear2(solicitudes.reduce((acc, i) => acc + i.importe, 0));
@@ -606,16 +658,14 @@ export type MotivoAjusteElegible = Exclude<MotivoAjusteFin, 'apertura'>;
  *  ajuste por redondeo (F50). */
 export const UMBRAL_CERRAR_DIFERENCIA = 1000;
 
-/** Datos de un ajuste a registrar: baja el saldo de comprobantes facturados
- *  de la entidad sin mover dinero. */
-/** Una contraparte que tiene InformeLiq. Hasta B5b el ajuste sólo existe
- *  sobre informes: un ajuste es un movimiento, y los movimientos sobre una
- *  contraparte externa llegan en B5b. Los motivos dependen del lado de la
- *  cuenta entera, que desde B6 sale de ladoDeCuenta. */
-export type EntidadLiqMovimientoFin = EntidadMovimientoFin & { tipo: TipoEntidadLiq };
-
+/** Datos de un ajuste a registrar: baja el saldo de comprobantes de la
+ *  entidad sin mover dinero. `lado`: el de la cuenta entera (ladoDeCuenta),
+ *  del que salen los motivos permitidos. Lo pone quien abre el ajuste, que ya
+ *  tiene la cuenta armada antes de elegir los comprobantes; no se persiste.
+ *  Para las tres entidades del informe es siempre su lado de siempre. */
 export interface DatosAjusteFin {
-  entidad: EntidadLiqMovimientoFin;
+  entidad: EntidadMovimientoFin;
+  lado: LadoCuenta;
   fecha: string;                         // 'YYYY-MM-DD', ≤ hoy
   motivo: MotivoAjusteElegible;
   imputaciones: ImputacionSolicitada[];  // ≥ 1
@@ -649,18 +699,22 @@ export function normalizarDatosAjuste(d: DatosAjusteFin): DatosAjusteFin {
 
 /** Validación previa, sin lecturas (el saldo de cada comprobante y la regla
  *  de incobrable por el saldo completo se validan en la transacción). Recibe
- *  datos YA normalizados. Devuelve el mensaje de error o null. */
+ *  datos YA normalizados. Devuelve el mensaje de error o null. Los motivos
+ *  salen del LADO de la cuenta, no del tipo de entidad (B5b): incobrable sólo
+ *  del lado que cobra. La transacción además lo exige por documento: un
+ *  incobrable sólo sobre un documento ingreso. */
 export function validarDatosAjuste(d: DatosAjusteFin, hoy: string): string | null {
   if (!d.entidad?.id) return 'Falta la entidad.';
-  if (!motivosAjustePara(sentidoDeEntidadLiq(d.entidad.tipo)).includes(d.motivo)) {
-    return d.motivo === 'incobrable'
+  if (!motivosAjustePara(sentidoDeLado(d.lado)).includes(d.motivo)) {
+    if (d.motivo !== 'incobrable') return 'Motivo de ajuste inválido.';
+    return esEntidadLiq(d.entidad.tipo)
       ? 'Incobrable es solo para clientes (lo que nos deben).'
-      : 'Motivo de ajuste inválido.';
+      : 'Incobrable es solo del lado que cobra (lo que nos deben).';
   }
   if (!esFechaNegocio(d.fecha)) return 'Fecha inválida.';
   if (d.fecha > hoy) return 'La fecha no puede ser futura.';
   if (d.imputaciones.length === 0) return 'Elegí al menos un comprobante a ajustar.';
-  const ids = d.imputaciones.map(i => i.idInfLiq);
+  const ids = d.imputaciones.map(i => i.idDocumento);
   if (new Set(ids).size !== ids.length) return 'Un comprobante aparece más de una vez.';
   if (d.imputaciones.some(i => !(i.importe > 0))) return 'Hay un importe a ajustar inválido.';
   if (d.motivo === 'redondeo' && d.imputaciones.some(i => i.importe - UMBRAL_CERRAR_DIFERENCIA > TOLERANCIA_IMPORTE)) {

@@ -5,8 +5,23 @@
   @if (cuit) {
     <span class="text-muted">CUIT {{ cuit }}</span>
   }
-  <!-- Cuenta de un proveedor externo: sin registrar pagos ni ajustes hasta B5b. -->
-  @if (!esExterna) {
+  @if (esExterna) {
+    <!-- Un proveedor externo tiene los dos gestos (B5b): le pagamos y nos paga. -->
+    <button
+      *appPermiso="'finanzas.agregar'"
+      type="button"
+      class="btn btn-success ms-auto"
+      [disabled]="!nombre || cargando || noExiste"
+      (click)="registrar('pagar')"
+    >Registrar pago</button>
+    <button
+      *appPermiso="'finanzas.agregar'"
+      type="button"
+      class="btn btn-outline-success"
+      [disabled]="!nombre || cargando || noExiste"
+      (click)="registrar('cobrar')"
+    >Registrar cobro</button>
+  } @else {
     <button
       *appPermiso="'finanzas.agregar'"
       type="button"
@@ -14,15 +29,15 @@
       [disabled]="!nombre || cargando || noExiste"
       (click)="registrar()"
     >{{ esLadoCobrar ? 'Registrar cobro' : 'Registrar pago' }}</button>
-    <button
-      *appPermiso="'finanzas.agregar'"
-      type="button"
-      class="btn btn-outline-info"
-      [disabled]="!nombre || cargando || noExiste || !resumen?.cantidadFacturados"
-      (click)="registrarAjuste()"
-    >Registrar ajuste</button>
   }
-  <div class="btn-group btn-group-sm" [class.ms-auto]="esExterna" role="group" aria-label="Exportar">
+  <button
+    *appPermiso="'finanzas.agregar'"
+    type="button"
+    class="btn btn-outline-info"
+    [disabled]="!nombre || cargando || noExiste || !resumen?.cantidadFacturados"
+    (click)="registrarAjuste()"
+  >Registrar ajuste</button>
+  <div class="btn-group btn-group-sm" role="group" aria-label="Exportar">
     <button type="button" class="btn btn-outline-secondary" [disabled]="exportando || cargando || noExiste || !resumen || !mayor" (click)="exportar('excel')">Excel</button>
     <button type="button" class="btn btn-outline-secondary" [disabled]="exportando || cargando || noExiste || !resumen || !mayor" (click)="exportar('pdf')">PDF</button>
   </div>

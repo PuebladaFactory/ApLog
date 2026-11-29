@@ -86,7 +86,12 @@ function conceptoDe(m: MovimientoFin): string {
     const origen = movimientoOrigenDe(m) ?? '';
     return m.tipo === 'pago' ? `devolución del saldo a favor de ${origen}` : `devolución del anticipo ${origen}`;
   }
-  if (m.concepto === 'anticipo') return 'anticipo a cuenta de futuras liquidaciones';
+  // Un proveedor externo no se liquida: su anticipo se imputa a comprobantes (B5b).
+  if (m.concepto === 'anticipo') {
+    return m.entidad.tipo === 'proveedorExterno'
+      ? 'anticipo a cuenta de futuros comprobantes'
+      : 'anticipo a cuenta de futuras liquidaciones';
+  }
   if (m.concepto === 'prestamo') return 'préstamo';
   return m.sinImputar > 0 ? 'cancelación de los comprobantes detallados y saldo a cuenta' : 'cancelación de los comprobantes detallados';
 }
@@ -123,7 +128,9 @@ export function armarDocumentoRecibo(m: MovimientoFin, empresa: DatosEmpresa | n
     })),
     totalImputado: redondear2(m.totalImputado),
     sinImputar: redondear2(m.sinImputar),
-    etiquetaSinImputar: cobro ? 'Saldo a cuenta (a favor del cliente)' : 'A cuenta (anticipo / saldo pendiente)',
+    etiquetaSinImputar: cobro
+      ? `Saldo a cuenta (a favor del ${m.entidad.tipo === 'proveedorExterno' ? 'proveedor' : 'cliente'})`
+      : 'A cuenta (anticipo / saldo pendiente)',
     observaciones: (m.observaciones ?? '').trim(),
     firma: cobro
       ? `Por ${empresa?.razonSocial || 'la empresa'}: firma y aclaración`

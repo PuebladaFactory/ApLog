@@ -45,14 +45,15 @@ export class FinanzasCuentasComponent implements OnInit, OnDestroy {
 
   readonly acciones: AccionListado<Fila>[] = [
     { id: 'cuenta', label: 'Ver cuenta', clase: 'btn-outline-primary' },
-    // Sobre un proveedor externo no se registra todavía: el pago es B5b (su cuenta sí se ve, B6).
+    // Las tres entidades del informe tienen el gesto de su lado; un proveedor
+    // externo, los dos (B5b: le pagamos y nos paga), sea cual sea su lado.
     {
       id: 'cobrar', label: 'Registrar cobro', clase: 'btn-outline-success', permiso: 'finanzas.agregar',
-      visible: c => c.lado === 'cobrar' && esEntidadLiq(c.tipo),
+      visible: c => c.lado === 'cobrar' || !esEntidadLiq(c.tipo),
     },
     {
       id: 'pagar', label: 'Registrar pago', clase: 'btn-outline-success', permiso: 'finanzas.agregar',
-      visible: c => c.lado === 'pagar' && esEntidadLiq(c.tipo),
+      visible: c => c.lado === 'pagar' || !esEntidadLiq(c.tipo),
     },
   ];
 
@@ -133,18 +134,19 @@ export class FinanzasCuentasComponent implements OnInit, OnDestroy {
 
   onAccion(ev: EventoAccionListado<Fila>): void {
     if (ev.id === 'cuenta') this.router.navigate(['/finanzas/cuenta', ev.item.tipo, ev.item.idEntidad]);
-    else if (ev.id === 'cobrar' || ev.id === 'pagar') this.abrirRegistro(ev.item);
+    else if (ev.id === 'cobrar' || ev.id === 'pagar') this.abrirRegistro(ev.item, ev.id);
   }
 
   /** Abre el modal de cobro/pago. Con `cuenta` la entidad queda fija; sin
-   *  ella (botón "Nuevo"), se elige del lado activo. La tabla se actualiza
-   *  sola por los listeners. */
-  abrirRegistro(cuenta: Fila | null): void {
+   *  ella (botón "Nuevo"), se elige del lado activo. `lado`: el gesto de la
+   *  fila, que sólo decide para un proveedor externo (las otras tres entidades
+   *  van con el de su cuenta). La tabla se actualiza sola por los listeners. */
+  abrirRegistro(cuenta: Fila | null, lado: LadoCuenta = this.filtros.lado): void {
     const modalRef = this.modalService.open(RegistrarMovimientoComponent, {
       size: 'xl', centered: true, scrollable: true, backdrop: 'static', keyboard: false,
     });
     modalRef.componentInstance.cuenta = cuenta;
-    modalRef.componentInstance.lado = this.filtros.lado;
+    modalRef.componentInstance.lado = lado;
     modalRef.result.catch(() => {});
   }
 

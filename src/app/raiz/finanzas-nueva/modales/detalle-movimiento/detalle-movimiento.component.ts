@@ -5,6 +5,7 @@ import Swal from 'sweetalert2';
 import { ReciboPdfService } from 'src/app/servicios/finanzas-nueva/recibo-pdf.service';
 import { ConId } from 'src/app/interfaces/conId';
 import { MedioMovimientoFin, MovimientoFin } from 'src/app/interfaces/movimiento-fin';
+import { ETIQUETA_TIPO_ENTIDAD } from 'src/app/shared/utils/exportacion-finanzas.util';
 import { fechaComprobanteLegible } from 'src/app/shared/utils/factura-electronica.util';
 import { enlaceCuenta } from '../../enlace-cuenta';
 import {
@@ -29,6 +30,7 @@ export class DetalleMovimientoComponent {
   @Input() movimiento!: ConId<MovimientoFin>;
 
   readonly etiquetaTipo = ETIQUETA_TIPO_MOVIMIENTO;
+  readonly etiquetaEntidad = ETIQUETA_TIPO_ENTIDAD;
   readonly etiquetaConcepto = ETIQUETA_CONCEPTO;
   readonly etiquetaMedio = ETIQUETA_MEDIO;
   readonly etiquetaMotivoAjuste = ETIQUETA_MOTIVO_AJUSTE;

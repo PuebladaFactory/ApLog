@@ -7,7 +7,7 @@
       }
     </h4>
     <div class="text-muted">
-      <span class="text-capitalize">{{ m.entidad.tipo }}</span>
+      <span>{{ etiquetaEntidad[m.entidad.tipo] }}</span>
       @if (enCuentaDeLaEntidad) {
         {{ m.entidad.razonSocial }}
       } @else {

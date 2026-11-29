@@ -179,7 +179,7 @@ export class GeneradorCobrosService {
         if (azar.chance(p.pctParciales)) {
           r.parciales++;
           const primera = redondear2(saldo * azar.entero(40, 80) / 100);
-          movimientos.push(this.cobro(entidad, fecha, primera, [{ idInfLiq: liq.idInfLiq, importe: primera }], azar, p, r,
+          movimientos.push(this.cobro(entidad, fecha, primera, [{ idDocumento: liq.idInfLiq, importe: primera }], azar, p, r,
             `Cobro parcial ${nro}`));
           const fecha2 = sumarDias(fecha, azar.entero(20, 40));
           if (fecha2 > hoy) {
@@ -187,7 +187,7 @@ export class GeneradorCobrosService {
             continue;
           }
           const resto = redondear2(saldo - primera);
-          movimientos.push(this.cobro(entidad, fecha2, resto, [{ idInfLiq: liq.idInfLiq, importe: resto }], azar, p, r,
+          movimientos.push(this.cobro(entidad, fecha2, resto, [{ idDocumento: liq.idInfLiq, importe: resto }], azar, p, r,
             `Cobro del resto ${nro}`));
           continue;
         }
@@ -197,7 +197,7 @@ export class GeneradorCobrosService {
           total = redondear2(saldo * (1 + azar.entero(1, 5) / 100));
           r.conSaldoAFavor++;
         }
-        movimientos.push(this.cobro(entidad, fecha, total, [{ idInfLiq: liq.idInfLiq, importe: saldo }], azar, p, r,
+        movimientos.push(this.cobro(entidad, fecha, total, [{ idDocumento: liq.idInfLiq, importe: saldo }], azar, p, r,
           `Cobro ${nro}`));
       } else {
         r.facturadosPago++;
@@ -214,7 +214,7 @@ export class GeneradorCobrosService {
           etiqueta: `Pago ${nro} — ${entidad.razonSocial}`,
           total: saldo,
           datos: this.datos('pago', entidad, fecha, 'normal', this.mediosPago(saldo, azar),
-            [{ idInfLiq: liq.idInfLiq, importe: saldo }]),
+            [{ idDocumento: liq.idInfLiq, importe: saldo }]),
         });
         r.pagos++;
         r.totalPagado += saldo;

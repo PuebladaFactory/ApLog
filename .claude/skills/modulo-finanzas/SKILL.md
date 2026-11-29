@@ -50,12 +50,8 @@ y `g1…g4b`.
     tipo del informe diría que se lo puede liquidar. No volver a declararlo
     como alias. Para saber si una contraparte tiene informe: `esEntidadLiq`
     (finanzas.util, reparto exhaustivo).
-  - **Todavía no se le registra nada a la contraparte nueva:** `armarOpciones`
-    de `RegistrarMovimientoComponent` sigue con clientes, choferes y
-    proveedores, y en su cuenta (B6) no están "Registrar pago" ni "Registrar
-    ajuste" (tampoco las acciones de registrar en su fila de Cuentas). El pago
-    llega en B5b; la cuenta llegó en B6, antes, para que esté bien cuando
-    haya pagos.
+  - **El pago de una contraparte externa (B5b)**, ver "Pagos y cobros a un
+    proveedor externo", abajo.
   - **El lado de la cuenta se deriva del sentido, no del tipo de entidad.**
     `SentidoFin` ('ingreso' | 'egreso'). `ladoDe` (cuentas-finanzas.util),
     `tipoMovimientoPara` y `motivosAjustePara` (movimiento-fin.util),
@@ -90,14 +86,19 @@ y `g1…g4b`.
     - **Lo de la cuenta entera** (`CuentaEntidadComponent.tipo`,
       `TIPOS_VALIDOS`, `DatosExportCuenta.tipo`) se angostó en B5a y **B6 lo
       devolvió a la unión ancha**, con el lado de la cuenta (ver "Cuentas con
-      comprobantes externos", abajo). **Siguen angostados hasta B5b los
-      motivos de ajuste** (`RegistrarAjusteComponent.entidad` y
-      `DatosAjusteFin.entidad`, tipo `EntidadLiqMovimientoFin`): un ajuste es
-      un movimiento, y los movimientos sobre una contraparte externa son B5b.
-    - **Un filtro a propósito, temporal:** `flujoDelMes` no clasifica un
-      ajuste de proveedor externo (hoy no puede existir; si su lado se lee del
-      comprobante en la consulta o se guarda en el ajuste queda abierto). El
-      de `armarCuentas` que dejó B5a **se retiró en B6**.
+      comprobantes externos", abajo). **Los motivos de ajuste volvieron a la
+      unión ancha en B5b** (`DatosAjusteFin.entidad`, `RegistrarAjusteComponent`):
+      salen del lado de la cuenta, no del tipo de entidad (ver "Pagos y cobros
+      a un proveedor externo").
+    - **Un filtro a propósito, decidido en B5b:** `flujoDelMes` deja **fuera**
+      los ajustes de un proveedor externo. Es honesto porque el flujo es de
+      caja: los ajustes no mueven plata, no entran en `netoCaja` y sólo se
+      muestran como dos renglones informativos ("a clientes" / "a choferes /
+      proveedores") que nombran a las entidades del informe. Su lado no se
+      puede saber ahí sin una lectura nueva (sale del comprobante imputado y
+      esa consulta sólo trae movimientos). El ajuste se ve en la cuenta y el
+      Mayor del proveedor. El de `armarCuentas` que dejó B5a **se retiró en
+      B6**.
     - `ETIQUETA_TIPO_ENTIDAD` (exportacion-finanzas.util) suma 'Proveedor
       externo': lo exige el `Record`.
     - `FinanzasConsultaService.obtenerCompensables` recibe un `TipoEntidadLiq`
@@ -172,12 +173,60 @@ y `g1…g4b`.
     tarjetas sin "Emitido sin facturar", sección Comprobantes con columnas
     propias (tipo, número, fecha, período, categoría, sentido, total, pagado,
     ajustado, saldo, días; `armarComprobantesExternosCuenta`) y sólo "Ver" (el
-    modal del comprobante en modo vista), Mayor con "Comprobantes" / "Pagos y
+    modal del comprobante en modo vista) y, desde B5b, "Ajustar" y "Cerrar
+    diferencia" sobre los abiertos; Mayor con "Comprobantes" / "Pagos y
     créditos", y libro de Excel/PDF con su propia hoja de Comprobantes (el
-    total netea las notas de crédito). Sin Historia, Ajustar, Cerrar
-    diferencia ni registrar: son movimientos (B5b). Los textos del saldo a
+    total netea las notas de crédito). Sin "Historia" todavía:
+    `armarHistoriaComprobante` es de InformeLiq. Los textos del saldo a
     favor dicen "del proveedor" (`presentarSaldo` y `etiquetaSaldoAFavor`
     con la contraparte); para las tres entidades no cambian.
+- **Pagos y cobros a un proveedor externo** (B5b; spec §10.2, §10.5, PE-14).
+  - **El tipo de movimiento lo decide el gesto.** En su cuenta y en su fila de
+    Cuentas van los dos: "Registrar pago" (la prima del seguro) y "Registrar
+    cobro" (nos paga una indemnización), sea cual sea el lado de la cuenta.
+    `RegistrarMovimientoComponent` respeta el `lado` que le pasan para un
+    proveedor externo; para las tres entidades del informe, con `cuenta`,
+    sigue mandando el lado de la cuenta. `armarOpciones` suma los
+    proveedores externos activos de los dos lados ("Nuevo cobro/pago").
+  - **La colección del documento sale de la contraparte**
+    (`tipoDocumentoDeContraparte`): una cuenta tiene documentos de una sola
+    colección. Por eso `ImputacionSolicitada` es `{ idDocumento, importe }`
+    (antes `idInfLiq`: el nombre mentía para un comprobante).
+  - **Los modales** (registrar, imputar saldo, ajuste) listan los documentos
+    abiertos con `documentosAbiertosDe` (`documentos-imputables.util`):
+    informes facturados con saldo o comprobantes vigentes con saldo
+    (`observarComprobantesAbiertos`), con número legible, fecha, período y
+    saldo. Registrar e imputar saldo listan sólo los del sentido del
+    movimiento (un pago, egresos); el ajuste, todos.
+  - **En el servicio, un solo camino por documento:** `leerDocumento` (la
+    colección según la contraparte) e `imputarDocumento`, el ÚNICO que mueve
+    el saldo al imputar: `aplicarImporte` para el informe,
+    `aplicarImporteComprobante` para el comprobante (los dos rechazan dejarlo
+    negativo). `validarDocumentoImputable` (B5a) no se rehízo: el camino lo
+    atraviesa en registrar, ajuste e imputar saldo. La imputación a un
+    comprobante (`armarImputacionComprobante`) guarda su número legible
+    (`numeroDeDocumento`), su período 'YYYY-MM' y su fecha como fecha de
+    factura, que es lo que lee el Recibo.
+  - **Motivos de ajuste por el LADO de la cuenta** (`DatosAjusteFin.lado`, que
+    pone quien abre el ajuste con `ladoDeCuenta`; no se persiste):
+    incobrable sólo del lado que cobra; bonificación, redondeo y otro de los
+    dos lados. Para las tres entidades da lo mismo que antes, mensaje
+    incluido. La transacción además exige que un incobrable vaya sobre un
+    documento **ingreso**.
+  - **El Mayor orienta el ajuste por sus documentos:** baja lo del lado (haber)
+    y sube lo del contrario (debe: ajustar una nota de crédito en una cuenta a
+    pagar sube lo que le debemos), con el sentido de cada comprobante tomado
+    de los de la cuenta. Para informes, al haber como siempre.
+  - **Cerrar saldo y devolución** funcionan igual sobre un proveedor externo,
+    por el tipo del movimiento, en los dos sentidos.
+  - **La identidad del snapshot es la razón social**, y la cuenta muestra el
+    nombre comercial: al crear un movimiento o un ajuste desde la cuenta se
+    lee la entidad una vez (`obtenerEntidad`, que ahora devuelve
+    `razonSocial`), como `armarOpciones` usa la entidad viva. **El Recibo /
+    Orden de pago lee sólo el snapshot** del movimiento (PE-11): razón
+    social, CUIT y las imputaciones. Sus textos dicen "del proveedor" en vez
+    de "del cliente" y "futuros comprobantes" en vez de "futuras
+    liquidaciones" para un proveedor externo.
   - `obtenerEntidad` pasó a mapeo explícito por tipo (las cuatro colecciones;
     un tipo desconocido falla visible): antes cualquier tipo que no fuera
     cliente ni chofer caía a `proveedores`. `ETIQUETA_TIPO_ENTIDAD` se
@@ -263,8 +312,8 @@ y `g1…g4b`.
 - **Proveedores externos** (`proveedoresExternos`, `interfaces/proveedor-externo.ts`;
   B3, §6.1 de la spec). La contraparte que no es cliente, chofer ni proveedor de
   choferes. Es una contraparte de Finanzas desde B5a (`'proveedorExterno'` en
-  `TipoContraparteFin`) y tiene cuenta desde B6, armada con sus comprobantes;
-  todavía no aparece en registrar un movimiento (B5b).
+  `TipoContraparteFin`), tiene cuenta desde B6 y se le paga y nos paga desde
+  B5b (ver "Pagos y cobros a un proveedor externo").
   - Campos: `nombreComercial` (como lo conoce el usuario) y `razonSocial` (la de
     la factura) separados a propósito; `cuit` **opcional** (`number | null`: a
     algunos se les paga sin factura y se cargan igual; dígito verificador y
@@ -331,11 +380,9 @@ y `g1…g4b`.
     `COLECCIONES_REGISTRO_LOG`; fuera de `LimpiezaDemoService`.
 - **Comprobantes externos** (`comprobantesExternos`, `interfaces/comprobante-externo.ts`;
   B4a, §6.2 y §6.3 de la spec). **La deuda, no la plata:** ocupa el lugar del
-  `InformeLiqNuevo`; el pago va a ser un `MovimientoFin` (B5). **Todavía no se
-  paga:** desde B5a el modelo lo admite (`TipoDocumentoImputable`,
-  `TipoContraparteFin`, la rama de `validarDocumentoImputable` y la de `anular`),
-  pero ninguna pantalla lo ofrece: `armarOpciones` no lo conoce y nada lista
-  comprobantes abiertos para pagarlos (B5b). Pantalla: B4b (abajo, "Pantalla").
+  `InformeLiqNuevo`; el pago es un `MovimientoFin` (B5b: "Pagos y cobros a un
+  proveedor externo"). Es pagable desde que se carga, sin puerta de
+  `'facturado'`. Pantalla: B4b (abajo, "Pantalla").
   - **Lo carga una persona, no lo calcula la app (PE-3).** De ahí:
     - `puntoVenta` y `numero` son los del proveedor, tal cual: `NumeradorService`
       no interviene. **Van en dos campos** porque es la identidad canónica de un
@@ -403,8 +450,8 @@ y `g1…g4b`.
     negativo:** el total es > 0, una edición que cambia valores lo reinicia
     (y con importes aplicados no se pueden cambiar), y lo único que lo mueve
     es `aplicarImporteComprobante`, que rechaza dejarlo negativo. De eso
-    depende la consulta `saldo > 0` de las cuentas: B5b tiene que imputar por
-    esa función.
+    depende la consulta `saldo > 0` de las cuentas, y B5b imputa por esa
+    función (`imputarDocumento`).
   - **Estados: `'vigente' | 'anulado'`.** Sin borrador, emitido, revertido ni
     papelera. **La puerta de `'facturado'` no aplica:** el comprobante es la
     factura: la rama `'comprobanteExterno'` de `validarDocumentoImputable`
@@ -515,10 +562,10 @@ y `g1…g4b`.
 ### Gestos (`MovimientoFinService`; cada uno en `commitEnTransaccion` con su log)
 | Gesto | Qué hace | Log |
 |---|---|---|
-| `registrar` | Cobro (cliente) o pago (chofer/proveedor): numerador + InformeLiq **facturados** imputados (`totalCobrado`, saldo, estado) + movimiento; anticipo/préstamo sin imputar | COBRAR / PAGAR |
+| `registrar` | Cobro (cliente) o pago (chofer/proveedor); a un proveedor externo, cualquiera de los dos (B5b): numerador + documentos imputados (InformeLiq **facturados**: `totalCobrado`; comprobantes externos vigentes: `totalPagado`) + movimiento; anticipo/préstamo sin imputar | COBRAR / PAGAR |
 | `anular(id, motivo)` | Devuelve lo imputado a cada informe (`totalCobrado` / `totalAjustado`) y a cada comprobante externo (`totalPagado` / `totalAjustado`, B5a) y quita espejos; bloqueado si el movimiento tiene compensaciones aplicadas o espejos | ANULAR |
-| `imputarSaldo` | Aplica `sinImputar` a comprobantes facturados (origen 'saldo') | IMPUTAR |
-| `registrarAjuste` | AJ sobre comprobantes facturados: incobrable (solo clientes, saldo completo → 'incobrable'), bonificación, redondeo (≤ $ 1.000, acción rápida "Cerrar diferencia"), otro (con observación) | AJUSTAR |
+| `imputarSaldo` | Aplica `sinImputar` a documentos abiertos de la entidad: informes facturados o comprobantes externos (origen 'saldo') | IMPUTAR |
+| `registrarAjuste` | AJ sobre documentos abiertos: incobrable (sólo del lado que cobra y sobre un documento ingreso, saldo completo → 'incobrable'), bonificación, redondeo (≤ $ 1.000, acción rápida "Cerrar diferencia"), otro (con observación) | AJUSTAR |
 | `cerrarSaldo` / `registrarDevolucion` | Saldo sin imputar que no se va a aplicar: AJ (incobrable / redondeo / otro) o devolución en sentido inverso (OPG a un cliente, RC de un chofer/proveedor) | AJUSTAR / PAGAR / COBRAR |
 | Recibo / Orden de pago | PDF (`ReciboPdfService`, jsPDF): datos de la empresa, monto en letras, medios, aplicado a, saldo a cuenta, firma, marca ANULADO | REIMPRIMIR |
 

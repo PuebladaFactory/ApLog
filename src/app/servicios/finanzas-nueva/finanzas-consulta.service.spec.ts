@@ -52,10 +52,14 @@ describe('FinanzasConsultaService (B6)', () => {
   describe('obtenerEntidad: mapeo explícito por tipo', () => {
 
     it('resuelve cada tipo contra su propia colección', async () => {
-      expect(await servicio.obtenerEntidad('chofer', 'h1')).toEqual({ nombre: 'Pérez Juan', cuit: 20111111112, activo: true });
-      expect(await servicio.obtenerEntidad('cliente', 'c1')).toEqual({ nombre: 'Cliente SA', cuit: 30111111118, activo: true });
-      expect(await servicio.obtenerEntidad('proveedor', 'p1')).toEqual({ nombre: 'Proveedor SRL', cuit: 30222222229, activo: false });
-      expect(await servicio.obtenerEntidad('proveedorExterno', 'x1')).toEqual({ nombre: 'YPF', cuit: 30546689979, activo: true });
+      expect(await servicio.obtenerEntidad('chofer', 'h1')).toEqual({ nombre: 'Pérez Juan', razonSocial: 'Pérez Juan', cuit: 20111111112, activo: true });
+      expect(await servicio.obtenerEntidad('cliente', 'c1')).toEqual({ nombre: 'Cliente SA', razonSocial: 'Cliente SA', cuit: 30111111118, activo: true });
+      expect(await servicio.obtenerEntidad('proveedor', 'p1')).toEqual({
+        nombre: 'Proveedor SRL', razonSocial: 'Proveedor SRL', cuit: 30222222229, activo: false,
+      });
+      expect(await servicio.obtenerEntidad('proveedorExterno', 'x1')).toEqual({
+        nombre: 'YPF', razonSocial: 'YPF S.A.', cuit: 30546689979, activo: true,
+      });
       expect(leidos).toEqual(['choferes/h1', 'clientes/c1', 'proveedores/p1', 'proveedoresExternos/x1']);
     });
 

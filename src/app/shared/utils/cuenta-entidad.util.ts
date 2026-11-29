@@ -6,7 +6,7 @@ import { MovimientoFin, SentidoFin, TipoContraparteFin } from 'src/app/interface
 import { numeroLegible } from 'src/app/shared/utils/comprobante-externo-form.util';
 import {
   DocumentoConSaldo, LadoCuenta, documentoDeComprobante, documentoDeInforme, fechaBaseAntiguedad, ladoDeCuenta,
-  signoEnCuenta,
+  sentidoDeLado, signoEnCuenta,
 } from 'src/app/shared/utils/cuentas-finanzas.util';
 import {
   esDevolucion, esSobreSaldo, mismoDocumento, movimientoOrigenDe, sentidoDeMovimiento,
@@ -302,9 +302,12 @@ type MovimientoConId = MovimientoFin & { idMovimiento: string };
  *  - Cobro / pago / anticipo VIGENTE: por su total, a su fecha; al haber si
  *    su sentido es el del lado (un cobro en una cuenta que cobra) y al debe
  *    si es el contrario (una devolución, F7b).
- *  - Ajuste VIGENTE: al haber, salvo un cierre de saldo, que va al debe. El
- *    ajuste no tiene sentido propio y el movimiento no guarda el de sus
- *    documentos; el de un proveedor externo queda abierto hasta B5b.
+ *  - Ajuste VIGENTE: no tiene sentido propio, toma el de los documentos que
+ *    imputa (B5b): baja lo del lado de la cuenta (haber) y sube lo del
+ *    contrario (debe; ajustar una nota de crédito en una cuenta a pagar sube
+ *    lo que le debemos). El sentido de un comprobante externo sale de
+ *    `comprobantes`, que son los de la cuenta; un InformeLiq siempre es del
+ *    lado de su cuenta. Un cierre de saldo va al debe.
  *  - Borradores, revertidos, anulados y movimientos anulados no entran.
  *  Para las tres entidades del informe cada línea cae donde caía siempre.
  *  Saldo final = saldo total de la cuenta (resumirCuentaEntidad).
@@ -324,6 +327,7 @@ export function armarMayor(
   /** Un documento sube el saldo del lado (debe) o lo baja (haber). */
   const columna = (sentido: SentidoFin, total: number) =>
     signoEnCuenta(sentido, lado) === 1 ? { debe: total, haber: 0 } : { debe: 0, haber: total };
+  const sentidoComprobante = new Map(comprobantes.map(c => [c.idComprobante, c.sentido]));
 
   for (const liq of informes) {
     if (liq.estado !== 'emitido' && liq.estado !== 'facturado') continue;
@@ -365,7 +369,10 @@ export function armarMayor(
     // entidad deja de tener saldo a favor / anticipo —: van al debe. La
     // devolución lo hace por su sentido, contrario al del lado.
     const sobreSaldo = esSobreSaldo(m);
-    const baja = m.tipo === 'ajuste' ? !sobreSaldo : signoEnCuenta(sentidoDeMovimiento(m.tipo), lado) === 1;
+    // Lo que el movimiento baja del saldo del lado (negativo: lo sube).
+    const neto = m.tipo !== 'ajuste'
+      ? signoEnCuenta(sentidoDeMovimiento(m.tipo), lado) * redondear2(m.total)
+      : sobreSaldo ? -redondear2(m.total) : netoDeAjuste(m, sentidoComprobante, lado);
     const origen = movimientoOrigenDe(m);
     const detalle = m.tipo === 'ajuste'
       ? `Ajuste${m.motivoAjuste ? ` (${ETIQUETA_MOTIVO_MAYOR[m.motivoAjuste] ?? m.motivoAjuste})` : ''}` +
@@ -377,7 +384,7 @@ export function armarMayor(
     base.push({
       fecha: m.fecha, orden: 2, tipo: m.tipo, concepto: esDevolucion(m) ? 'devolucion' : m.concepto,
       referencia: m.numero, detalle,
-      debe: baja ? 0 : redondear2(m.total), haber: baja ? redondear2(m.total) : 0,
+      debe: neto < 0 ? -neto : 0, haber: neto > 0 ? neto : 0,
       informativa: false, sinFacturar: false,
       idInfLiq: null, idMovimiento: m.idMovimiento, idComprobante: null,
     });
@@ -408,6 +415,19 @@ export function armarMayor(
     totalHaber,
     saldoFinal: redondear2(saldoAnterior + totalDebe - totalHaber),
   };
+}
+
+/** Lo que un ajuste baja del saldo del lado de la cuenta, imputación por
+ *  imputación: la de un documento del lado baja (+), la de uno del sentido
+ *  contrario sube (−). Un InformeLiq es siempre del lado de su cuenta; un
+ *  comprobante externo que no esté entre los de la cuenta cuenta como del
+ *  lado. Con todas del lado da el total del ajuste, como antes de B5b. */
+function netoDeAjuste(m: MovimientoFin, sentidoComprobante: Map<string, SentidoFin>, lado: LadoCuenta): number {
+  const signos = (m.imputaciones ?? []).map(i => (i.documento.tipo === 'comprobanteExterno'
+    ? signoEnCuenta(sentidoComprobante.get(i.documento.id) ?? sentidoDeLado(lado), lado)
+    : 1));
+  if (signos.every(s => s === 1)) return redondear2(m.total);
+  return redondear2((m.imputaciones ?? []).reduce((a, i, k) => a + signos[k] * i.importe, 0));
 }
 
 function compensacionesDeLiq(liq: InformeLiqNuevo): NonNullable<InformeLiqNuevo['compensaciones']> {

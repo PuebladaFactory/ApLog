@@ -2,7 +2,7 @@
   <div>
     <h4 class="modal-title">Saldo sin imputar — {{ etiquetaTipo[m.tipo] }} {{ m.numero }}</h4>
     <div class="text-muted">
-      <span class="text-capitalize">{{ m.entidad.tipo }}</span> {{ m.entidad.razonSocial }} — CUIT {{ m.entidad.cuit }}
+      <span>{{ etiquetaEntidad[m.entidad.tipo] }}</span> {{ m.entidad.razonSocial }} — CUIT {{ m.entidad.cuit }}
     </div>
   </div>
   <button type="button" class="btn-close" [disabled]="guardando" (click)="cancelar()"></button>
@@ -38,7 +38,7 @@
   @if (modo === 'cerrar') {
     <p class="text-muted small">
       Un ajuste (AJ) da por terminado el saldo sin que se mueva plata:
-      {{ esLadoCobrar ? 'el cliente no va a usar su saldo a favor.' : 'el anticipo o préstamo no se va a recuperar.' }}
+      {{ esLadoCobrar ? (esExterna ? 'el proveedor no va a usar su saldo a favor.' : 'el cliente no va a usar su saldo a favor.') : 'el anticipo o préstamo no se va a recuperar.' }}
     </p>
     <div class="row g-3">
       <div class="col-md-4">

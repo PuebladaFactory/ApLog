@@ -145,7 +145,7 @@ describe('Finanzas — no regresión del ensanche (B5a)', () => {
 
     it(`${tipo}: el tipo de movimiento que arma RegistrarMovimientoComponent (sale del lado, no de la contraparte)`, () => {
       const c = new RegistrarMovimientoComponent(
-        null as never, null as never, null as never, null as never, null as never, null as never, null as never,
+        null as never, null as never, null as never, null as never, null as never, null as never, null as never, null as never,
       );
       c.lado = esperado.lado;
       c.entidad = entidadDe(tipo);
@@ -178,8 +178,9 @@ describe('Finanzas — no regresión del ensanche (B5a)', () => {
 
     it(`${tipo}: los motivos de validarDatosAjuste (incobrable sólo del lado que cobra)`, () => {
       const datos = (motivo: MotivoAjusteElegible): DatosAjusteFin => normalizarDatosAjuste({
-        entidad: { tipo, id: 'e1', razonSocial: 'X', cuit: 0 }, fecha: '2026-11-10', motivo,
-        imputaciones: [{ idInfLiq: 'i1', importe: 10 }], observaciones: 'obs',
+        // El lado de la cuenta (ladoDeCuenta): para las tres entidades, el de siempre.
+        entidad: { tipo, id: 'e1', razonSocial: 'X', cuit: 0 }, lado: esperado.lado, fecha: '2026-11-10', motivo,
+        imputaciones: [{ idDocumento: 'i1', importe: 10 }], observaciones: 'obs',
       });
       for (const motivo of ['incobrable', 'bonificacion', 'redondeo', 'otro'] as const) {
         const error = validarDatosAjuste(datos(motivo), '2026-11-20');
@@ -227,7 +228,7 @@ describe('Finanzas — no regresión del ensanche (B5a)', () => {
     // Un cobro a un proveedor externo (le devuelve plata a la empresa por una
     // nota de crédito): con el sentido deducido de la contraparte saldría pago.
     const c = new RegistrarMovimientoComponent(
-      null as never, null as never, null as never, null as never, null as never, null as never, null as never,
+      null as never, null as never, null as never, null as never, null as never, null as never, null as never, null as never,
     );
     c.entidad = entidadDe('proveedorExterno');
     c.lado = 'cobrar';

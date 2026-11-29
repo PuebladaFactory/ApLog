@@ -6,7 +6,7 @@ import {
 import {
   DocumentoConDeuda, ReversionDocumento, acumuladoComprobanteDeMovimiento, esDocumentoConDeuda, mismoDocumento,
   quitarImputacionesDe, repartirReversiones, reversionesDe, sentidoDeDocumento, sentidoDeMovimiento,
-  tipoMovimientoPara, validarDocumentoImputable,
+  normalizarDatosAjuste, tipoMovimientoPara, validarDatosAjuste, validarDocumentoImputable,
 } from './movimiento-fin.util';
 
 describe('movimiento-fin.util — tipoMovimientoPara', () => {
@@ -286,5 +286,41 @@ describe('movimiento-fin.util — validarDocumentoImputable, rama comprobanteExt
     expect(() => validarDocumentoImputable(comprobante('ingreso'), 'cobro', externo)).not.toThrow();
     expect(() => validarDocumentoImputable(comprobante('ingreso'), 'ajuste', externo)).not.toThrow();
     expect(() => validarDocumentoImputable(comprobante('egreso'), 'ajuste', externo)).not.toThrow();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Los motivos de ajuste salen del LADO de la cuenta, no del tipo (B5b)
+// ---------------------------------------------------------------------------
+
+describe('movimiento-fin.util — motivos de ajuste por lado de la cuenta, para las cuatro contrapartes', () => {
+
+  function ajuste(tipo: EntidadMovimientoFin['tipo'], lado: 'cobrar' | 'pagar', motivo: 'incobrable' | 'bonificacion') {
+    return normalizarDatosAjuste({
+      entidad: entidad(tipo, 'e1'), lado, fecha: '2026-11-10', motivo,
+      imputaciones: [{ idDocumento: 'd1', importe: 10 }], observaciones: '',
+    });
+  }
+
+  const casos: [EntidadMovimientoFin['tipo'], 'cobrar' | 'pagar'][] = [
+    ['cliente', 'cobrar'], ['chofer', 'pagar'], ['proveedor', 'pagar'],
+    // El proveedor externo puede estar de los dos lados (una nota de crédito que da vuelta la cuenta).
+    ['proveedorExterno', 'pagar'], ['proveedorExterno', 'cobrar'],
+  ];
+
+  casos.forEach(([tipo, lado]) => {
+    it(`${tipo} del lado ${lado}: incobrable ${lado === 'cobrar' ? 'sí' : 'no'}; bonificación siempre`, () => {
+      expect(validarDatosAjuste(ajuste(tipo, lado, 'bonificacion'), '2026-11-20')).toBeNull();
+      const incobrable = validarDatosAjuste(ajuste(tipo, lado, 'incobrable'), '2026-11-20');
+      if (lado === 'cobrar') expect(incobrable).toBeNull();
+      else expect(incobrable).toMatch(/Incobrable es solo/);
+    });
+  });
+
+  it('las tres entidades viejas conservan su mensaje de siempre', () => {
+    expect(validarDatosAjuste(ajuste('chofer', 'pagar', 'incobrable'), '2026-11-20'))
+      .toBe('Incobrable es solo para clientes (lo que nos deben).');
+    expect(validarDatosAjuste(ajuste('proveedorExterno', 'pagar', 'incobrable'), '2026-11-20'))
+      .toBe('Incobrable es solo del lado que cobra (lo que nos deben).');
   });
 });

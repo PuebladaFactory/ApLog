@@ -190,35 +190,36 @@ export class FinanzasConsultaService {
    *  cuenta que todavía no tiene documentos ni movimientos. null si el
    *  documento no existe. Mapeo explícito por tipo (B6): antes cualquier tipo
    *  que no fuera cliente ni chofer caía a `proveedores` por el else de un
-   *  ternario; un tipo desconocido ahora falla visible. */
+   *  ternario; un tipo desconocido ahora falla visible. `razonSocial` (B5b): la
+   *  que guarda el snapshot de un movimiento; difiere de `nombre` sólo en el
+   *  proveedor externo, que se muestra por su nombre comercial. */
   async obtenerEntidad(
     tipo: TipoContraparteFin,
     id: string,
-  ): Promise<{ nombre: string; cuit: number | null; activo: boolean } | null> {
+  ): Promise<{ nombre: string; razonSocial: string; cuit: number | null; activo: boolean } | null> {
     switch (tipo) {
       case 'chofer': {
         const c = await this.db.getById<Chofer>('choferes', id);
         if (!c) return null;
-        return {
-          nombre: `${c.datosPersonales?.apellido ?? ''} ${c.datosPersonales?.nombre ?? ''}`.trim(),
-          cuit: c.datosPersonales?.cuit ?? null,
-          activo: c.activo !== false,
-        };
+        const nombre = `${c.datosPersonales?.apellido ?? ''} ${c.datosPersonales?.nombre ?? ''}`.trim();
+        return { nombre, razonSocial: nombre, cuit: c.datosPersonales?.cuit ?? null, activo: c.activo !== false };
       }
       case 'cliente': {
         const e = await this.db.getById<Cliente>('clientes', id);
         if (!e) return null;
-        return { nombre: e.razonSocial ?? '', cuit: e.cuit ?? null, activo: e.activo !== false };
+        return { nombre: e.razonSocial ?? '', razonSocial: e.razonSocial ?? '', cuit: e.cuit ?? null, activo: e.activo !== false };
       }
       case 'proveedor': {
         const e = await this.db.getById<Proveedor>('proveedores', id);
         if (!e) return null;
-        return { nombre: e.razonSocial ?? '', cuit: e.cuit ?? null, activo: e.activo !== false };
+        return { nombre: e.razonSocial ?? '', razonSocial: e.razonSocial ?? '', cuit: e.cuit ?? null, activo: e.activo !== false };
       }
       case 'proveedorExterno': {
         const e = await this.db.getById<ProveedorExterno>('proveedoresExternos', id);
         if (!e) return null;
-        return { nombre: e.nombreComercial ?? '', cuit: e.cuit ?? null, activo: e.activo !== false };
+        return {
+          nombre: e.nombreComercial ?? '', razonSocial: e.razonSocial ?? '', cuit: e.cuit ?? null, activo: e.activo !== false,
+        };
       }
       default: {
         const desconocido: never = tipo;

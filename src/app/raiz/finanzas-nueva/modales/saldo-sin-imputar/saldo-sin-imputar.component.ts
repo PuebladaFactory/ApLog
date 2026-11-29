@@ -6,7 +6,9 @@ import { MedioMovimientoFin, MovimientoFin, PREFIJO_MOVIMIENTO_FIN, TipoMedioFin
 import { toISODateString } from 'src/app/servicios/fechas/date-range.service';
 import { MovimientoFinService } from 'src/app/servicios/finanzas-nueva/movimiento-fin.service';
 import { ladoDe } from 'src/app/shared/utils/cuentas-finanzas.util';
+import { ETIQUETA_TIPO_ENTIDAD } from 'src/app/shared/utils/exportacion-finanzas.util';
 import { fechaComprobanteLegible } from 'src/app/shared/utils/factura-electronica.util';
+import { esEntidadLiq } from 'src/app/shared/utils/finanzas.util';
 import {
   DatosCierreSaldo, DatosDevolucion, ETIQUETA_MEDIO, ETIQUETA_MOTIVO_AJUSTE, ETIQUETA_TIPO_MOVIMIENTO,
   MotivoCierreSaldo, UMBRAL_CERRAR_DIFERENCIA, etiquetaConceptoMovimiento, motivosCierrePara,
@@ -41,6 +43,7 @@ export class SaldoSinImputarComponent implements OnInit {
   readonly etiquetaTipo = ETIQUETA_TIPO_MOVIMIENTO;
   readonly etiquetaMotivo = ETIQUETA_MOTIVO_AJUSTE;
   readonly etiquetaMedio = ETIQUETA_MEDIO;
+  readonly etiquetaEntidad = ETIQUETA_TIPO_ENTIDAD;
   readonly umbralRedondeo = UMBRAL_CERRAR_DIFERENCIA;
   readonly tiposMedio: TipoMedioFin[] = ['transferencia', 'efectivo', 'cheque', 'echeq', 'otro'];
 
@@ -90,12 +93,19 @@ export class SaldoSinImputarComponent implements OnInit {
     return tipo !== 'ajuste' && ladoDe(sentidoDeMovimiento(tipo)) === 'cobrar';
   }
 
+  /** El movimiento es de un proveedor externo (B5b): cambia a quién se le
+   *  nombra en los textos; el cierre y la devolución funcionan igual, por el
+   *  tipo del movimiento, en los dos sentidos. */
+  get esExterna(): boolean {
+    return !esEntidadLiq(this.movimiento.entidad.tipo);
+  }
+
   /** "un PAGO (OPG) al cliente" / "un COBRO (RC) del chofer". */
   get textoDevolucion(): string {
     const tipo = tipoDevolucionDe(this.movimiento.tipo);
     return tipo === 'pago'
-      ? `un PAGO (${PREFIJO_MOVIMIENTO_FIN.pago}) al cliente: le devolvemos lo que pagó de más`
-      : `un COBRO (${PREFIJO_MOVIMIENTO_FIN.cobro}) del ${this.movimiento.entidad.tipo}: nos devuelve lo que le adelantamos`;
+      ? `un PAGO (${PREFIJO_MOVIMIENTO_FIN.pago}) ${this.esExterna ? 'al proveedor' : 'al cliente'}: le devolvemos lo que pagó de más`
+      : `un COBRO (${PREFIJO_MOVIMIENTO_FIN.cobro}) del ${this.esExterna ? 'proveedor externo' : this.movimiento.entidad.tipo}: nos devuelve lo que le adelantamos`;
   }
 
   get conBanco(): boolean {

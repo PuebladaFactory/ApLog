@@ -1,8 +1,11 @@
 import { Injectable, inject } from '@angular/core';
+import { Transaction } from '@angular/fire/firestore';
 import { Anulacion } from 'src/app/interfaces/anulacion';
 import { ComprobanteExterno } from 'src/app/interfaces/comprobante-externo';
 import { InformeLiqNuevo } from 'src/app/interfaces/informe-liq-nuevo';
-import { ImputacionFin, MovimientoFin } from 'src/app/interfaces/movimiento-fin';
+import {
+  EntidadMovimientoFin, ImputacionFin, MovimientoFin, OrigenImputacionFin, TipoMovimientoFin,
+} from 'src/app/interfaces/movimiento-fin';
 import { Resultado } from 'src/app/interfaces/resultado';
 import { DbFirestoreService, EscrituraBatch } from 'src/app/servicios/database/db-firestore.service';
 import { toISODateString } from 'src/app/servicios/fechas/date-range.service';
@@ -15,14 +18,15 @@ import {
   aplicarImporte, estadoFinancieroDe, normalizarValoresFinancieros, redondear2, totalMedios,
 } from 'src/app/shared/utils/finanzas.util';
 import {
-  DatosAjusteFin, DatosCierreSaldo, DatosDevolucion, DatosMovimientoFin, ETIQUETA_MOTIVO_AJUSTE, ETIQUETA_TIPO_MOVIMIENTO,
-  ImputacionSolicitada, acumuladoComprobanteDeMovimiento, acumularImputaciones, acumuladoDeMovimiento, armarAjuste,
-  armarCierreSaldo, armarDevolucion,
-  armarImputacion, armarMovimiento, imputacionSobreMovimiento, normalizarCierreSaldo, normalizarDatosAjuste,
+  DatosAjusteFin, DatosCierreSaldo, DatosDevolucion, DatosMovimientoFin, DocumentoConDeuda, ETIQUETA_MOTIVO_AJUSTE,
+  ETIQUETA_TIPO_MOVIMIENTO, ImputacionSolicitada, acumuladoComprobanteDeMovimiento, acumularImputaciones,
+  acumuladoDeMovimiento, armarAjuste, armarCierreSaldo, armarDevolucion, armarImputacionComprobante,
+  armarImputacion, armarMovimiento, imputacionSobreMovimiento, normalizarCierreSaldo, normalizarDatosAjuste, numeroDeDocumento,
   normalizarDatosMovimiento, normalizarDevolucion, normalizarSolicitudes, quitarImputacionesDe, repartirReversiones,
   reversionesDe,
-  tipoDevolucionDe, validarAnulable, validarCierreSaldo, validarDatosAjuste, validarDatosMovimiento,
-  validarDevolucion, validarDocumentoImputable, validarImporteAjuste, validarImputacionSaldo,
+  sentidoDeDocumento, tipoDevolucionDe, tipoDocumentoDeContraparte, validarAnulable, validarCierreSaldo,
+  validarDatosAjuste, validarDatosMovimiento, validarDevolucion, validarDocumentoImputable, validarImporteAjuste,
+  validarImputacionSaldo,
 } from 'src/app/shared/utils/movimiento-fin.util';
 
 export interface ResultadoMovimientoFin {
@@ -79,22 +83,17 @@ export class MovimientoFinService {
         const n = await this.numerador.leerProximoNumeroMovimientoFin(tx, datos.tipo);
         const leidos = await Promise.all(datos.imputaciones.map(async imp => ({
           imp,
-          liq: await this.db.leerEnTransaccion<InformeLiqNuevo>(tx, this.COL_LIQ, imp.idInfLiq),
+          doc: await this.leerDocumento(tx, datos.entidad, imp.idDocumento),
         })));
         // — fin de lecturas —
 
         escrituras.push(n.escritura);
         const imputaciones: ImputacionFin[] = [];
-        for (const { imp, liq } of leidos) {
-          if (!liq) throw new Error(`No existe el informe de liquidación ${imp.idInfLiq}.`);
-          validarDocumentoImputable({ tipo: 'informeLiq', id: imp.idInfLiq, liq }, datos.tipo, datos.entidad);
-          const vfAntes = normalizarValoresFinancieros(liq.valoresFinancieros, liq.valores.total);
-          const vf = aplicarImporte(vfAntes, 'totalCobrado', imp.importe);   // tira Error si supera el saldo
-          imputaciones.push(armarImputacion(liq, imp.idInfLiq, vfAntes, imp.importe, datos.fecha, 'directa'));
-          this.informeLiqServ.agregarEscrituraInformeLiqParcial(escrituras, imp.idInfLiq, {
-            valoresFinancieros: vf,
-            estadoFinanciero: estadoFinancieroDe(vf, liq.estadoFinanciero),
-          });
+        for (const { imp, doc } of leidos) {
+          if (!doc) throw new Error(this.noExiste(datos.entidad, imp.idDocumento));
+          validarDocumentoImputable(doc, datos.tipo, datos.entidad);
+          // tira Error si supera el saldo
+          imputaciones.push(this.imputarDocumento(escrituras, doc, datos.tipo, imp.importe, datos.fecha, 'directa'));
         }
 
         const movimiento = armarMovimiento({ datos, numero: n.numero, fechaRegistro, usuario, imputaciones });
@@ -150,24 +149,27 @@ export class MovimientoFinService {
         const n = await this.numerador.leerProximoNumeroMovimientoFin(tx, 'ajuste');
         const leidos = await Promise.all(datos.imputaciones.map(async imp => ({
           imp,
-          liq: await this.db.leerEnTransaccion<InformeLiqNuevo>(tx, this.COL_LIQ, imp.idInfLiq),
+          doc: await this.leerDocumento(tx, datos.entidad, imp.idDocumento),
         })));
         // — fin de lecturas —
 
         escrituras.push(n.escritura);
         const imputaciones: ImputacionFin[] = [];
-        for (const { imp, liq } of leidos) {
-          if (!liq) throw new Error(`No existe el informe de liquidación ${imp.idInfLiq}.`);
-          validarDocumentoImputable({ tipo: 'informeLiq', id: imp.idInfLiq, liq }, 'ajuste', datos.entidad);
-          const vfAntes = normalizarValoresFinancieros(liq.valoresFinancieros, liq.valores.total);
-          const errorImporte = validarImporteAjuste(datos.motivo, vfAntes.saldo, imp.importe, liq.numeroInterno ?? imp.idInfLiq);
+        for (const { imp, doc } of leidos) {
+          if (!doc) throw new Error(this.noExiste(datos.entidad, imp.idDocumento));
+          validarDocumentoImputable(doc, 'ajuste', datos.entidad);
+          // B5b: un incobrable es plata que no vamos a cobrar — sólo sobre un
+          // documento ingreso, sea cual sea el lado que declaró el caller.
+          if (datos.motivo === 'incobrable' && sentidoDeDocumento(doc) !== 'ingreso') {
+            throw new Error(`${this.saldoDocumento(doc).numero} es un egreso: un incobrable sólo va sobre lo que nos deben.`);
+          }
+          const { saldo, numero } = this.saldoDocumento(doc);
+          const errorImporte = validarImporteAjuste(datos.motivo, saldo, imp.importe, numero);
           if (errorImporte) throw new Error(errorImporte);
-          const vf = aplicarImporte(vfAntes, 'totalAjustado', imp.importe);   // tira Error si supera el saldo
-          imputaciones.push(armarImputacion(liq, imp.idInfLiq, vfAntes, imp.importe, datos.fecha, 'directa'));
-          this.informeLiqServ.agregarEscrituraInformeLiqParcial(escrituras, imp.idInfLiq, {
-            valoresFinancieros: vf,
-            estadoFinanciero: datos.motivo === 'incobrable' ? 'incobrable' : estadoFinancieroDe(vf, liq.estadoFinanciero),
-          });
+          // tira Error si supera el saldo
+          imputaciones.push(this.imputarDocumento(
+            escrituras, doc, 'ajuste', imp.importe, datos.fecha, 'directa', datos.motivo === 'incobrable',
+          ));
         }
 
         const ajuste = armarAjuste({ datos, numero: n.numero, fechaRegistro, usuario, imputaciones });
@@ -460,22 +462,17 @@ export class MovimientoFinService {
 
           const leidos = await Promise.all(pedidas.map(async imp => ({
             imp,
-            liq: await this.db.leerEnTransaccion<InformeLiqNuevo>(tx, this.COL_LIQ, imp.idInfLiq),
+            doc: await this.leerDocumento(tx, mov.entidad, imp.idDocumento),
           })));
           // — fin de lecturas —
 
           const escrituras: EscrituraBatch[] = [];
           const nuevas: ImputacionFin[] = [];
-          for (const { imp, liq } of leidos) {
-            if (!liq) throw new Error(`No existe el informe de liquidación ${imp.idInfLiq}.`);
-            validarDocumentoImputable({ tipo: 'informeLiq', id: imp.idInfLiq, liq }, mov.tipo, mov.entidad);
-            const vfAntes = normalizarValoresFinancieros(liq.valoresFinancieros, liq.valores.total);
-            const vf = aplicarImporte(vfAntes, 'totalCobrado', imp.importe);   // tira Error si supera el saldo
-            nuevas.push(armarImputacion(liq, imp.idInfLiq, vfAntes, imp.importe, fecha, 'saldo'));
-            this.informeLiqServ.agregarEscrituraInformeLiqParcial(escrituras, imp.idInfLiq, {
-              valoresFinancieros: vf,
-              estadoFinanciero: estadoFinancieroDe(vf, liq.estadoFinanciero),
-            });
+          for (const { imp, doc } of leidos) {
+            if (!doc) throw new Error(this.noExiste(mov.entidad, imp.idDocumento));
+            validarDocumentoImputable(doc, mov.tipo, mov.entidad);
+            // tira Error si supera el saldo
+            nuevas.push(this.imputarDocumento(escrituras, doc, mov.tipo, imp.importe, fecha, 'saldo'));
           }
 
           const campos = acumularImputaciones(mov, nuevas);
@@ -506,6 +503,94 @@ export class MovimientoFinService {
         'IMPUTAR', this.COLECCION, idMovimiento, `Error al imputar saldo: ${e?.message ?? e}`,
       );
       return { exito: false, mensaje: `No se pudo imputar: ${e?.message ?? e}` };
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // El documento que imputa un movimiento (B5b): un InformeLiq o un
+  // comprobante externo, según la contraparte
+  // ---------------------------------------------------------------------------
+
+  /** Lee en la transacción el documento `id` que imputa un movimiento de
+   *  `entidad`. La colección sale de la contraparte (tipoDocumentoDeContraparte):
+   *  una cuenta tiene documentos de una sola colección. */
+  private async leerDocumento(tx: Transaction, entidad: EntidadMovimientoFin, id: string): Promise<DocumentoConDeuda | null> {
+    const tipo = tipoDocumentoDeContraparte(entidad.tipo);
+    switch (tipo) {
+      case 'informeLiq': {
+        const liq = await this.db.leerEnTransaccion<InformeLiqNuevo>(tx, this.COL_LIQ, id);
+        return liq ? { tipo, id, liq } : null;
+      }
+      case 'comprobanteExterno': {
+        const comprobante = await this.db.leerEnTransaccion<ComprobanteExterno>(tx, this.COL_COMP, id);
+        return comprobante ? { tipo, id, comprobante } : null;
+      }
+      default:
+        return tipo satisfies never;
+    }
+  }
+
+  private noExiste(entidad: EntidadMovimientoFin, id: string): string {
+    return tipoDocumentoDeContraparte(entidad.tipo) === 'informeLiq'
+      ? `No existe el informe de liquidación ${id}.`
+      : `No existe el comprobante externo ${id}.`;
+  }
+
+  /** Saldo actual y número del documento, para los mensajes y las reglas del
+   *  ajuste. */
+  private saldoDocumento(doc: DocumentoConDeuda): { saldo: number; numero: string } {
+    switch (doc.tipo) {
+      case 'informeLiq':
+        return {
+          saldo: normalizarValoresFinancieros(doc.liq.valoresFinancieros, doc.liq.valores.total).saldo,
+          numero: numeroDeDocumento(doc),
+        };
+      case 'comprobanteExterno':
+        return { saldo: redondear2(doc.comprobante.valoresFinancieros.saldo), numero: numeroDeDocumento(doc) };
+      default:
+        return doc satisfies never;
+    }
+  }
+
+  /** Imputa `importe` al documento desde un movimiento de `tipoMovimiento`:
+   *  empuja la escritura parcial de sus valores financieros y devuelve el
+   *  snapshot de la imputación. Es el ÚNICO camino que mueve el saldo de un
+   *  documento al imputar: aplicarImporte (informe) y aplicarImporteComprobante
+   *  (comprobante externo), que tiran Error si el saldo quedaría negativo.
+   *  `incobrable`: el ajuste con ese motivo deja el documento 'incobrable'. */
+  private imputarDocumento(
+    escrituras: EscrituraBatch[],
+    doc: DocumentoConDeuda,
+    tipoMovimiento: TipoMovimientoFin,
+    importe: number,
+    fecha: string,
+    origen: OrigenImputacionFin,
+    incobrable = false,
+  ): ImputacionFin {
+    switch (doc.tipo) {
+      case 'informeLiq': {
+        const vfAntes = normalizarValoresFinancieros(doc.liq.valoresFinancieros, doc.liq.valores.total);
+        const vf = aplicarImporte(vfAntes, acumuladoDeMovimiento(tipoMovimiento), importe);
+        this.informeLiqServ.agregarEscrituraInformeLiqParcial(escrituras, doc.id, {
+          valoresFinancieros: vf,
+          estadoFinanciero: incobrable ? 'incobrable' : estadoFinancieroDe(vf, doc.liq.estadoFinanciero),
+        });
+        return armarImputacion(doc.liq, doc.id, vfAntes, importe, fecha, origen);
+      }
+      case 'comprobanteExterno': {
+        const vfAntes = doc.comprobante.valoresFinancieros;
+        const vf = aplicarImporteComprobante(vfAntes, acumuladoComprobanteDeMovimiento(tipoMovimiento), importe);
+        escrituras.push({
+          coleccion: this.COL_COMP, id: doc.id, modo: 'actualizar',
+          data: {
+            valoresFinancieros: vf,
+            estadoFinanciero: incobrable ? 'incobrable' : estadoFinancieroComprobanteDe(vf, doc.comprobante.estadoFinanciero),
+          },
+        });
+        return armarImputacionComprobante(doc.comprobante, doc.id, vfAntes, importe, fecha, origen);
+      }
+      default:
+        return doc satisfies never;
     }
   }
 }

@@ -1,9 +1,7 @@
-import { Component, Input, OnInit } from '@angular/core';
+import { Component, Input, OnDestroy, OnInit } from '@angular/core';
 import { NgbActiveModal } from '@ng-bootstrap/ng-bootstrap';
-import { firstValueFrom } from 'rxjs';
+import { Subject, firstValueFrom, takeUntil } from 'rxjs';
 import Swal from 'sweetalert2';
-import { ConId } from 'src/app/interfaces/conId';
-import { InformeLiqNuevo } from 'src/app/interfaces/informe-liq-nuevo';
 import {
   ConceptoMovimientoFin, EntidadMovimientoFin, ImpuestoRetencionFin, TipoMedioFin,
 } from 'src/app/interfaces/movimiento-fin';
@@ -14,26 +12,20 @@ import { FinanzasConsultaService } from 'src/app/servicios/finanzas-nueva/finanz
 import { MovimientoFinService } from 'src/app/servicios/finanzas-nueva/movimiento-fin.service';
 import { InformeLiqFactoryService } from 'src/app/servicios/informes-liq/informe-liq-factory.service';
 import { ProveedorService } from 'src/app/servicios/proveedores/proveedor.service';
-import { CuentaEntidadFin, LadoCuenta, fechaBaseAntiguedad } from 'src/app/shared/utils/cuentas-finanzas.util';
-import { fechaComprobanteLegible } from 'src/app/shared/utils/factura-electronica.util';
-import { diasEntreONulo } from 'src/app/shared/utils/fecha.util';
+import { ProveedorExternoService } from 'src/app/servicios/proveedores-externos/proveedor-externo.service';
+import { CuentaEntidadFin, LadoCuenta } from 'src/app/shared/utils/cuentas-finanzas.util';
+import { FilaDocumentoImputable, documentosAbiertosDe } from 'src/app/shared/utils/documentos-imputables.util';
+import { ETIQUETA_TIPO_ENTIDAD } from 'src/app/shared/utils/exportacion-finanzas.util';
+import { distribuirFifo, esCero, esEntidadLiq, redondear2, TOLERANCIA_IMPORTE } from 'src/app/shared/utils/finanzas.util';
 import {
-  distribuirFifo, esCero, normalizarValoresFinancieros, redondear2, TOLERANCIA_IMPORTE,
-} from 'src/app/shared/utils/finanzas.util';
-import {
-  DatosMovimientoFin, ETIQUETA_MEDIO, normalizarDatosMovimiento, validarDatosMovimiento,
+  DatosMovimientoFin, ETIQUETA_MEDIO, normalizarDatosMovimiento, tipoDocumentoDeContraparte, validarDatosMovimiento,
 } from 'src/app/shared/utils/movimiento-fin.util';
 
-/** Comprobante abierto de la entidad (InformeLiq facturado con saldo). */
-interface FilaComprobante {
-  liq: ConId<InformeLiqNuevo>;
-  periodo: string;
-  fechaFactura: string;     // legible
-  dias: number | null;
-  total: number;
-  saldo: number;
+/** Comprobante abierto de la entidad: InformeLiq facturado con saldo o, para
+ *  un proveedor externo, comprobante externo vigente con saldo (B5b). */
+type FilaComprobante = FilaDocumentoImputable & {
   importe: number;          // a imputar en este movimiento
-}
+};
 
 /** Medio en edición (todos los campos presentes; se normaliza al guardar). */
 interface MedioForm {
@@ -55,7 +47,11 @@ interface OpcionEntidad {
 /** Finanzas — registrar un cobro (cliente) o un pago (chofer/proveedor).
  *  Entrada: `cuenta` (desde la fila de Cuentas) o, si es null, se elige la
  *  entidad del lado `lado` (sirve para un anticipo a quien todavía no tiene
- *  comprobantes abiertos). Arma DatosMovimientoFin, valida con el mismo util
+ *  comprobantes abiertos). Un proveedor externo (B5b) puede recibir un pago o
+ *  hacernos un cobro: con él el tipo de movimiento lo decide el gesto (`lado`),
+ *  aun con `cuenta`, y se listan sus comprobantes abiertos de ese sentido.
+ *  Para las tres entidades del informe, con `cuenta` manda el lado de la
+ *  cuenta, como siempre. Arma DatosMovimientoFin, valida con el mismo util
  *  que el servicio (validarDatosMovimiento) y llama a
  *  MovimientoFinService.registrar, que revalida todo en su transacción.
  *  Cierra con el resultado si registró; si falla, queda abierto. */
@@ -65,13 +61,14 @@ interface OpcionEntidad {
   templateUrl: './registrar-movimiento.component.html',
   styleUrl: './registrar-movimiento.component.scss',
 })
-export class RegistrarMovimientoComponent implements OnInit {
+export class RegistrarMovimientoComponent implements OnInit, OnDestroy {
 
   @Input() cuenta: CuentaEntidadFin | null = null;
   @Input() lado: LadoCuenta = 'cobrar';
 
   readonly hoy = toISODateString(new Date());
   readonly etiquetaMedio = ETIQUETA_MEDIO;
+  readonly etiquetaTipo = ETIQUETA_TIPO_ENTIDAD;
   readonly tiposMedio: TipoMedioFin[] = ['transferencia', 'efectivo', 'cheque', 'echeq', 'retencion', 'otro'];
   readonly impuestos: { valor: ImpuestoRetencionFin; etiqueta: string }[] = [
     { valor: 'ganancias', etiqueta: 'Ganancias' },
@@ -94,6 +91,8 @@ export class RegistrarMovimientoComponent implements OnInit {
   guardando = false;
   error = '';
 
+  private destroy$ = new Subject<void>();
+
   constructor(
     public activeModal: NgbActiveModal,
     private consulta: FinanzasConsultaService,
@@ -102,20 +101,38 @@ export class RegistrarMovimientoComponent implements OnInit {
     private clienteService: ClienteService,
     private choferService: ChoferService,
     private proveedorService: ProveedorService,
+    private proveedorExternoService: ProveedorExternoService,
   ) {}
 
   async ngOnInit(): Promise<void> {
     if (this.cuenta) {
-      this.lado = this.cuenta.lado;
-      await this.elegirEntidad({
-        tipo: this.cuenta.tipo,
-        id: this.cuenta.idEntidad,
-        razonSocial: this.cuenta.nombre,
-        cuit: this.cuenta.cuit,
-      });
+      // Las tres entidades del informe tienen un solo gesto: el de su lado. Un
+      // proveedor externo tiene los dos, y el que se eligió viene en `lado`.
+      if (esEntidadLiq(this.cuenta.tipo)) {
+        this.lado = this.cuenta.lado;
+        await this.elegirEntidad({
+          tipo: this.cuenta.tipo,
+          id: this.cuenta.idEntidad,
+          razonSocial: this.cuenta.nombre,
+          cuit: this.cuenta.cuit,
+        });
+      } else {
+        await this.elegirEntidad(await this.entidadExterna(this.cuenta));
+      }
     } else {
+      // El catálogo de proveedores externos no lo arranca HomeComponent: se
+      // arranca acá (idempotente) y las opciones se rearman cuando llega.
       this.opciones = this.armarOpciones();
+      this.proveedorExternoService.init();
+      this.proveedorExternoService.proveedores$
+        .pipe(takeUntil(this.destroy$))
+        .subscribe(() => (this.opciones = this.armarOpciones()));
     }
+  }
+
+  ngOnDestroy(): void {
+    this.destroy$.next();
+    this.destroy$.complete();
   }
 
   // ---------------------------------------------------------------------------
@@ -128,6 +145,19 @@ export class RegistrarMovimientoComponent implements OnInit {
 
   get titulo(): string {
     return this.esCobro ? 'Registrar cobro' : 'Registrar pago';
+  }
+
+  /** La entidad elegida es un proveedor externo: comprobantes externos en vez
+   *  de informes (B5b). */
+  get esExterna(): boolean {
+    return !!this.entidad && !esEntidadLiq(this.entidad.tipo);
+  }
+
+  /** El tipo entre paréntesis en la lista de entidades: nada para un cliente;
+   *  el de siempre para un chofer o un proveedor. */
+  sufijoOpcion(entidad: EntidadMovimientoFin): string {
+    if (entidad.tipo === 'cliente') return '';
+    return esEntidadLiq(entidad.tipo) ? ` (${entidad.tipo})` : ' (proveedor externo)';
   }
 
   get totalMedios(): number {
@@ -154,7 +184,7 @@ export class RegistrarMovimientoComponent implements OnInit {
     const excedida = this.concepto === 'normal'
       ? this.filas.find(f => (Number(f.importe) || 0) - f.saldo > TOLERANCIA_IMPORTE)
       : undefined;
-    if (excedida) return `El importe del comprobante ${excedida.liq.numeroInterno} supera su saldo.`;
+    if (excedida) return `El importe del comprobante ${excedida.numero} supera su saldo.`;
     return validarDatosMovimiento(normalizarDatosMovimiento(this.armarDatos()!), this.hoy);
   }
 
@@ -239,38 +269,43 @@ export class RegistrarMovimientoComponent implements OnInit {
   // Auxiliares
   // ---------------------------------------------------------------------------
 
+  /** El snapshot de un proveedor externo lleva su RAZÓN SOCIAL, que es como
+   *  Finanzas identifica a una entidad, y la cuenta lo muestra por su nombre
+   *  comercial: se lee la entidad una vez, al crear el movimiento (como
+   *  armarOpciones, que también usa la entidad viva). Si no se puede leer,
+   *  queda el nombre de la cuenta. */
+  private async entidadExterna(cuenta: CuentaEntidadFin): Promise<EntidadMovimientoFin> {
+    const base: EntidadMovimientoFin = { tipo: cuenta.tipo, id: cuenta.idEntidad, razonSocial: cuenta.nombre, cuit: cuenta.cuit };
+    try {
+      const e = await this.consulta.obtenerEntidad(cuenta.tipo, cuenta.idEntidad);
+      return e ? { ...base, razonSocial: e.razonSocial || cuenta.nombre, cuit: e.cuit ?? 0 } : base;
+    } catch {
+      return base;
+    }
+  }
+
   private async elegirEntidad(entidad: EntidadMovimientoFin): Promise<void> {
     this.entidad = entidad;
     this.filas = [];
     this.error = '';
     this.cargando = true;
     try {
-      const abiertos = await firstValueFrom(this.consulta.observarInformesAbiertos());
-      this.filas = abiertos
-        .filter(l => l.estado === 'facturado' && l.tipo === entidad.tipo && l.entidad.id === entidad.id)
-        .map(l => this.armarFila(l))
-        .filter(f => f.saldo > 0)
-        .sort((a, b) => fechaBaseAntiguedad(a.liq).localeCompare(fechaBaseAntiguedad(b.liq)));
+      // La colección sale de la contraparte (una cuenta tiene documentos de una
+      // sola colección); sólo los del sentido del gesto: un pago imputa egresos.
+      const deInformes = tipoDocumentoDeContraparte(entidad.tipo) === 'informeLiq';
+      const [informes, comprobantes] = await Promise.all([
+        deInformes ? firstValueFrom(this.consulta.observarInformesAbiertos()) : Promise.resolve([]),
+        deInformes ? Promise.resolve([]) : firstValueFrom(this.consulta.observarComprobantesAbiertos()),
+      ]);
+      this.filas = documentosAbiertosDe(
+        entidad, informes, comprobantes, l => this.factory.textoPeriodo(l.periodo), this.hoy,
+        this.esCobro ? 'ingreso' : 'egreso',
+      ).map(f => ({ ...f, importe: 0 }));
     } catch (e: any) {
       this.error = `No se pudieron leer los comprobantes: ${e?.message ?? e}`;
     } finally {
       this.cargando = false;
     }
-  }
-
-  private armarFila(liq: ConId<InformeLiqNuevo>): FilaComprobante {
-    const vf = normalizarValoresFinancieros(liq.valoresFinancieros, liq.valores.total);
-    const base = fechaBaseAntiguedad(liq);
-    const dias = diasEntreONulo(base, this.hoy);
-    return {
-      liq,
-      periodo: this.factory.textoPeriodo(liq.periodo),
-      fechaFactura: fechaComprobanteLegible(base),
-      dias,
-      total: vf.total,
-      saldo: vf.saldo,
-      importe: 0,
-    };
   }
 
   private armarDatos(): DatosMovimientoFin | null {
@@ -297,7 +332,7 @@ export class RegistrarMovimientoComponent implements OnInit {
       imputaciones: this.concepto === 'normal'
         ? this.filas
             .filter(f => (Number(f.importe) || 0) > 0)
-            .map(f => ({ idInfLiq: f.liq.idInfLiq, importe: Number(f.importe) }))
+            .map(f => ({ idDocumento: f.id, importe: Number(f.importe) }))
         : [],
       observaciones: this.observaciones,
     };
@@ -305,7 +340,10 @@ export class RegistrarMovimientoComponent implements OnInit {
 
   /** Entidades del lado: clientes activos (cobro) o choferes DIRECTOS y
    *  proveedores activos (pago; el chofer de un proveedor se paga vía el
-   *  proveedor). Desde los servicios en memoria. */
+   *  proveedor), y de los dos lados los proveedores externos activos (B5b: se
+   *  les paga y nos pueden pagar). Desde los servicios en memoria. El snapshot
+   *  del proveedor externo lleva su razón social, que es como Finanzas
+   *  identifica a una entidad. */
   private armarOpciones(): OpcionEntidad[] {
     const opciones: OpcionEntidad[] = [];
     if (this.esCobro) {
@@ -326,6 +364,12 @@ export class RegistrarMovimientoComponent implements OnInit {
       for (const p of this.proveedorService.getProveedoresActuales().filter(x => x.activo)) {
         opciones.push({ clave: `proveedor_${p.id}`, entidad: { tipo: 'proveedor', id: p.id, razonSocial: p.razonSocial, cuit: p.cuit } });
       }
+    }
+    for (const p of this.proveedorExternoService.getProveedoresExternosActuales().filter(x => x.activo)) {
+      opciones.push({
+        clave: `proveedorExterno_${p.idProveedorExterno}`,
+        entidad: { tipo: 'proveedorExterno', id: p.idProveedorExterno, razonSocial: p.razonSocial, cuit: p.cuit ?? 0 },
+      });
     }
     return opciones.sort((a, b) => a.entidad.razonSocial.localeCompare(b.entidad.razonSocial));
   }

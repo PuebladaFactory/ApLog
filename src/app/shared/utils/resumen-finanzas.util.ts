@@ -128,11 +128,14 @@ export function flujoDelMes(movimientos: MovimientoFin[], mes: string): FlujoMes
       }
       f.retencionesPracticadas += retencionesDe(m);
     } else if (!esEntidadLiq(m.entidad.tipo)) {
-      // Filtro a propósito (PE-16): un ajuste de proveedor externo no se
-      // clasifica todavía. Hoy no puede existir (DatosAjusteFin sólo admite
-      // las tres entidades del informe); su lado tiene que salir del
-      // comprobante que imputa, y cómo —leído en la consulta o guardado en el
-      // ajuste— queda abierto hasta después de B6.
+      // Filtro a propósito (PE-16, decidido en B5b): un ajuste de proveedor
+      // externo queda FUERA del flujo. Es honesto porque el flujo es de caja:
+      // los ajustes no mueven plata, no entran en netoCaja y sólo se muestran
+      // como dos renglones informativos, "a clientes" y "a choferes /
+      // proveedores", que nombran a las entidades del informe. Su lado tampoco
+      // se puede saber acá sin una lectura nueva: sale del comprobante que el
+      // ajuste imputa, y esta consulta sólo trae movimientos. El ajuste se ve
+      // en la cuenta y en el Mayor del proveedor externo.
       continue;
     } else if (ladoDe(sentidoDeEntidadLiq(m.entidad.tipo)) === 'cobrar') {
       f.ajustesCobrar += m.total;

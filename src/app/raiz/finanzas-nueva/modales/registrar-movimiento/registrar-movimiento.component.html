@@ -3,7 +3,7 @@
     <h4 class="modal-title">{{ titulo }}</h4>
     @if (entidad) {
       <div class="text-muted">
-        <span class="text-capitalize">{{ entidad.tipo }}</span> {{ entidad.razonSocial }} — CUIT {{ entidad.cuit }}
+        <span>{{ etiquetaTipo[entidad.tipo] }}</span> {{ entidad.razonSocial }} — CUIT {{ entidad.cuit }}
       </div>
     }
   </div>
@@ -13,11 +13,11 @@
 <div class="modal-body">
   @if (!cuenta) {
     <div class="mb-3" style="max-width: 32rem;">
-      <label class="form-label mb-0">{{ esCobro ? 'Cliente' : 'Chofer o proveedor' }}</label>
+      <label class="form-label mb-0">{{ esCobro ? 'Cliente o proveedor externo' : 'Chofer, proveedor o proveedor externo' }}</label>
       <select class="form-select" [ngModel]="claveElegida" (ngModelChange)="onEntidadElegida($event)" [disabled]="guardando">
         <option value="">Elegí…</option>
         @for (o of opciones; track o.clave) {
-          <option [value]="o.clave">{{ o.entidad.razonSocial }}{{ esCobro ? '' : ' (' + o.entidad.tipo + ')' }}</option>
+          <option [value]="o.clave">{{ o.entidad.razonSocial }}{{ sufijoOpcion(o.entidad) }}</option>
         }
       </select>
     </div>
@@ -124,16 +124,17 @@
         <app-spinner></app-spinner>
       } @else if (filas.length === 0) {
         <div class="alert alert-info py-2">
-          No hay informes facturados con saldo. Para entregar o recibir dinero sin comprobante, registralo como anticipo.
+          {{ esExterna ? 'No hay comprobantes abiertos' + (esCobro ? ' que nos deba.' : ' que le debamos.') : 'No hay informes facturados con saldo.' }}
+          Para entregar o recibir dinero sin comprobante, registralo como anticipo.
         </div>
       } @else {
         <table class="table table-sm table-striped align-middle">
           <thead>
             <tr>
               <th style="width: 2rem;"></th>
-              <th>Informe</th>
+              <th>{{ esExterna ? 'Comprobante' : 'Informe' }}</th>
               <th>Período</th>
-              <th>Factura</th>
+              <th>{{ esExterna ? 'Fecha' : 'Factura' }}</th>
               <th class="text-center">Días</th>
               <th class="text-end">Total</th>
               <th class="text-end">Saldo</th>
@@ -141,15 +142,15 @@
             </tr>
           </thead>
           <tbody>
-            @for (f of filas; track f.liq.idInfLiq) {
+            @for (f of filas; track f.id) {
               <tr>
                 <td>
                   <input type="checkbox" class="form-check-input" [checked]="f.importe > 0"
                     (change)="alternarFila(f, $any($event.target).checked)" [disabled]="guardando" />
                 </td>
-                <td>{{ f.liq.numeroInterno }}</td>
+                <td>{{ f.numero }}</td>
                 <td>{{ f.periodo }}</td>
-                <td>{{ f.fechaFactura }}</td>
+                <td>{{ f.fecha }}</td>
                 <td class="text-center col-importe">{{ f.dias ?? '—' }}</td>
                 <td class="text-end col-importe">{{ f.total | formatearValor: '$' }}</td>
                 <td class="text-end col-importe">{{ f.saldo | formatearValor: '$' }}</td>
@@ -173,8 +174,8 @@
     } @else {
       <div class="alert alert-secondary py-2 mt-3">
         {{ concepto === 'prestamo' ? 'Préstamo' : 'Anticipo' }}: el importe queda pendiente a favor
-        {{ esCobro ? 'del cliente' : 'nuestro' }} y se compensa después
-        {{ esCobro ? 'con sus facturas' : 'en sus liquidaciones' }}.
+        {{ esCobro ? (esExterna ? 'del proveedor' : 'del cliente') : 'nuestro' }} y se
+        {{ esExterna ? 'imputa después a sus comprobantes' : esCobro ? 'compensa después con sus facturas' : 'compensa después en sus liquidaciones' }}.
       </div>
     }
 

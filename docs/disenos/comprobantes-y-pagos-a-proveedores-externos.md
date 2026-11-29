@@ -809,6 +809,28 @@ exactamente lo que ya costó cinco entradas falsas en el frente anterior.
   la foto tiene que ser regenerable con un comando documentado, y regenerarla tiene que ser
   deliberado — si no, el día que un test falle legítimamente nadie va a saber qué hacer con un
   JSON de miles de líneas y la salida fácil va a ser desactivar el test.
-- B5b es el último bloque del núcleo: ahí la contraparte se vuelve pagable.
+- **B5b cerrado y verificado (2026-11-29). El núcleo del frente está completo:** se carga el
+  gasto, se ve como deuda, se paga y se ve bajar. A una contraparte externa se le paga y nos
+  paga, con ajustes, cierre de saldo, devolución, anulación y orden de pago. Tests 693 → 710.
+  Tres cosas que salieron del bloque y no estaban pedidas: el Mayor orientando el ajuste por
+  sus documentos —sin eso, ajustar una nota de crédito en una cuenta a pagar descuadraba el
+  Mayor contra el saldo—, el incobrable exigido sobre un documento ingreso además del lado, y
+  las imputaciones pedidas por la UI pasando a llevar el tipo de documento, apoyadas en el
+  invariante de una colección por cuenta (§10.5).
+- **`flujoDelMes`, decidido en B5b:** los ajustes de contraparte externa quedan **fuera** del
+  flujo, con comentario. El flujo es de caja y los ajustes no entran en su neto; derivar su
+  sentido habría costado una lectura nueva, porque el comprobante imputado puede estar cerrado
+  y no figurar entre los abiertos. El ajuste se ve igual en la cuenta y en el Mayor.
+
+**Dos huecos chicos que quedaron abiertos, para decidir con la pantalla delante:**
+
+- **Los rótulos de devoluciones del Resumen.** Una devolución de un proveedor externo sí cuenta
+  en el neto de caja, como corresponde, pero cae bajo "devuelto a clientes" o "devuelto por
+  choferes / proveedores", que nombran poblaciones a las que no pertenece. Los renglones están
+  partidos por sentido, no por entidad, así que se arregla con rótulos neutros — pero son
+  textos que el usuario lee todos los días y conviene mirarlos antes de cambiarlos.
+- **"Historia" no existe para un comprobante externo.** `armarHistoriaComprobante` es sólo de
+  `InformeLiq`. El equivalente —alta, pagos, ajustes, con el saldo después de cada evento— es
+  útil y no es difícil, pero es una función nueva, no un reuso.
 - El frente de recálculo de tarifas cierra primero, con sus pruebas: un cambio verificado no se
   mezcla con uno sin verificar en la misma pasada.

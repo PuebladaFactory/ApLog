@@ -8,7 +8,7 @@ import Swal from 'sweetalert2';
 import { ComprobanteExterno, ETIQUETA_TIPO_COMPROBANTE_EXTERNO } from 'src/app/interfaces/comprobante-externo';
 import { ConId } from 'src/app/interfaces/conId';
 import { InformeLiqNuevo } from 'src/app/interfaces/informe-liq-nuevo';
-import { SentidoFin, TipoContraparteFin } from 'src/app/interfaces/movimiento-fin';
+import { EntidadMovimientoFin, SentidoFin, TipoContraparteFin } from 'src/app/interfaces/movimiento-fin';
 import { CategoriaComprobanteService } from 'src/app/servicios/categoria-comprobante/categoria-comprobante.service';
 import { ProveedorExternoService } from 'src/app/servicios/proveedores-externos/proveedor-externo.service';
 import { AccionListado, ColumnaListado, EventoAccionListado, OrdenListado } from 'src/app/interfaces/tabla-listado';
@@ -27,7 +27,7 @@ import { nombreEntidadRef } from 'src/app/shared/utils/entidad-informe.util';
 import { ETIQUETA_TIPO_ENTIDAD } from 'src/app/shared/utils/exportacion-finanzas.util';
 import { fechaComprobanteLegible } from 'src/app/shared/utils/factura-electronica.util';
 import { TRAMOS_ANTIGUEDAD, esEntidadLiq, sentidoHabitual } from 'src/app/shared/utils/finanzas.util';
-import { EntidadLiqMovimientoFin, MotivoAjusteElegible, UMBRAL_CERRAR_DIFERENCIA } from 'src/app/shared/utils/movimiento-fin.util';
+import { MotivoAjusteElegible, UMBRAL_CERRAR_DIFERENCIA } from 'src/app/shared/utils/movimiento-fin.util';
 import { AccionesMovimientoService } from '../acciones-movimiento.service';
 import { FilaMovimiento, accionesMovimientos, columnasMovimientos } from '../listado-movimientos';
 import { RegistrarMovimientoComponent } from '../modales/registrar-movimiento/registrar-movimiento.component';
@@ -115,7 +115,20 @@ export class CuentaEntidadComponent implements OnInit, OnDestroy {
   readonly ordenComprobantesExternos: OrdenListado = { key: 'fecha', asc: false };
   readonly accionesComprobanteExterno: AccionListado<FilaComprobanteExterno>[] = [
     { id: 'ver', label: 'Ver', clase: 'btn-outline-primary' },
+    // B5b: ajustes sobre comprobantes abiertos, como sobre los facturados.
+    {
+      id: 'ajustar', label: 'Ajustar', clase: 'btn-outline-info', permiso: 'finanzas.agregar',
+      visible: f => f.abierto,
+    },
+    {
+      id: 'cerrar', label: 'Cerrar diferencia', clase: 'btn-outline-secondary', permiso: 'finanzas.agregar',
+      visible: f => f.abierto && f.saldo <= UMBRAL_CERRAR_DIFERENCIA,
+    },
   ];
+  /** Identidad de un proveedor externo para el snapshot de un movimiento: su
+   *  razón social (la pantalla lo muestra por el nombre comercial). Se lee una
+   *  vez por cuenta (cargarIdentidadExterna). */
+  private identidadExterna: { razonSocial: string; cuit: number } | null = null;
   readonly columnasComprobanteExterno = this.armarColumnasComprobanteExterno();
   readonly trackMovimiento = (m: FilaMovimiento) => m.idMovimiento;
   readonly accionesComprobante: AccionListado<FilaComprobante>[] = [
@@ -197,6 +210,7 @@ export class CuentaEntidadComponent implements OnInit, OnDestroy {
           this.error = tipo && this.idEntidad ? null : 'Cuenta inválida.';
           this.columnasComprobante = this.armarColumnasComprobante();
           this.noExiste = false;
+          this.identidadExterna = null;
           this.cargando = true;
           return this.consulta.observarCuentaEntidad(this.tipo, this.idEntidad);
         }),
@@ -220,6 +234,7 @@ export class CuentaEntidadComponent implements OnInit, OnDestroy {
           this.aplicarFiltroComprobantes();
           this.recalcularMayor();
           if (!ref && !comp && !mov && !this.error) await this.buscarEntidad();
+          await this.cargarIdentidadExterna();
           this.cargando = false;
         },
         error: e => {
@@ -408,9 +423,11 @@ export class CuentaEntidadComponent implements OnInit, OnDestroy {
   }
 
   /** Registrar cobro (cliente) / pago (chofer, proveedor) con la entidad fija.
-   *  Sobre un proveedor externo, no todavía: el pago es B5b. */
-  registrar(): void {
-    if (!this.resumen || !this.nombre || this.noExiste || this.esExterna) return;
+   *  Un proveedor externo tiene los dos gestos (B5b: le pagamos, nos paga): el
+   *  que se eligió viaja en `lado`; para las otras tres entidades es el de la
+   *  cuenta. */
+  registrar(lado: LadoCuenta = this.lado): void {
+    if (!this.resumen || !this.nombre || this.noExiste) return;
     const cuenta: CuentaEntidadFin = {
       clave: `${this.tipo}_${this.idEntidad}`,
       tipo: this.tipo,
@@ -436,12 +453,14 @@ export class CuentaEntidadComponent implements OnInit, OnDestroy {
       size: 'xl', centered: true, scrollable: true, backdrop: 'static', keyboard: false,
     });
     modalRef.componentInstance.cuenta = cuenta;
-    modalRef.componentInstance.lado = cuenta.lado;
+    modalRef.componentInstance.lado = this.esExterna ? lado : cuenta.lado;
     modalRef.result.catch(() => {});
   }
 
-  /** Registrar ajuste (F7a): modal con los comprobantes facturados con
-   *  saldo de la cuenta. Desde una fila ("Ajustar") llega preseleccionado. */
+  /** Registrar ajuste (F7a): modal con los comprobantes abiertos de la cuenta
+   *  (informes facturados con saldo, o comprobantes externos vigentes con
+   *  saldo). Los motivos salen del lado de la cuenta (B5b). Desde una fila
+   *  ("Ajustar") llega preseleccionado. */
   registrarAjuste(idInicial: string | null = null, motivoInicial: MotivoAjusteElegible | null = null): void {
     const entidad = this.entidadMovimiento();
     if (!entidad) return;
@@ -449,7 +468,9 @@ export class CuentaEntidadComponent implements OnInit, OnDestroy {
       size: 'xl', centered: true, scrollable: true, backdrop: 'static', keyboard: false,
     });
     modalRef.componentInstance.entidad = entidad;
+    modalRef.componentInstance.lado = this.lado;
     modalRef.componentInstance.informes = this.informes;
+    modalRef.componentInstance.comprobantes = this.documentosExternos;
     modalRef.componentInstance.idInicial = idInicial;
     modalRef.componentInstance.motivoInicial = motivoInicial;
     modalRef.result.catch(() => {});
@@ -457,13 +478,12 @@ export class CuentaEntidadComponent implements OnInit, OnDestroy {
 
   /** "Cerrar diferencia" (F50): ajuste por redondeo del saldo completo de un
    *  comprobante con saldo ≤ UMBRAL_CERRAR_DIFERENCIA, sin abrir el modal. */
-  async cerrarDiferencia(fila: FilaComprobante): Promise<void> {
+  async cerrarDiferencia(idDocumento: string, nro: string, saldo: number): Promise<void> {
     const entidad = this.entidadMovimiento();
     if (!entidad) return;
-    const nro = fila.liq.numeroInterno ?? fila.liq.idInfLiq;
     const r = await Swal.fire({
       title: `¿Cerrar la diferencia de ${nro}?`,
-      html: `<p>Se registra un ajuste por <b>redondeo</b> de <b>$ ${fila.saldo.toFixed(2)}</b> y el comprobante queda saldado.</p>` +
+      html: `<p>Se registra un ajuste por <b>redondeo</b> de <b>$ ${saldo.toFixed(2)}</b> y el comprobante queda saldado.</p>` +
         '<p class="small">Se revierte anulando el ajuste.</p>',
       icon: 'question',
       showCancelButton: true,
@@ -475,9 +495,10 @@ export class CuentaEntidadComponent implements OnInit, OnDestroy {
     try {
       const res = await this.movimientoFin.registrarAjuste({
         entidad,
+        lado: this.lado,
         fecha: this.hoy,
         motivo: 'redondeo',
-        imputaciones: [{ idInfLiq: fila.liq.idInfLiq, importe: fila.saldo }],
+        imputaciones: [{ idDocumento, importe: saldo }],
         observaciones: `Cierre de diferencia de ${nro}`,
       });
       await Swal.fire({ icon: res.exito ? 'success' : 'error', text: res.mensaje, timer: res.exito ? 2500 : undefined });
@@ -496,7 +517,7 @@ export class CuentaEntidadComponent implements OnInit, OnDestroy {
       return;
     }
     if (ev.id === 'cerrar') {
-      void this.cerrarDiferencia(ev.item);
+      void this.cerrarDiferencia(ev.item.liq.idInfLiq, ev.item.liq.numeroInterno ?? ev.item.liq.idInfLiq, ev.item.saldo);
       return;
     }
     if (ev.id !== 'ver') return;
@@ -509,7 +530,10 @@ export class CuentaEntidadComponent implements OnInit, OnDestroy {
   }
 
   onAccionComprobanteExterno(ev: EventoAccionListado<FilaComprobanteExterno>): void {
+    const id = ev.item.comprobante.idComprobante;
     if (ev.id === 'ver') this.abrirComprobanteExterno(ev.item.comprobante);
+    else if (ev.id === 'ajustar') this.registrarAjuste(id);
+    else if (ev.id === 'cerrar') void this.cerrarDiferencia(id, ev.item.numero || id, ev.item.saldo);
   }
 
   onAccionMovimiento(ev: EventoAccionListado<FilaMovimiento>): void {
@@ -521,12 +545,28 @@ export class CuentaEntidadComponent implements OnInit, OnDestroy {
   }
 
   /** La entidad como la guarda un movimiento (snapshot). null si la cuenta
-   *  no está lista, la entidad no existe o es un proveedor externo (los
-   *  ajustes sobre esa contraparte son B5b). */
-  private entidadMovimiento(): EntidadLiqMovimientoFin | null {
-    const tipo = this.tipo;
-    if (!this.nombre || this.noExiste || this.cargando || !esEntidadLiq(tipo)) return null;
-    return { tipo, id: this.idEntidad, razonSocial: this.nombre, cuit: this.cuit ?? 0 };
+   *  no está lista o la entidad no existe. Un proveedor externo va con su razón
+   *  social (identidadExterna), no con el nombre comercial que muestra la
+   *  pantalla. */
+  private entidadMovimiento(): EntidadMovimientoFin | null {
+    if (!this.nombre || this.noExiste || this.cargando) return null;
+    const identidad = this.esExterna ? this.identidadExterna : null;
+    return {
+      tipo: this.tipo, id: this.idEntidad,
+      razonSocial: identidad?.razonSocial ?? this.nombre, cuit: identidad?.cuit ?? this.cuit ?? 0,
+    };
+  }
+
+  /** Una vez por cuenta externa: la razón social y el CUIT de la entidad,
+   *  para el snapshot de los ajustes. Si no se puede leer, queda el nombre. */
+  private async cargarIdentidadExterna(): Promise<void> {
+    if (!this.esExterna || this.identidadExterna) return;
+    try {
+      const e = await this.consulta.obtenerEntidad(this.tipo, this.idEntidad);
+      if (e) this.identidadExterna = { razonSocial: e.razonSocial || this.nombre, cuit: e.cuit ?? 0 };
+    } catch (err) {
+      console.error('No se pudo leer el proveedor externo', err);
+    }
   }
 
   private aplicarFiltroComprobantes(): void {
