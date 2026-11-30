@@ -1,0 +1,54 @@
+<h5 class="mt-3 mb-2">
+  {{ titulo }}
+  <span class="text-muted fs-6">— {{ tabla.total.cantidad }} comprobante(s)</span>
+</h5>
+
+@if (tabla.filas.length === 0) {
+  <p class="text-muted">{{ mensajeVacio }}</p>
+} @else {
+  <div class="table-responsive">
+    <table class="table table-sm table-bordered table-hover align-middle tabla-informe mb-0">
+      <thead>
+        <tr class="table-light">
+          <th rowspan="2" class="col-categoria align-middle">Categoría</th>
+          @for (m of tabla.meses; track m) {
+            <th colspan="2" class="text-center">{{ mesLegible(m) }}</th>
+          }
+          <th colspan="2" class="text-center table-info">Total</th>
+        </tr>
+        <tr class="table-light">
+          @for (m of tabla.meses; track m) {
+            <th class="text-end">Total</th>
+            <th class="text-end neto">Neto</th>
+          }
+          <th class="text-end table-info">Total</th>
+          <th class="text-end table-info neto">Neto</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (f of tabla.filas; track f.idCategoria) {
+          <tr>
+            <td class="col-categoria">{{ f.categoria }}</td>
+            @for (c of f.porMes; track $index) {
+              <td class="text-end" [class.cero]="c.cantidad === 0">{{ c.total | formatearValor: '$' }}</td>
+              <td class="text-end neto" [class.cero]="c.cantidad === 0">{{ c.neto | formatearValor: '$' }}</td>
+            }
+            <td class="text-end fw-semibold">{{ f.total.total | formatearValor: '$' }}</td>
+            <td class="text-end neto fw-semibold">{{ f.total.neto | formatearValor: '$' }}</td>
+          </tr>
+        }
+      </tbody>
+      <tfoot>
+        <tr class="table-light fw-bold">
+          <td class="col-categoria">Total</td>
+          @for (c of tabla.totalPorMes; track $index) {
+            <td class="text-end">{{ c.total | formatearValor: '$' }}</td>
+            <td class="text-end neto">{{ c.neto | formatearValor: '$' }}</td>
+          }
+          <td class="text-end table-info">{{ tabla.total.total | formatearValor: '$' }}</td>
+          <td class="text-end table-info neto">{{ tabla.total.neto | formatearValor: '$' }}</td>
+        </tr>
+      </tfoot>
+    </table>
+  </div>
+}

@@ -15,6 +15,7 @@ import { CompensableFin, armarCompensables } from 'src/app/shared/utils/compensa
 import { SeccionCuentaEntidad } from 'src/app/shared/utils/cuenta-entidad.util';
 import { CuentaEntidadFin, EstadoAntiguedad, LadoCuenta, armarCuentas } from 'src/app/shared/utils/cuentas-finanzas.util';
 import { FiltrosComprobantesExternos, rangoInicialPeriodos } from 'src/app/shared/utils/comprobante-externo-form.util';
+import { FiltrosInformeComprobantes, rangoInicialInforme } from 'src/app/shared/utils/informe-comprobantes-externos.util';
 import { esEntidadLiq } from 'src/app/shared/utils/finanzas.util';
 import { FiltrosMovimientosFin, rangoInicialMovimientos } from 'src/app/shared/utils/movimiento-fin.util';
 import { mesDe } from 'src/app/shared/utils/resumen-finanzas.util';
@@ -83,6 +84,23 @@ export class FinanzasConsultaService {
     idCategoria: '',
     idEntidad: '',
     verAnulados: false,
+  };
+
+  /** Vista de la pestaña Comprobantes externos (B7): el listado o el informe
+   *  por categoría y período. Recordada en la sesión, como los filtros. */
+  vistaComprobantesExternos: 'listado' | 'informe' = 'listado';
+
+  /** Filtros del informe de comprobantes externos (B7), recordados durante la
+   *  sesión. Rango propio, no el del listado: por defecto los últimos 12
+   *  meses (el de Reportes). Al cambiar de vista se vuelve a consultar el
+   *  rango de la vista activa (ComprobanteExternoService tiene un solo rango
+   *  cargado). */
+  filtrosInformeComprobantes: FiltrosInformeComprobantes = {
+    ...rangoInicialInforme(toISODateString(new Date())),
+    respaldo: 'todos',
+    naturaleza: 'todas',
+    idEntidad: '',
+    idVehiculo: '',
   };
 
   /** En vivo: InformeLiq abiertos = emitidos (todos; todavía sin factura) +

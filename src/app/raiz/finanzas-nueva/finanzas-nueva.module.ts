@@ -19,6 +19,7 @@ import { FinanzasProveedoresExternosComponent } from './proveedores-externos/fin
 import { ProveedorExternoAltaComponent } from './modales/proveedor-externo-alta/proveedor-externo-alta.component';
 import { GestionCategoriasComprobanteComponent } from './modales/gestion-categorias-comprobante/gestion-categorias-comprobante.component';
 import { FinanzasComprobantesExternosComponent } from './comprobantes-externos/finanzas-comprobantes-externos.component';
+import { TablaInformeComprobantesComponent } from './comprobantes-externos/tabla-informe/tabla-informe-comprobantes.component';
 import { ComprobanteExternoAltaComponent } from './modales/comprobante-externo-alta/comprobante-externo-alta.component';
 
 /** Módulo Finanzas — camino nuevo (Frente Finanzas), en paralelo a
@@ -42,6 +43,7 @@ import { ComprobanteExternoAltaComponent } from './modales/comprobante-externo-a
     ProveedorExternoAltaComponent,
     GestionCategoriasComprobanteComponent,
     FinanzasComprobantesExternosComponent,
+    TablaInformeComprobantesComponent,
     ComprobanteExternoAltaComponent,
   ],
   imports: [

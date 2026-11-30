@@ -14,6 +14,10 @@ import {
   validarRangoPeriodos,
 } from 'src/app/shared/utils/comprobante-externo-form.util';
 import { fechaComprobanteLegible } from 'src/app/shared/utils/factura-electronica.util';
+import {
+  FiltroNaturaleza, FiltroRespaldoFiscal, FiltrosInformeComprobantes, InformeComprobantes, armarInforme,
+  excesoRangoInforme,
+} from 'src/app/shared/utils/informe-comprobantes-externos.util';
 import { ComprobanteExternoAltaComponent, ModoComprobanteExterno } from '../modales/comprobante-externo-alta/comprobante-externo-alta.component';
 import { GestionCategoriasComprobanteComponent } from '../modales/gestion-categorias-comprobante/gestion-categorias-comprobante.component';
 
@@ -24,11 +28,12 @@ interface Opcion {
   etiqueta: string;
 }
 
+type VistaComprobantes = 'listado' | 'informe';
+
 /** Finanzas → Comprobantes externos (frente comprobantes y pagos a
  *  proveedores externos, B4b): carga, listado, edición y anulación de los
- *  comprobantes de los proveedores externos. **Todavía no se pagan** (B5):
- *  sin acciones ni columnas de pago; el estado financiero se muestra porque
- *  es la columna que B5 hace viva.
+ *  comprobantes de los proveedores externos. Se pagan desde la cuenta del
+ *  proveedor (B5b); acá se muestra su estado financiero.
  *
  *  - Arranca lo que usa: la carga por rango de ComprobanteExternoService
  *    (`cargarPeriodos`), y los listeners de ProveedorExternoService y
@@ -38,7 +43,14 @@ interface Opcion {
  *    proveedor y anulados se filtran en memoria. Filtros recordados en la
  *    sesión (FinanzasConsultaService.filtrosComprobantesExternos).
  *  - El botón "Categorías" es el segundo acceso al mismo modal de B3, oculto
- *    sin finanzas.editar. */
+ *    sin finanzas.editar.
+ *  - Dos vistas (B7), alternadas acá y no como pestañas del shell: el
+ *    listado y el informe por categoría y período. Cada una con su rango
+ *    (el del informe, por defecto los últimos 12 meses) y sus filtros,
+ *    recordados en la sesión. ComprobanteExternoService tiene un solo rango
+ *    cargado: al cambiar de vista se consulta el de la vista activa. El
+ *    informe lo arma `armarInforme` (informe-comprobantes-externos.util), en
+ *    memoria. */
 @Component({
   selector: 'app-finanzas-comprobantes-externos',
   standalone: false,
@@ -52,6 +64,13 @@ export class FinanzasComprobantesExternosComponent implements OnInit, OnDestroy 
   categorias: Opcion[] = [];
   procesando = false;
   errorRango: string | null = null;
+
+  /** El informe de la vista Informe (B7), armado en memoria. */
+  informe: InformeComprobantes | null = null;
+  /** Vehículos vistos en los comprobantes cargados (filtro del informe). Se
+   *  acumulan entre rangos: un vehículo elegido no desaparece del select. */
+  vehiculos: Opcion[] = [];
+  private vehiculosVistos = new Map<string, string>();
 
   /** Valores de los inputs de mes (pasan a los filtros sólo si el rango es válido). */
   desde = '';
@@ -99,17 +118,29 @@ export class FinanzasComprobantesExternosComponent implements OnInit, OnDestroy 
     return this.consulta.filtrosComprobantesExternos;
   }
 
+  get filtrosInforme(): FiltrosInformeComprobantes {
+    return this.consulta.filtrosInformeComprobantes;
+  }
+
+  get vista(): VistaComprobantes {
+    return this.consulta.vistaComprobantesExternos;
+  }
+
+  /** El rango (recordado) de la vista activa. */
+  private get rangoVista(): { desde: string; hasta: string } {
+    return this.vista === 'informe' ? this.filtrosInforme : this.filtros;
+  }
+
   ngOnInit(): void {
     this.proveedorExternoService.init();
     this.categoriaComprobanteService.init();
-    this.desde = this.filtros.desde;
-    this.hasta = this.filtros.hasta;
-    this.comprobanteService.cargarPeriodos(this.filtros.desde, this.filtros.hasta);
+    this.cargarRangoDeLaVista();
 
     this.comprobanteService.comprobantes$
       .pipe(takeUntil(this.destroy$))
       .subscribe(comprobantes => {
         this.comprobantes = comprobantes;
+        this.actualizarVehiculos();
         this.aplicarFiltros();
       });
     // Los filtros de proveedor y categoría ofrecen todos (también inactivos):
@@ -135,14 +166,33 @@ export class FinanzasComprobantesExternosComponent implements OnInit, OnDestroy 
     this.destroy$.complete();
   }
 
-  /** Cambio de un mes: si el rango es válido, lo recuerda y relanza la
-   *  consulta; si no, muestra el error y deja la consulta anterior. */
+  cambiarVista(vista: VistaComprobantes): void {
+    if (vista === this.vista) return;
+    this.consulta.vistaComprobantesExternos = vista;
+    this.cargarRangoDeLaVista();
+  }
+
+  /** Lleva los inputs de mes al rango recordado de la vista activa y lo
+   *  consulta (reemplaza lo cargado). */
+  private cargarRangoDeLaVista(): void {
+    const r = this.rangoVista;
+    this.desde = r.desde;
+    this.hasta = r.hasta;
+    this.errorRango = null;
+    this.comprobanteService.cargarPeriodos(r.desde, r.hasta);
+  }
+
+  /** Cambio de un mes: si el rango es válido, lo recuerda (en el de la vista
+   *  activa) y relanza la consulta; si no, muestra el error y deja la
+   *  consulta anterior. El informe tiene además un tope de meses. */
   onRango(): void {
-    this.errorRango = validarRangoPeriodos(this.desde, this.hasta);
+    this.errorRango = validarRangoPeriodos(this.desde, this.hasta)
+      ?? (this.vista === 'informe' ? excesoRangoInforme(this.desde, this.hasta) : null);
     if (this.errorRango) return;
-    if (this.desde === this.filtros.desde && this.hasta === this.filtros.hasta) return;
-    this.filtros.desde = this.desde;
-    this.filtros.hasta = this.hasta;
+    const r = this.rangoVista;
+    if (this.desde === r.desde && this.hasta === r.hasta) return;
+    r.desde = this.desde;
+    r.hasta = this.hasta;
     this.comprobanteService.cargarPeriodos(this.desde, this.hasta);
   }
 
@@ -161,8 +211,40 @@ export class FinanzasComprobantesExternosComponent implements OnInit, OnDestroy 
     this.aplicarFiltros();
   }
 
+  onRespaldo(valor: FiltroRespaldoFiscal): void {
+    this.filtrosInforme.respaldo = valor;
+    this.aplicarFiltros();
+  }
+
+  onNaturaleza(valor: FiltroNaturaleza): void {
+    this.filtrosInforme.naturaleza = valor;
+    this.aplicarFiltros();
+  }
+
+  onProveedorInforme(id: string): void {
+    this.filtrosInforme.idEntidad = id;
+    this.aplicarFiltros();
+  }
+
+  onVehiculo(id: string): void {
+    this.filtrosInforme.idVehiculo = id;
+    this.aplicarFiltros();
+  }
+
   private aplicarFiltros(): void {
     this.filtrados = filtrarComprobantes(this.comprobantes, this.filtros);
+    // Mientras se consulta el rango nuevo, lo cargado puede ser el de la otra
+    // vista: armarInforme sólo toma los períodos de su propio rango.
+    this.informe = armarInforme(this.comprobantes, this.filtrosInforme);
+  }
+
+  private actualizarVehiculos(): void {
+    for (const c of this.comprobantes) {
+      if (c.idVehiculo) this.vehiculosVistos.set(c.idVehiculo, c.vehiculo || c.idVehiculo);
+    }
+    this.vehiculos = [...this.vehiculosVistos]
+      .map(([id, etiqueta]) => ({ id, etiqueta }))
+      .sort((a, b) => a.etiqueta.localeCompare(b.etiqueta));
   }
 
   onAccion(ev: EventoAccionListado<Fila>): void {

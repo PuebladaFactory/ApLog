@@ -488,7 +488,8 @@ y `g1…g4b`.
   - **Pantalla (B4b):** pestaña **"Comprobantes externos"** del shell de Finanzas
     (ruta `finanzas/comprobantes-externos`, hereda el `canMatch` de `finanzas`). No
     "Comprobantes" a secas: los de Liquidación y Facturación son otra cosa.
-    **No paga:** sin acciones ni columnas de pago hasta B5.
+    No paga: el pago se registra desde la cuenta del proveedor (B5b). Tiene dos
+    vistas, Listado e Informe (B7, abajo).
     - `FinanzasComprobantesExternosComponent` arranca `cargarPeriodos` y los
       `init()` de proveedores externos y categorías. Consulta por **rango de
       período** (dos `input type="month"`; inicial: dos meses atrás al mes
@@ -497,8 +498,8 @@ y `g1…g4b`.
       recordados en `FinanzasConsultaService.filtrosComprobantesExternos`.
       TablaListado: fecha, período, comprobante (tipo + `numeroLegible`: letra,
       punto de venta y número), proveedor, categoría, total (moneda) y estado
-      (el **financiero**, aunque hoy todos digan "Pendiente": es la columna que
-      B5 hace viva; "Anulado" para los anulados). Acciones: Ver, Editar
+      (el **financiero**: pendiente, parcial, pagado; "Anulado" para los
+      anulados). Acciones: Ver, Editar
       (`finanzas.editar`) y Anular (`finanzas.anular`, motivo obligatorio en un
       Swal, como en el resto del módulo), las dos sólo en vigentes. "Nuevo
       comprobante" con `finanzas.agregar`; "Categorías" es el **segundo acceso
@@ -555,6 +556,46 @@ y `g1…g4b`.
       el componente sólo la aplica. Su spec lo instancia sin TestBed ni template,
       e incluye las tres facturas reales tipeadas en el formulario y pasadas por
       el factory real.
+    - **Informe por categoría y período (B7; spec §1.1, §5.2, §9.1, §9.4,
+      PE-10, PE-15).** Es lo que reemplaza el dashboard del Excel del usuario.
+      - **Dónde:** segunda vista de la misma pestaña (botones "Listado" /
+        "Informe por categoría"), no una pestaña del shell: Finanzas ya tiene
+        seis y §9.5 (¿vista propia en Cuentas?) sigue abierta. El shell no se
+        toca; la vista vive en `FinanzasConsultaService.vistaComprobantesExternos`.
+      - **Rango propio** (`filtrosInformeComprobantes`, recordado en la sesión):
+        por defecto los **últimos 12 meses**, el actual incluido
+        (`rangoInicialInforme`, el de Reportes), con tope de
+        `MAX_MESES_INFORME` (24). `ComprobanteExternoService` tiene un solo
+        rango cargado, así que **al cambiar de vista se consulta el rango de la
+        vista activa** (`cargarPeriodos`, mismo listener, sin índice nuevo).
+      - **En memoria** (§9.1): `armarInforme`
+        (`shared/utils/informe-comprobantes-externos.util.ts`, puro, con su
+        spec). El agregado con `fusionar` + `increment` al estilo
+        `resumenesOp` queda como salida si el volumen lo justifica; hoy no.
+      - **Qué muestra:** una tabla de categorías por mes
+        (`TablaInformeComprobantesComponent`, sólo presenta), con totales por
+        fila, por columna y general. Reglas:
+        - el eje temporal es el **`periodo`** (mes del servicio), no la fecha
+          de la factura ni la del pago;
+        - es **lo devengado, no la caja**: entran todos los **vigentes** del
+          rango, pagados o no, y los anulados no; la pantalla lo dice;
+        - cada celda tiene **total y neto**, dos hechos y ningún "costo real":
+          qué impuestos son recuperables lo define el contador (§9.4);
+        - **egresos e ingresos en tablas separadas**, nunca sumados con signo:
+          una nota de crédito o un reintegro no se resta del gasto de su
+          categoría;
+        - todos los meses del rango son columnas, también un mes en cero;
+        - las filas son las categorías con comprobantes, por `idCategoria`, con
+          el nombre (snapshot) más reciente del rango.
+      - **Cortes** (filtros en memoria, `comprobantesDelInforme`): respaldo
+        fiscal (con, sin o los dos), naturaleza (abono, eventual o las dos),
+        proveedor y vehículo. **Sin respaldo fiscal = `'sinComprobante'`**
+        (`TIPOS_SIN_RESPALDO_FISCAL`, §5.2): factura, notas, recibo, boleta y
+        otro son del conjunto del contador. Es el único lugar a tocar si el
+        criterio cambia. Las opciones de vehículo salen de los comprobantes
+        cargados y se acumulan entre rangos.
+      - **Fuera:** exportar a Excel/PDF (B8) y el mapa de impuestos
+        recuperables (§9.4).
   - Reglas: `moduloDe()` → 'finanzas'. Verificación:
     `functions/test-comprobantes-externos-rules.mjs`. En
     `COLECCIONES_REGISTRO_LOG`; fuera de `LimpiezaDemoService`.
