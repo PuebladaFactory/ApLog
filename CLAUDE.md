@@ -61,7 +61,7 @@ src/app/
 │   ├── legajos/       # Legajos de choferes
 │   ├── vendedores/    # Vendedores, asignación a clientes, comisiones y liquidaciones
 │   ├── reportes/      # Resúmenes mensuales de operaciones (resumenesOp)
-│   ├── finanzas-nueva/ # Finanzas (ruta finanzas): cobros, pagos, ajustes, cuentas, antigüedad, proveedores y comprobantes externos
+│   ├── finanzas-nueva/ # Finanzas (ruta finanzas): cobros, pagos, ajustes, cuentas, antigüedad, proveedores y comprobantes externos (con su informe por categoría y período)
 │   └── ajustes/       # Usuarios, log de actividad, papelera
 ├── shared/            # Componentes, directivas y pipes reutilizables
 ├── servicios/         # 37 carpetas de servicios
@@ -286,7 +286,7 @@ Escritura (alta/edición/baja simple, y baja/restauración con papelera):
 
 ### Capa de datos
 
-`DbFirestoreService` (`servicios/database/db-firestore.service.ts`) envuelve todas las operaciones de Firestore. Todas las colecciones viven bajo `/Vantruck/datos/`. Colecciones principales: `operaciones`, `clientes`, `choferes`, `proveedores`, `tarifas`, `tarifasEspeciales`, `registrosOpEventuales`, `facturaCliente`, `facturaChofer`, `legajos`, `vendedores`, `comisionesVenta`, `liquidacionesVenta`, `movimientosFin`, `configuracion`, `logs`, `registroLog`, `users`.
+`DbFirestoreService` (`servicios/database/db-firestore.service.ts`) envuelve todas las operaciones de Firestore. Todas las colecciones viven bajo `/Vantruck/datos/`. Colecciones principales: `operaciones`, `clientes`, `choferes`, `proveedores`, `tarifas`, `tarifasEspeciales`, `registrosOpEventuales`, `facturaCliente`, `facturaChofer`, `legajos`, `vendedores`, `comisionesVenta`, `liquidacionesVenta`, `movimientosFin`, `categoriasComprobante`, `proveedoresExternos`, `comprobantesExternos`, `configuracion`, `logs`, `registroLog`, `users`.
 
 ### Sistema de tarifas
 
@@ -394,6 +394,7 @@ Por eso `Proforma CH` tiene mayor prioridad visual que `Proforma CL` en el badge
 | `reportes/resumenes-op/` | Resúmenes mensuales de operaciones (`resumenesOp`): `ResumenOpFactoryService` (pura: aporte de una op, claves, escrituras de cierre/edición/baja, agregados del Recálculo), `ResumenOpConsultaService` (solo lectura, pantallas), `TablaResumenConfigService` (columnas y fórmulas por modo), `ResumenOpExportService` (Excel/PDF) — ver la skill `modulo-reportes` |
 | `vendedores/` | Vendedores y comisiones de venta: `VendedorService` (listener en memoria; alta/edición/asignación, desactivar/reactivar), `ComisionVentaFactoryService` (pura: escrituras de cierre/edición/baja sobre `comisionesVenta`), `ComisionVentaConsultaService` (solo lectura: mes, pendientes, tablero), `LiquidacionVentaService` (emitir/pagar/revertir/anular en transacción), `ComisionesExportService` (Excel/PDF) — ver la skill `modulo-vendedores` |
 | `finanzas-nueva/` | Finanzas: `MovimientoFinService` (registrar, anular, imputar saldo, ajustes, cerrar saldo, devolución; cada gesto en transacción con log), `FinanzasConsultaService` (solo lectura, en vivo), `FinanzasExportService` (Excel/PDF de listados y cuenta), `ReciboPdfService` (Recibo / Orden de pago) — ver la skill `modulo-finanzas` |
+| `categoria-comprobante/`, `proveedores-externos/`, `comprobantes-externos/` | Frente comprobantes y pagos a proveedores externos, dentro de Finanzas: `CategoriaComprobanteService` (catálogo), `ProveedorExternoService` (la entidad) y `ComprobanteExternoService` (+ Factory; la deuda, cargada a mano, leída por rango de período). Los paga `MovimientoFinService`; el informe por categoría y período se arma en memoria (`informe-comprobantes-externos.util`) — ver la skill `modulo-finanzas` |
 | `configuracion/` | `ConfiguracionEmpresaService`: datos de la empresa (`configuracion/empresa`), lectura con caché y guardado con log — ver la skill `modulo-finanzas` |
 | `numerador/` | Generación de IDs secuenciales (operaciones, facturas) |
 | `validar/` | Validación de reglas de negocio |
@@ -606,13 +607,16 @@ un invariante.)
   (aseguradora, contador, estación de servicio). Mismo perfil y mismo razonamiento que
   `categoriasComprobante`: 0 celdas nuevas en el fixture y en `matrizBase`; la entrada de
   `moduloDe()` la verifica `functions/test-proveedores-externos-rules.mjs` (20/20; sin
-  la entrada, `permission-denied` para los cinco roles). Sin desplegar.
+  la entrada, `permission-denied` para los cinco roles). Desplegado SOLO en demo.
 - `comprobantesExternos` → 'finanzas' (mismo frente, B4a): el comprobante del proveedor
   externo, la deuda que el pago de B5 va a imputar. Mismo perfil y mismo razonamiento:
   0 celdas nuevas en el fixture y en `matrizBase`; la entrada de `moduloDe()` la
   verifica `functions/test-comprobantes-externos-rules.mjs` (20/20; sin la entrada,
   `permission-denied` para los cinco roles, `dev` incluido). Sin índice compuesto: la
-  lectura es por rango sobre `periodo`. Sin desplegar.
+  lectura es por rango sobre `periodo`. Desplegado SOLO en demo.
+  Las tres colecciones del frente nacen vacías en Vantruck: lo que hay que deployar y
+  cargar el día del corte está en la skill `migracion-vantruck`, "Checklist — migración a
+  Vantruck: frente comprobantes y pagos a proveedores externos".
 
 ## Convenciones
 
@@ -780,7 +784,7 @@ por permiso de las acciones de fila** en Finanzas y Facturación.
   la skill `botones-y-permisos`).
 - Evalúa el permiso una sola vez por cambio de `acciones`, igual que `*appPermiso` en su
   setter.
-- Consumidores (26 acciones con `permiso`): `finanzas-cuentas`, `cuenta-entidad`, `listado-movimientos`,
+- Consumidores (28 acciones con `permiso`): `finanzas-cuentas`, `cuenta-entidad`, `listado-movimientos`,
   `finanzas-proveedores-externos`, `finanzas-comprobantes-externos`, `borradores-liq`, `facturacion-emitidos`,
   `facturacion-facturados` y `facturacion-revertidos`.
 
@@ -1035,7 +1039,7 @@ este archivo. Antes de trabajar sobre un módulo, leer su skill.
 | Tarifas: al tocar tarifas, tarifas habilitadas o el cálculo de valores | `modulo-tarifas` |
 | Reportes: al tocar reportes o `resumenesOp` | `modulo-reportes` |
 | Vendedores: al tocar vendedores o comisiones | `modulo-vendedores` |
-| Finanzas: al tocar cobros, pagos, cuentas o `movimientosFin` | `modulo-finanzas` |
+| Finanzas: al tocar cobros, pagos, cuentas, `movimientosFin`, proveedores externos, comprobantes externos o su informe por categoría | `modulo-finanzas` |
 | Log: al escribir cualquier mutación que deba loguearse o tocar el registro | `subsistema-log` |
 | Papelera: al tocar bajas, restauraciones o la papelera | `subsistema-papelera` |
 | Botones y permisos: al tocar botones de acción, `PermisosService` o visibilidad por rol | `botones-y-permisos` |
@@ -1085,7 +1089,7 @@ Deuda técnica activa. Actualizar cuando se salda.
 - **Criterio de acceso de `demo` al módulo Ajustes** — cinco capas en desacuerdo (`canMatch`, rutas hijas, `redirectTo`, sidebar y reglas). Decidido, pendiente de aplicar: Ajustes pasa a `dev`/`admin`, con el costo de `empresa` (F8b). Frente diferido de reglas y matriz. Detalle: skill `botones-y-permisos`.
 - **Módulos de `permitido()` sin equivalente en `ModuloReglas`/`matrizBase`** — `historicoSoloLectura`, `desarrollo` y `vencimientos`. Mismo frente diferido. Detalle: skill `botones-y-permisos`.
 - **El invariante de rutas no recorre los routings de feature** — `invariante-rutas.spec.ts` (toda ruta con `roles` declara `lee`, y cada módulo de `lee` le da `leer` a cada rol) sólo junta las rutas de `raiz-routing`, `ajustes-routing` y `legajos-routing`. Quedan fuera de la verificación `operaciones`, `choferes`, `clientes`, `proveedores`, `liquidacion`, `nueva-facturacion`, `finanzas-nueva`, `reportes`, `tarifas`, `vendedores` y `desarrollo` (`componentes/`). Hoy ninguno declara `roles` en una ruta hija (heredan el `canMatch` de `raiz-routing`), así que no hay una ruta sin verificar: el agujero es que una ruta hija nueva con `roles` en cualquiera de ellos pasaría sin que el spec la vea. Arreglo: sumarlos al spec. Encontrado en B2 del frente comprobantes y pagos a proveedores externos.
-- **Filtro por colección del Registro de actividad incompleto** — `COLECCIONES_REGISTRO_LOG` (`registro-log-consulta.service.ts`) no tiene 10 colecciones que ya escriben en `registroLog`: `users`, `informesOp`, `informesLiq`, `movimientosFin`, `tarifas`, `tarifasEspeciales`, `registrosOpEventuales`, `vendedores`, `liquidacionesVenta` y `configuracion`. Sus entradas se ven sin filtrar, pero no se pueden filtrar por colección. Detalle: skill `subsistema-log`.
+- **Filtro por colección del Registro de actividad incompleto** — `COLECCIONES_REGISTRO_LOG` (`registro-log-consulta.service.ts`) no tiene 9 colecciones que ya escriben en `registroLog`: `users`, `informesOp`, `informesLiq`, `tarifas`, `tarifasEspeciales`, `registrosOpEventuales`, `vendedores`, `liquidacionesVenta` y `configuracion`. Sus entradas se ven sin filtrar, pero no se pueden filtrar por colección. Detalle: skill `subsistema-log`.
 - **Cuatro copias de `escapar`** — en `modal-no-disponibilidad`, `operaciones-editor`, `vendedor-historial` y `shared/utils/texto-html.util.ts`: unificar sobre `escaparHtml`/`textoAHtml` del util.
 - **Cuatro copias de los selects de dirección** — los selects encadenados de provincia / municipio / localidad contra `DomicilioService` (API Georef) están copiados en línea en `ClienteAltaComponent`, `ChoferesAltaComponent`, `ProveedoresAltaComponent` y `ProveedorExternoAltaComponent` (Finanzas): cada uno con sus listas, sus `select*` y su carga. Unificar en un componente compartido que tolere una dirección parcial o vacía (la del proveedor externo es opcional; las otras tres exigen completitud en su propio `onSubmit`).
 - **Filtros vs. listener en background (frente futuro)** — en `tablero-op` los datos pueden quedar congelados al volver de background mientras los filtros muestran otro período; las suscripciones a `operaciones$` no manejan errores. Detalle: skill `modulo-operaciones`.
@@ -1096,7 +1100,7 @@ Deuda técnica activa. Actualizar cuando se salda.
 - **Facturación (InformeLiqNuevo)** — falta la carga manual de facturas sin QR, `'anulado'` no tiene escritor, queda un `console.log` del QR y hay que rotar las anon keys de Supabase. Detalle: skill `modulo-facturacion`.
 - **Reportes (`resumenesOp`)** — checklist de migración pendiente; `app-filtro-periodo` puede dar 11 meses los días 29–31; un listener por mes y clave. Detalle: skill `modulo-reportes`.
 - **Vendedores** — checklist de migración pendiente; pagar una liquidación no genera movimiento financiero y restaurar un cliente no revalida vendedores desactivados. Detalle: skill `modulo-vendedores`.
-- **Finanzas** — checklist de migración pendiente (incluida la apertura de saldos); las cuentas se calculan en memoria sin agregado y los generadores de demo no son idempotentes. Detalle: skill `modulo-finanzas`.
+- **Finanzas** — checklist de migración pendiente (incluida la apertura de saldos); las cuentas se calculan en memoria sin agregado y los generadores de demo no son idempotentes. Detalle: skill `modulo-finanzas`. El checklist del frente comprobantes y pagos a proveedores externos, con la decisión de cargar historia o no, está en la skill `migracion-vantruck`.
 - **Generador y datos de demo** — en eventuales el pago al chofer puede superar el cobro y la limpieza no toca Storage. Detalle: skill `herramientas-demo`.
 - **Tras Lazy loading + fechas** — el `<h1>` sin cerrar de `index.html` envuelve toda la app y `src/test.ts` quedó como resto sin uso. Detalle: skill `lazy-loading-y-fechas`.
 - **Tras Ficha de entidad** — ng-bootstrap 15 sobre Angular 20 falla en runtime con `hostDirectives` (NG0309) y quedan anonimizadores de prueba sin uso. Detalle: skill `ficha-entidad`.

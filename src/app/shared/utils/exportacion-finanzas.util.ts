@@ -1,5 +1,13 @@
 import { ColumnaDoc, HojaDoc, LibroTabular, TablaDoc, ValorCeldaDoc } from 'src/app/interfaces/documento-tabular';
-import { ETIQUETA_TIPO_COMPROBANTE_EXTERNO } from 'src/app/interfaces/comprobante-externo';
+import { ComprobanteExterno, ETIQUETA_TIPO_COMPROBANTE_EXTERNO } from 'src/app/interfaces/comprobante-externo';
+import { ETIQUETA_PERIODICIDAD_PROVEEDOR_EXTERNO, ProveedorExterno } from 'src/app/interfaces/proveedor-externo';
+import {
+  ETIQUETA_ESTADO_FINANCIERO_COMPROBANTE, FiltrosComprobantesExternos, numeroLegible,
+} from 'src/app/shared/utils/comprobante-externo-form.util';
+import { formatearCuit } from 'src/app/shared/utils/datos-empresa.util';
+import {
+  FiltrosInformeComprobantes, InformeComprobantes, TablaInformeComprobantes,
+} from 'src/app/shared/utils/informe-comprobantes-externos.util';
 import { InformeLiqNuevo } from 'src/app/interfaces/informe-liq-nuevo';
 import { MovimientoFin, TipoContraparteFin } from 'src/app/interfaces/movimiento-fin';
 import {
@@ -458,4 +466,253 @@ function tipoLineaMayor(l: LineaMayor): string {
       if (l.concepto === 'devolucion') return 'Devolución';
       return l.tipo === 'cobro' ? 'Cobro' : 'Pago';
   }
+}
+
+// ---------------------------------------------------------------------------
+// Comprobantes externos y proveedores externos (frente comprobantes y pagos a
+// proveedores externos, B8)
+// ---------------------------------------------------------------------------
+
+/** Pestaña Comprobantes externos, vista Listado: las filas en el orden de la
+ *  tabla, con los filtros aplicados. `etiquetas`: los nombres de la categoría
+ *  y del proveedor filtrados ('' = sin filtro), resueltos por la pantalla.
+ *  Total como el de la hoja Comprobantes de la cuenta (B6): sólo vigentes, y
+ *  un comprobante ingreso (nota de crédito, reintegro) resta. */
+export function armarLibroComprobantesExternos(
+  comprobantes: Pick<
+    ComprobanteExterno,
+    'fecha' | 'periodo' | 'tipoComprobante' | 'letra' | 'puntoVenta' | 'numero' | 'entidad' | 'categoria'
+    | 'valores' | 'estado' | 'estadoFinanciero' | 'sentido'
+  >[],
+  filtros: Pick<FiltrosComprobantesExternos, 'desde' | 'hasta' | 'verAnulados'>,
+  etiquetas: { categoria: string; proveedor: string },
+  hoy: string,
+): LibroTabular {
+  const columnas: ColumnaDoc[] = [
+    col('Fecha', 'fecha', 11),
+    col('Período', 'texto', 9, 'centro'),
+    col('Comprobante', 'texto', 28),
+    col('Proveedor externo', 'texto', 26),
+    col('Categoría', 'texto', 20),
+    col('Total', 'moneda', 17),
+    col('Estado', 'texto', 11),
+  ];
+  const valor = (c: (typeof comprobantes)[number], signo: number): ValorCeldaDoc[] => [
+    c.fecha,
+    c.periodo,
+    `${ETIQUETA_TIPO_COMPROBANTE_EXTERNO[c.tipoComprobante]} ${numeroLegible(c)}`.trim(),
+    c.entidad.nombreComercial,
+    c.categoria,
+    signo * c.valores.total,
+    c.estado === 'anulado' ? 'Anulado' : ETIQUETA_ESTADO_FINANCIERO_COMPROBANTE[c.estadoFinanciero],
+  ];
+  const filas = comprobantes.map(c => valor(c, 1));
+  const vigentes = comprobantes.filter(c => c.estado === 'vigente');
+  const filasTotal = vigentes.map(c => valor(c, c.sentido === 'ingreso' ? -1 : 1));
+  const hayAnulados = vigentes.length < comprobantes.length;
+  const hayIngresos = vigentes.some(c => c.sentido === 'ingreso');
+  const detalle = [
+    etiquetas.categoria ? `categoría ${etiquetas.categoria}` : '',
+    etiquetas.proveedor ? `proveedor ${etiquetas.proveedor}` : '',
+    filtros.verAnulados ? 'con anulados' : '',
+  ].filter(Boolean).join(', ');
+  const hoja: HojaDoc = {
+    nombre: 'Comprobantes externos',
+    titulo: 'Comprobantes externos',
+    subtitulos: [
+      `Períodos ${filtros.desde} a ${filtros.hasta} · ${comprobantes.length} comprobante(s) · al ${fechaComprobanteLegible(hoy)}`,
+      ...(detalle ? [`Filtros: ${detalle}`] : []),
+    ],
+    tablas: [tabla(null, columnas, filas, filaTotal(columnas, filasTotal, [5], hayAnulados ? 'Total vigentes' : 'Total'))],
+    notas: [
+      'Período: mes del servicio (puede no ser el de la fecha del comprobante).',
+      ...(hayIngresos ? ['En el total, las notas de crédito y los reintegros restan.'] : []),
+      ...(hayAnulados ? ['Los comprobantes anulados se listan como registro y no suman.'] : []),
+    ],
+  };
+  return {
+    nombreArchivo: sanearNombreArchivo(`Comprobantes externos ${filtros.desde} a ${filtros.hasta}`),
+    hojas: [hoja],
+  };
+}
+
+/** Pestaña Proveedores externos: las filas en el orden de la tabla. */
+export function armarLibroProveedoresExternos(
+  proveedores: Pick<ProveedorExterno, 'nombreComercial' | 'razonSocial' | 'cuit' | 'categoria' | 'periodicidad' | 'activo'>[],
+  filtroEstado: 'activos' | 'inactivos' | 'todos',
+  hoy: string,
+): LibroTabular {
+  const columnas: ColumnaDoc[] = [
+    col('Nombre comercial', 'texto', 24),
+    col('Razón social', 'texto', 30),
+    col('CUIT', 'texto', 13),
+    col('Categoría por defecto', 'texto', 22),
+    col('Periodicidad', 'texto', 11),
+    col('Estado', 'texto', 9),
+  ];
+  const filas: ValorCeldaDoc[][] = proveedores.map(p => [
+    p.nombreComercial,
+    p.razonSocial,
+    formatearCuit(p.cuit),
+    p.categoria,
+    ETIQUETA_PERIODICIDAD_PROVEEDOR_EXTERNO[p.periodicidad],
+    p.activo ? 'Activo' : 'Inactivo',
+  ]);
+  const estado = { activos: 'activos', inactivos: 'inactivos', todos: 'activos e inactivos' }[filtroEstado];
+  const hoja: HojaDoc = {
+    nombre: 'Proveedores externos',
+    titulo: 'Proveedores externos',
+    subtitulos: [`Al ${fechaComprobanteLegible(hoy)} · ${proveedores.length} proveedor(es) ${estado}`],
+    tablas: [tabla(null, columnas, filas, null)],
+    notas: ['La categoría por defecto es la que propone el formulario al cargar un comprobante del proveedor.'],
+  };
+  return { nombreArchivo: sanearNombreArchivo(`Proveedores externos ${filtroEstado} ${hoy}`), hojas: [hoja] };
+}
+
+// ---------------------------------------------------------------------------
+// Informe de comprobantes externos por categoría y período (B7 / B8)
+// ---------------------------------------------------------------------------
+
+/** Lo que el informe muestra arriba de las tablas: el rango y los cortes. */
+export interface ContextoInformeComprobantes {
+  filtros: FiltrosInformeComprobantes;
+  /** Nombres del proveedor y del vehículo filtrados ('' = sin filtro). */
+  proveedor: string;
+  vehiculo: string;
+  hoy: string;
+}
+
+const ANCHO_CATEGORIA_INFORME = 26;
+const ANCHO_MONTO_INFORME = 15;
+
+/** 'YYYY-MM' → 'MM/YYYY', como la pantalla. */
+function mesInforme(m: string): string {
+  return `${m.slice(5, 7)}/${m.slice(0, 4)}`;
+}
+
+function subtitulosInforme(c: ContextoInformeComprobantes): string[] {
+  const f = c.filtros;
+  const cortes = [
+    f.respaldo === 'conRespaldo' ? 'con respaldo fiscal' : f.respaldo === 'sinRespaldo' ? 'sin respaldo fiscal' : '',
+    f.naturaleza === 'abono' ? 'abono' : f.naturaleza === 'eventual' ? 'eventual' : '',
+    c.proveedor ? `proveedor ${c.proveedor}` : '',
+    c.vehiculo ? `vehículo ${c.vehiculo}` : '',
+  ].filter(Boolean).join(', ');
+  return [
+    `Períodos ${mesInforme(f.desde)} a ${mesInforme(f.hasta)} · al ${fechaComprobanteLegible(c.hoy)}`,
+    ...(cortes ? [`Filtros: ${cortes}`] : []),
+  ];
+}
+
+const NOTAS_INFORME = [
+  'Lo devengado, no lo pagado: todos los comprobantes vigentes del rango, pagados o no, por el período '
+    + '(mes del servicio); los anulados no cuentan.',
+  'Total: lo que se debe o se pagó. Neto: antes de impuestos.',
+  'Egresos e ingresos van en tablas separadas: un ingreso (nota de crédito, reintegro) no se resta del gasto de su categoría.',
+];
+
+function tituloSentido(t: TablaInformeComprobantes): string {
+  return t.sentido === 'egreso' ? 'Egresos (gastos)' : 'Ingresos (notas de crédito y reintegros)';
+}
+
+/** Las tablas que se exportan: egresos siempre (como la pantalla, aunque
+ *  vacía) e ingresos sólo si hay. */
+function tablasDelInforme(informe: InformeComprobantes): TablaInformeComprobantes[] {
+  return informe.ingresos.filas.length > 0 ? [informe.egresos, informe.ingresos] : [informe.egresos];
+}
+
+/** Excel del informe: **la pantalla tal cual**, dos cifras por celda. Cada mes
+ *  es un grupo de dos columnas (Total, Neto), más el par de totales de la
+ *  fila; la fila Total es la de cada columna, y el general. Una tabla por
+ *  sentido. El PDF NO sale de acá: ver `armarLibroInformeComprobantesPdf`. */
+export function armarLibroInformeComprobantesExcel(
+  informe: InformeComprobantes,
+  c: ContextoInformeComprobantes,
+): LibroTabular {
+  const tablaExcel = (t: TablaInformeComprobantes): TablaDoc => {
+    const columnas: ColumnaDoc[] = [
+      col('Categoría', 'texto', ANCHO_CATEGORIA_INFORME),
+      ...t.meses.flatMap(() => [col('Total', 'moneda', ANCHO_MONTO_INFORME), col('Neto', 'moneda', ANCHO_MONTO_INFORME)]),
+      col('Total', 'moneda', ANCHO_MONTO_INFORME),
+      col('Neto', 'moneda', ANCHO_MONTO_INFORME),
+    ];
+    return {
+      titulo: tituloSentido(t),
+      grupos: [
+        { etiqueta: '', span: 1 },
+        ...t.meses.map(m => ({ etiqueta: mesInforme(m), span: 2 })),
+        { etiqueta: 'Total del rango', span: 2 },
+      ],
+      columnas,
+      filas: t.filas.map(f => [
+        f.categoria,
+        ...f.porMes.flatMap(x => [x.total, x.neto]),
+        f.total.total, f.total.neto,
+      ]),
+      filaTotal: ['Total', ...t.totalPorMes.flatMap(x => [x.total, x.neto]), t.total.total, t.total.neto],
+    };
+  };
+  const hoja: HojaDoc = {
+    nombre: 'Informe por categoria',
+    titulo: 'Comprobantes externos — Informe por categoría',
+    subtitulos: subtitulosInforme(c),
+    tablas: tablasDelInforme(informe).map(tablaExcel),
+    notas: NOTAS_INFORME,
+  };
+  return { nombreArchivo: nombreArchivoInforme(c), hojas: [hoja] };
+}
+
+/** PDF del informe: **a propósito NO es igual al Excel ni a la pantalla.** No
+ *  es una inconsistencia; no "arreglarlo" volviendo a las dos cifras por
+ *  celda.
+ *
+ *  Por qué: con el rango por defecto (12 meses), las dos cifras por celda dan
+ *  27 columnas; en A4 apaisada son unos 9,5 mm cada una, y un importe de seis
+ *  cifras necesita 14 mm aun en fuente 6, así que cada importe se partía en
+ *  dos líneas (medido con jsPDF en B8). Un importe partido en una tabla de
+ *  plata se lee como un error de la app.
+ *
+ *  Por qué partir por MEDIDA y no por meses (decisión de B8): el informe
+ *  existe para comparar meses, y partirlo por semestres corta justo ese eje.
+ *  Total y neto son dos lecturas distintas que nadie compara de un vistazo, así
+ *  que separarlos no rompe nada: cada tabla conserva todos los meses (14
+ *  columnas, entran).
+ *
+ *  Forma: dos hojas (cada una empieza en página nueva), "TOTAL" y "NETO", con
+ *  el título bien visible porque un total y un neto se parecen demasiado para
+ *  distinguirlos por contexto. Cada una con sus tablas por sentido y los
+ *  totales por fila, por columna y general. */
+export function armarLibroInformeComprobantesPdf(
+  informe: InformeComprobantes,
+  c: ContextoInformeComprobantes,
+): LibroTabular {
+  const medidas = [
+    { clave: 'total' as const, nombre: 'Totales', titulo: 'TOTAL (con impuestos)', etiqueta: 'Total' },
+    { clave: 'neto' as const, nombre: 'Netos', titulo: 'NETO (antes de impuestos)', etiqueta: 'Neto' },
+  ];
+  const hojas: HojaDoc[] = medidas.map(m => ({
+    nombre: m.nombre,
+    titulo: `Comprobantes externos — Informe por categoría — ${m.titulo}`,
+    subtitulos: subtitulosInforme(c),
+    tablas: tablasDelInforme(informe).map(t => {
+      const columnas: ColumnaDoc[] = [
+        col('Categoría', 'texto', ANCHO_CATEGORIA_INFORME),
+        ...t.meses.map(mes => col(mesInforme(mes), 'moneda', ANCHO_MONTO_INFORME)),
+        col(`${m.etiqueta} del rango`, 'moneda', ANCHO_MONTO_INFORME),
+      ];
+      return {
+        titulo: `${tituloSentido(t)} — ${m.titulo}`,
+        grupos: [],
+        columnas,
+        filas: t.filas.map(f => [f.categoria, ...f.porMes.map(x => x[m.clave]), f.total[m.clave]]),
+        filaTotal: ['Total', ...t.totalPorMes.map(x => x[m.clave]), t.total[m.clave]],
+      };
+    }),
+    notas: NOTAS_INFORME,
+  }));
+  return { nombreArchivo: nombreArchivoInforme(c), hojas };
+}
+
+function nombreArchivoInforme(c: ContextoInformeComprobantes): string {
+  return sanearNombreArchivo(`Informe comprobantes externos ${c.filtros.desde} a ${c.filtros.hasta}`);
 }

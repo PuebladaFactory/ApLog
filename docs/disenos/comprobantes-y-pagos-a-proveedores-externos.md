@@ -489,15 +489,27 @@ Registrado para que dentro de seis meses no parezca un olvido.
    final — si B7 calcula en memoria o necesita agregado con `fusionar` + `increment` (patrón
    `resumenesOp`), y si hace falta un B9 de carga masiva recurrente.
    Dos precisiones sobre la versión anterior de esta pregunta: la importación **histórica** no
-   es de este frente, es la apertura de saldos de la migración; y el conjunto ABIERTO no crece
-   con el volumen si los comprobantes se pagan — crece el histórico, que se consulta por rango
-   y no por listener.
+   es de este frente, es carga de la migración; y el conjunto ABIERTO no crece con el volumen
+   si los comprobantes se pagan — crece el histórico, que se consulta por rango y no por
+   listener.
+   **Corrección de esa misma frase (2026-11-30):** la importación histórica y la apertura de
+   saldos **no son la misma cosa**, y la frase anterior las igualaba. Son dos cargas con reglas
+   distintas, separadas por si el comprobante tiene saldo y no por su fecha — ver "La carga: dos
+   cargas, no una" al final del Avance. De ahí sale que **B9 deja de estar en el camino crítico
+   de la migración**: lo que puede ser voluminoso es la historia pagada, y esa se carga después
+   del corte.
 2. **Módulo de permisos.** PE-12 pone las dos colecciones en `'finanzas'`. Si el ABM de
    proveedores externos terminara fuera de Finanzas, revisar.
 3. **Semilla de categorías.** Propuesta, de las facturas y los ejemplos del usuario:
    Combustible · Seguros · Honorarios profesionales · Suscripciones y servicios · Alquiler ·
    Impuestos y tasas · Mantenimiento y reparaciones. El usuario agrega las suyas.
-4. **Qué impuestos son recuperables** (§5.1, punto 3): una consulta al contador, una sola vez.
+4. **Dos preguntas para el contador, que conviene hacer juntas en una sola conversación:**
+   **qué impuestos son recuperables** (§5.1, punto 3) y **qué cuenta como respaldo fiscal**.
+   Lo segundo salió de B7: hoy sólo `'sinComprobante'` queda del lado sin respaldo, y factura,
+   notas, recibo, boleta (un VEP, por ejemplo) y "otro" quedan del lado del contador. Si él no
+   toma el recibo o la boleta, es cambiar una constante. Ninguna de las dos bloquea nada: el
+   informe muestra total y neto, que son hechos, y no una conclusión que dependa de las
+   respuestas.
 5. **¿Los proveedores externos comparten la pestaña Cuentas con choferes y proveedores de
    logística, o merecen vista propia?** Abierta a propósito desde B6: Nico quiere usarla antes
    de decidir. A favor de dejarlos juntos: es el mismo gesto (pagar), y el usuario **ya los
@@ -822,6 +834,14 @@ exactamente lo que ya costó cinco entradas falsas en el frente anterior.
   sentido habría costado una lectura nueva, porque el comprobante imputado puede estar cerrado
   y no figurar entre los abiertos. El ajuste se ve igual en la cuenta y en el Mayor.
 
+- **B7 cerrado y verificado (2026-11-29).** La pestaña Comprobantes externos alterna entre
+  Listado e Informe por categoría: categorías por mes, total y neto por celda, egresos e
+  ingresos en tablas separadas, y los filtros de respaldo fiscal, abono o eventual, proveedor
+  y vehículo. Agrupa por el **período**, no por la fecha de la factura, que es la distinción
+  que el usuario lleva a mano. Es de lo devengado y la pantalla lo aclara. Cálculo en memoria,
+  en un util puro; el agregado al estilo `resumenesOp` queda como salida si el volumen lo
+  justifica. Tests 710 → 723.
+
 **Dos huecos chicos que quedaron abiertos, para decidir con la pantalla delante:**
 
 - **Los rótulos de devoluciones del Resumen.** Una devolución de un proveedor externo sí cuenta
@@ -829,8 +849,72 @@ exactamente lo que ya costó cinco entradas falsas en el frente anterior.
   choferes / proveedores", que nombran poblaciones a las que no pertenece. Los renglones están
   partidos por sentido, no por entidad, así que se arregla con rótulos neutros — pero son
   textos que el usuario lee todos los días y conviene mirarlos antes de cambiarlos.
+- **La letra chica de todo Finanzas**, incluida la línea que aclara que el informe es de lo
+  devengado y no de lo pagado. No es de este frente: va con el resto de las sugerencias
+  estéticas del usuario, en el frente de UX.
 - **"Historia" no existe para un comprobante externo.** `armarHistoriaComprobante` es sólo de
   `InformeLiq`. El equivalente —alta, pagos, ajustes, con el saldo después de cada evento— es
   útil y no es difícil, pero es una función nueva, no un reuso.
 - El frente de recálculo de tarifas cierra primero, con sus pruebas: un cambio verificado no se
   mezcla con uno sin verificar en la misma pasada.
+
+- **B8 cerrado y verificado (2026-11-30).** Exportación de los dos listados y del informe,
+  `movimientosFin` sumado a `COLECCIONES_REGISTRO_LOG`, `LimpiezaDemoService` llevándose los
+  comprobantes y dejando catálogo y entidades, el checklist de migración del frente en la skill
+  `migracion-vantruck`, y una pasada de coherencia sobre `modulo-finanzas` que encontró una
+  contradicción y cinco afirmaciones viejas. Tests 723 → 731. **Con el frente cerrado, las tres
+  colecciones quedan desplegadas sólo en demo.**
+- **Dos cosas del checklist que no estaban pedidas y valen más que el resto del bloque:** un
+  comprobante con vehículo **se carga después de la migración de Choferes/Vehículos/Legajos**, y
+  un comprobante con pago parcial previo **se carga entero, con el pago aparte** — cargarlo por
+  el remanente rompe el invariante `neto + impuestos = total`. La segunda habría aparecido el
+  día del corte, con los datos reales adelante.
+- **El PDF del informe difiere del Excel a propósito (B8).** Con doce meses el informe son 27
+  columnas y un importe no entra en 9,5 mm ni con fuente 6, así que el PDF se parte en dos
+  tablas, total y neto, de 14 columnas cada una. **El criterio es qué eje se puede partir:** el
+  informe existe para comparar meses, así que partirlo por semestres corta justo el eje que se
+  usa; total y neto, en cambio, son dos lecturas que nadie compara entre sí. El porqué está en
+  el comentario de la función, porque sin eso el próximo que lo lea lo va a tomar por una
+  inconsistencia y lo va a "arreglar". **Límite medido, no probado con un PDF abierto:** con 14
+  columnas la fuente es 7 y quedan ~19 mm por mes; un importe de millones necesita ~18,3 mm y
+  entra justo, uno de diez millones por mes y categoría se partiría.
+
+### La carga: dos cargas, no una (decidido 2026-11-30)
+
+La pregunta era si arrancar con los pendientes o cargar historia. La respuesta es que **no es
+una sola carga**, y lo que las separa es **si el comprobante tiene saldo**, no su fecha:
+
+1. **Pendientes (apertura de saldos).** Todos, **cualquiera sea su fecha, incluso anteriores al
+   corte**. Van el día del corte, antes de que la app se use. Una factura de hace ocho meses sin
+   pagar tiene que estar, o la cuenta del proveedor miente desde el primer día. Para este grupo
+   el corte de la migración **no es un límite**: es un piso que hay que romper.
+2. **Pagados (historia).** Hasta donde llegue el Excel y la paciencia. **Van después de salir en
+   vivo, de a tandas.** No tienen efecto financiero —comprobante y pago se cancelan, el saldo
+   queda en cero— y no alimentan ninguna cuenta ni ninguna antigüedad: alimentan sólo el
+   informe por categoría, que es lo que mejora cuanto más hondo sea. Si se cargan pocos meses,
+   el informe arranca menos profundo y se profundiza después.
+
+Por qué esto no es lo mismo que el corte de la operación logística: una operación necesita su
+cliente, su chofer, su tarifa y su informe, así que cargar meses viejos arrastra un grafo. Un
+comprobante externo no tiene grafo —entidad, categoría y a veces vehículo— así que su historia
+es mucho más barata por unidad, y el costo real es de **carga de datos**, no de script de
+migración.
+
+Consecuencias:
+
+- **El día del corte sólo necesita los pendientes.** Todo lo demás sale del camino crítico.
+- **B9 sale del camino crítico con ello.** Si los pendientes son dos docenas, se cargan a mano
+  y B9 no hace falta para el corte; si la historia pagada son cientos de filas, B9 se justifica
+  **después**, sin presión de fecha.
+- **El piso de la historia lo decide el Excel, no la fecha elegida.** En una planilla llevada a
+  mano las filas viejas suelen venir incompletas, y un comprobante sin punto de venta y número
+  no satisface la clave de unicidad de cinco partes. Conviene mirar hasta dónde alcanza el dato
+  antes de comprometer una fecha, en vez de elegirla primero y descubrir el piso cargando.
+- **Dependencia ya resuelta de regalo:** los comprobantes con vehículo necesitan la migración de
+  Choferes/Vehículos/Legajos hecha. Si la historia va después del corte, esa dependencia ya está
+  cumplida sin coordinar nada.
+
+**Para confirmar en el frente de migración, no acá:** el mismo criterio parece valer para las
+liquidaciones. Un `InformeLiq` impago anterior al corte tendría que entrar igual que un
+comprobante impago, o la cuenta corriente del cliente arranca mal. No está verificado contra el
+modelo de Facturación; queda anotado como hipótesis para ese frente.

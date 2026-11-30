@@ -312,13 +312,15 @@ sigue viva, sólo por URL. La Papelera legado (pestaña, ruta y pantalla) se eli
   paginación ni índice compuesto.
 - **Filtros server-side** (van a Firestore): rango de fechas (obligatorio, default
   última semana) + colección opcional (`COLECCIONES_REGISTRO_LOG`, exportado desde el
-  mismo archivo — hoy 10: choferes, clientes, proveedores, vehiculos, legajos,
-  documentacionHistorial, categoriasDocumentacion, operaciones, asignaciones,
+  mismo archivo — hoy 14: choferes, clientes, proveedores, vehiculos, legajos,
+  documentacionHistorial, categoriasDocumentacion, categoriasComprobante,
+  proveedoresExternos, comprobantesExternos, movimientosFin, operaciones, asignaciones,
   noDisponibilidades — **ampliar esta lista cuando se migre un módulo nuevo al mecanismo
-  de log**). ⚠️ Incompleta: otras 10 colecciones ya escriben en `registroLog` y no están
-  (users, informesOp, informesLiq, movimientosFin, tarifas, tarifasEspeciales,
-  registrosOpEventuales, vendedores, liquidacionesVenta, configuracion); deuda en
-  CLAUDE.md. Las 10 tienen escritor en el código (ver "Cobertura de `registroLog`");
+  de log**; `movimientosFin` entró en B8 del frente comprobantes externos). ⚠️
+  Incompleta: otras 9 colecciones ya escriben en `registroLog` y no están (users,
+  informesOp, informesLiq, tarifas, tarifasEspeciales, registrosOpEventuales, vendedores,
+  liquidacionesVenta, configuracion); deuda en CLAUDE.md. Las 9 tienen escritor en el
+  código (ver "Cobertura de `registroLog`");
   `registrosOpEventuales` sólo desde la migración del historial de eventuales, que corre
   `dev`, así que en la práctica no aparece. El selector muestra el nombre crudo de la colección (no hay mapa de
   etiquetas).

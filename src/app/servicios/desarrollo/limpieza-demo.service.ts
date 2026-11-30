@@ -66,6 +66,11 @@ export class LimpiezaDemoService {
     'resumenesOp',
     'movimientos',
     'movimientosFin',
+    // Arrastrada por movimientosFin (B8 del frente comprobantes externos): sus
+    // acumulados de pago apuntan a movimientos. Su catálogo
+    // (categoriasComprobante) y su entidad (proveedoresExternos) se conservan,
+    // como las entidades.
+    'comprobantesExternos',
     'resumenFinanzas',
     'registroLog',
     'generacionesPrueba',

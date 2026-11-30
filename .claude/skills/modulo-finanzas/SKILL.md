@@ -1,6 +1,6 @@
 ---
 name: modulo-finanzas
-description: Finanzas de ApLog (colección movimientosFin, MovimientoFinService, FinanzasConsultaService) — cobros, pagos, Recibo y Orden de pago, imputación de saldos, ajustes, cuentas calculadas desde informesLiq y comprobantes externos (el lado de una cuenta mixta, la antigüedad y el Mayor), proveedores y comprobantes externos, y los generadores de demo, más el retiro del módulo viejo (movimientos, resumenFinanzas). Leer antes de trabajar sobre finanzas, cobros, pagos, cuentas o saldos.
+description: Finanzas de ApLog (colección movimientosFin, MovimientoFinService, FinanzasConsultaService) — cobros, pagos, Recibo y Orden de pago, imputación de saldos, ajustes, cuentas calculadas desde informesLiq y comprobantes externos (el lado de una cuenta mixta, la antigüedad y el Mayor), proveedores y comprobantes externos con su informe por categoría y período, y los generadores de demo, más el retiro del módulo viejo (movimientos, resumenFinanzas). Leer antes de trabajar sobre finanzas, cobros, pagos, cuentas o saldos.
 ---
 
 ## Frente Finanzas — cobros, pagos y cuentas (Octubre 2026)
@@ -154,9 +154,10 @@ y `g1…g4b`.
     baja. Un documento va al debe si su sentido es el del lado y al haber si
     es el contrario; un cobro o un pago, al haber si su sentido es el del
     lado y al debe si es el contrario (así caen las devoluciones, que es lo
-    que pasaba antes). El ajuste no tiene sentido propio: al haber, salvo un
-    cierre de saldo (al debe). Para clientes y choferes, cada línea cae donde
-    caía.
+    que pasaba antes). El ajuste no tiene sentido propio: un cierre de saldo
+    va al debe, y el resto se orienta por los documentos que imputa (B5b, ver
+    "Pagos y cobros a un proveedor externo"); sobre informes, al haber. Para
+    clientes y choferes, cada línea cae donde caía.
   - **Una cuenta tiene documentos de UNA sola colección** (lo garantiza el
     modelo): informes para las tres entidades, comprobantes externos para un
     proveedor externo. `DocumentoConSaldo` (PE-13) es lo que una cuenta
@@ -228,9 +229,8 @@ y `g1…g4b`.
     de "del cliente" y "futuros comprobantes" en vez de "futuras
     liquidaciones" para un proveedor externo.
   - `obtenerEntidad` pasó a mapeo explícito por tipo (las cuatro colecciones;
-    un tipo desconocido falla visible): antes cualquier tipo que no fuera
-    cliente ni chofer caía a `proveedores`. `ETIQUETA_TIPO_ENTIDAD` se
-    exporta y la usan las pantallas de cuentas para mostrar el tipo.
+    un tipo desconocido falla visible; B6): antes cualquier tipo que no fuera
+    cliente ni chofer caía a `proveedores`.
   - La no regresión de clientes y choferes compara contra una foto: ver
     "Foto de no regresión de las cuentas", abajo.
 - **Foto de no regresión de las cuentas** (B6).
@@ -307,8 +307,8 @@ y `g1…g4b`.
     `GestionCategoriasDocumentacionComponent`): listar, crear, renombrar,
     reordenar, desactivar y reactivar. Lo abre el botón "Categorías" de la
     pantalla de proveedores externos, oculto sin `finanzas.editar` (demo no lo
-    ve: ve las categorías congeladas). En B4 gana un segundo acceso desde la
-    pantalla de comprobantes. La semilla la carga Nico a mano por ese modal.
+    ve: ve las categorías congeladas). Desde B4b tiene un segundo acceso desde
+    la pantalla de comprobantes. La semilla la carga Nico a mano por ese modal.
 - **Proveedores externos** (`proveedoresExternos`, `interfaces/proveedor-externo.ts`;
   B3, §6.1 de la spec). La contraparte que no es cliente, chofer ni proveedor de
   choferes. Es una contraparte de Finanzas desde B5a (`'proveedorExterno'` en
@@ -456,8 +456,8 @@ y `g1…g4b`.
     papelera. **La puerta de `'facturado'` no aplica:** el comprobante es la
     factura: la rama `'comprobanteExterno'` de `validarDocumentoImputable`
     (B5a) exige `'vigente'`, no `'facturado'`.
-  - **Guardas sobre importes aplicados** (hoy nunca se disparan; son las de B5,
-    escritas antes que el riesgo): no se anula con `totalPagado` o
+  - **Guardas sobre importes aplicados** (escritas en B4a, antes que el riesgo;
+    desde B5b se disparan de verdad): no se anula con `totalPagado` o
     `totalAjustado` distintos de cero (`rechazoAnulacion`), y con importes
     aplicados no se cambian **los `valores`** (desfasaría el saldo), **la
     entidad** (el pago quedaría imputado a la cuenta de otro) **ni el `sentido`**
@@ -594,11 +594,15 @@ y `g1…g4b`.
         otro son del conjunto del contador. Es el único lugar a tocar si el
         criterio cambia. Las opciones de vehículo salen de los comprobantes
         cargados y se acumulan entre rangos.
-      - **Fuera:** exportar a Excel/PDF (B8) y el mapa de impuestos
-        recuperables (§9.4).
+      - **Exportación (B8):** Excel y PDF con formas distintas a propósito
+        (ver "Excel/PDF"). **Fuera:** el mapa de impuestos recuperables (§9.4).
   - Reglas: `moduloDe()` → 'finanzas'. Verificación:
     `functions/test-comprobantes-externos-rules.mjs`. En
-    `COLECCIONES_REGISTRO_LOG`; fuera de `LimpiezaDemoService`.
+    `COLECCIONES_REGISTRO_LOG`. **En `LimpiezaDemoService` desde B8:** lo
+    arrastra `movimientosFin` (sus acumulados de pago apuntan a movimientos);
+    su catálogo y su entidad se conservan.
+  - Migración a Vantruck: skill `migracion-vantruck`, "Checklist — migración a
+    Vantruck: frente comprobantes y pagos a proveedores externos".
 
 ### Gestos (`MovimientoFinService`; cada uno en `commitEnTransaccion` con su log)
 | Gesto | Qué hace | Log |
@@ -666,7 +670,9 @@ transiciones y el invariante "un emitido no puede tener ajustes": skill `modulo-
 
 ### Excel/PDF
 `exportacion-finanzas.util` arma `LibroTabular` (Cuentas, Antigüedad,
-Movimientos y la cuenta de la entidad con 4 hojas) para `generarLibro`
+Movimientos, la cuenta de la entidad con 4 hojas y, desde B8, los listados de
+Proveedores externos y de Comprobantes externos, y el informe por categoría)
+para `generarLibro`
 (`FinanzasExportService`, sin log); exporta lo que se ve (filtros, orden,
 rango). El PDF va apaisado si las columnas superan el ancho vertical; los
 totales del pie se alinean como su columna (jspdf-autotable no aplica
@@ -675,6 +681,27 @@ Hoja Comprobantes de la cuenta: los no vigentes (revertidos; la regla es
 `informeLiqAportaATotales`) se listan pero no suman; si hay alguno, la fila
 dice "Total vigentes" y una nota nombra los estados que no suman (mismo
 criterio que "Total vigentes" de Movimientos con los anulados).
+Listado de Comprobantes externos (`armarLibroComprobantesExternos`): mismo
+criterio que la hoja Comprobantes de la cuenta de un proveedor externo (los
+anulados se listan y no suman; un comprobante ingreso resta, con su nota); los
+filtros aplicados van en el subtítulo. Proveedores externos
+(`armarLibroProveedoresExternos`): sin fila de total.
+**Informe por categoría: el Excel y el PDF NO tienen la misma forma, a
+propósito** (decisión de B8; no "arreglarlo"):
+- **Excel** (`armarLibroInformeComprobantesExcel`): la pantalla tal cual, dos
+  cifras por celda. Cada mes es un grupo de dos columnas (Total, Neto) con
+  `GrupoColumnasDoc`; una tabla por sentido.
+- **PDF** (`armarLibroInformeComprobantesPdf`): dos hojas, **TOTAL** y **NETO**,
+  cada una en página nueva y con título propio bien visible (un total y un neto
+  se parecen demasiado para distinguirlos por contexto). Cada una con todos los
+  meses, una cifra por celda, sus tablas de egresos e ingresos y los totales
+  por fila, por columna y general.
+- **Por qué:** con dos cifras por celda y 12 meses son 27 columnas, unos 9,5 mm
+  cada una en A4 apaisada, y un importe de seis cifras necesita 14 mm aun en
+  fuente 6 (medido con jsPDF): cada importe se partía en dos líneas, y eso en
+  una tabla de plata se lee como un error. Se parte por **medida** y no por
+  meses porque el informe existe para comparar meses: cada tabla conserva los
+  doce (14 columnas, entran). Partir por semestres cortaba justo ese eje.
 
 ### Generadores de demo (`/migracion`, solo demo + rol dev)
 - **Generador de circuito** (`GeneradorCircuitoService`): sobre los
@@ -736,7 +763,10 @@ sus mapeos en `firestore.rules` (ver "Deuda — Finanzas").
   5. Ajustes "Adelanto / Anticipo / Préstamo" ya cargados como `descuentos`
      en liquidaciones de Vantruck (F32): quedan como historia o se
      convierten en compensaciones contra un anticipo de apertura.
-  6. Después: borrar `movimientos` y `resumenFinanzas`, sus mapeos en
+  6. Los proveedores y comprobantes externos tienen su propio checklist en
+     la skill `migracion-vantruck` (frente comprobantes y pagos a proveedores
+     externos): nacen vacíos y se cargan a mano, sin apertura con ajustes.
+  7. Después: borrar `movimientos` y `resumenFinanzas`, sus mapeos en
      `firestore.rules` y sus entradas en `LimpiezaDemoService`;
      `NumeradorService.leerProximoNumeroMovimiento` (módulo viejo, sin uso;
      el contador `numeradores/RC` es el mismo documento que usan los RC
@@ -757,8 +787,8 @@ sus mapeos en `firestore.rules` (ver "Deuda — Finanzas").
   `registrarAjuste` — en particular los AJ de 'apertura' de la migración
   (checklist, punto 4). Auditoría:
   `docs/auditorias/reversion-informe-liq-emitido-y-ajustes.md`.
-- Las cuentas se calculan en memoria desde los informes abiertos y los
-  movimientos con saldo (sin agregado): si el volumen abierto crece mucho,
+- Las cuentas se calculan en memoria desde los informes abiertos, los
+  comprobantes externos con saldo y los movimientos con saldo (sin agregado): si el volumen abierto crece mucho,
   evaluar un agregado por entidad con 'fusionar' + increment.
 - El Recibo / Orden de pago es un comprobante interno, no fiscal.
 - Generadores de demo no idempotentes: para rehacer, Limpieza y regenerar

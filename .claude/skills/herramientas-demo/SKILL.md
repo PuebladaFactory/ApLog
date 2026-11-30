@@ -28,9 +28,16 @@ de proyecto `claude/diseno-generador-operaciones.md`; instrucciones:
   operaciones, asignaciones, informesOp, informesLiq, informesLiqSnapshots,
   facturasVinculadas, informesVenta, comisionesVenta, liquidacionesVenta,
   registrosOpEventuales, noDisponibilidades,
-  resumenOpMensual, resumenesOp, movimientos, movimientosFin, resumenFinanzas, registroLog,
-  generacionesPrueba. Una colección que no está en la lista nunca se borra
-  (fail-safe: el SDK web no puede listar colecciones).
+  resumenOpMensual, resumenesOp, movimientos, movimientosFin, comprobantesExternos,
+  resumenFinanzas, registroLog, generacionesPrueba. Una colección que no está en
+  la lista nunca se borra (fail-safe: el SDK web no puede listar colecciones).
+- **Lo que se limpia arrastra a lo que depende de ello.** `comprobantesExternos`
+  está porque se limpia `movimientosFin`: si no, quedarían comprobantes con
+  `totalPagado` apuntando a pagos que ya no existen. Los catálogos
+  (`categoriasComprobante`, `categoriasDocumentacion`) y las entidades
+  (clientes, choferes, proveedores, `proveedoresExternos`, vendedores) se
+  conservan. Al sumar una colección operativa nueva, preguntarse de qué
+  colección de la lista depende.
 - Papelera: solo los eventos con `coleccionPrincipal` 'operaciones' y sus
   objetos (`PapeleraService.armarPurgaPorColeccion`; ids de
   objetosEliminados `${coleccion}__${idOriginal}`). La papelera de

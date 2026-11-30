@@ -1,4 +1,4 @@
-import { Component, OnDestroy, OnInit } from '@angular/core';
+import { Component, OnDestroy, OnInit, ViewChild } from '@angular/core';
 import { NgbModal } from '@ng-bootstrap/ng-bootstrap';
 import { Subject, takeUntil } from 'rxjs';
 import Swal from 'sweetalert2';
@@ -8,12 +8,18 @@ import { AccionListado, ColumnaListado, EventoAccionListado, OrdenListado } from
 import { CategoriaComprobanteService } from 'src/app/servicios/categoria-comprobante/categoria-comprobante.service';
 import { ComprobanteExternoService } from 'src/app/servicios/comprobantes-externos/comprobante-externo.service';
 import { FinanzasConsultaService } from 'src/app/servicios/finanzas-nueva/finanzas-consulta.service';
+import { FinanzasExportService, FormatoExportacionFin } from 'src/app/servicios/finanzas-nueva/finanzas-export.service';
+import { toISODateString } from 'src/app/servicios/fechas/date-range.service';
 import { ProveedorExternoService } from 'src/app/servicios/proveedores-externos/proveedor-externo.service';
 import {
   ETIQUETA_ESTADO_FINANCIERO_COMPROBANTE, FiltrosComprobantesExternos, filtrarComprobantes, numeroLegible,
   validarRangoPeriodos,
 } from 'src/app/shared/utils/comprobante-externo-form.util';
+import {
+  armarLibroComprobantesExternos, armarLibroInformeComprobantesExcel, armarLibroInformeComprobantesPdf,
+} from 'src/app/shared/utils/exportacion-finanzas.util';
 import { fechaComprobanteLegible } from 'src/app/shared/utils/factura-electronica.util';
+import { TablaListadoComponent } from 'src/app/shared/tabla/tabla-listado/tabla-listado.component';
 import {
   FiltroNaturaleza, FiltroRespaldoFiscal, FiltrosInformeComprobantes, InformeComprobantes, armarInforme,
   excesoRangoInforme,
@@ -63,7 +69,11 @@ export class FinanzasComprobantesExternosComponent implements OnInit, OnDestroy 
   proveedores: Opcion[] = [];
   categorias: Opcion[] = [];
   procesando = false;
+  exportando = false;
   errorRango: string | null = null;
+
+  /** La tabla del listado: de ahí salen las filas EN EL ORDEN que se ve (F57). */
+  @ViewChild(TablaListadoComponent) tabla?: TablaListadoComponent<Fila>;
 
   /** El informe de la vista Informe (B7), armado en memoria. */
   informe: InformeComprobantes | null = null;
@@ -112,6 +122,7 @@ export class FinanzasComprobantesExternosComponent implements OnInit, OnDestroy 
     private categoriaComprobanteService: CategoriaComprobanteService,
     private consulta: FinanzasConsultaService,
     private modalService: NgbModal,
+    private exportServ: FinanzasExportService,
   ) {}
 
   get filtros(): FiltrosComprobantesExternos {
@@ -245,6 +256,53 @@ export class FinanzasComprobantesExternosComponent implements OnInit, OnDestroy 
     this.vehiculos = [...this.vehiculosVistos]
       .map(([id, etiqueta]) => ({ id, etiqueta }))
       .sort((a, b) => a.etiqueta.localeCompare(b.etiqueta));
+  }
+
+  /** Excel / PDF del listado: lo que muestra la tabla (rango, filtros y
+   *  orden), como el resto de Finanzas (B8). */
+  async exportar(formato: FormatoExportacionFin): Promise<void> {
+    if (this.exportando) return;
+    this.exportando = true;
+    try {
+      const filas = this.tabla?.filas ?? this.filtrados;
+      const etiquetas = {
+        categoria: this.categorias.find(c => c.id === this.filtros.idCategoria)?.etiqueta ?? '',
+        proveedor: this.proveedores.find(p => p.id === this.filtros.idEntidad)?.etiqueta ?? '',
+      };
+      await this.exportServ.descargar(
+        armarLibroComprobantesExternos(filas, this.filtros, etiquetas, toISODateString(new Date())), formato,
+      );
+    } catch (e: any) {
+      console.error('Error al exportar Comprobantes externos', e);
+      Swal.fire('Error', `No se pudo exportar: ${e?.message ?? e}`, 'error');
+    } finally {
+      this.exportando = false;
+    }
+  }
+
+  /** Excel / PDF del informe por categoría (B8). Los dos formatos NO tienen
+   *  la misma forma a propósito: el Excel es la pantalla tal cual y el PDF
+   *  parte total y neto en dos tablas (ver armarLibroInformeComprobantesPdf). */
+  async exportarInforme(formato: FormatoExportacionFin): Promise<void> {
+    if (this.exportando || !this.informe) return;
+    this.exportando = true;
+    try {
+      const contexto = {
+        filtros: this.filtrosInforme,
+        proveedor: this.proveedores.find(p => p.id === this.filtrosInforme.idEntidad)?.etiqueta ?? '',
+        vehiculo: this.vehiculos.find(v => v.id === this.filtrosInforme.idVehiculo)?.etiqueta ?? '',
+        hoy: toISODateString(new Date()),
+      };
+      const libro = formato === 'excel'
+        ? armarLibroInformeComprobantesExcel(this.informe, contexto)
+        : armarLibroInformeComprobantesPdf(this.informe, contexto);
+      await this.exportServ.descargar(libro, formato);
+    } catch (e: any) {
+      console.error('Error al exportar el informe de comprobantes externos', e);
+      Swal.fire('Error', `No se pudo exportar: ${e?.message ?? e}`, 'error');
+    } finally {
+      this.exportando = false;
+    }
   }
 
   onAccion(ev: EventoAccionListado<Fila>): void {

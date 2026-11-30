@@ -1,4 +1,4 @@
-import { Component, OnDestroy, OnInit } from '@angular/core';
+import { Component, OnDestroy, OnInit, ViewChild } from '@angular/core';
 import { NgbModal } from '@ng-bootstrap/ng-bootstrap';
 import { Subject, takeUntil } from 'rxjs';
 import Swal from 'sweetalert2';
@@ -9,6 +9,10 @@ import {
 import { AccionListado, ColumnaListado, EnlaceListado, EventoAccionListado, OrdenListado } from 'src/app/interfaces/tabla-listado';
 import { CategoriaComprobanteService } from 'src/app/servicios/categoria-comprobante/categoria-comprobante.service';
 import { ProveedorExternoService } from 'src/app/servicios/proveedores-externos/proveedor-externo.service';
+import { FinanzasExportService, FormatoExportacionFin } from 'src/app/servicios/finanzas-nueva/finanzas-export.service';
+import { toISODateString } from 'src/app/servicios/fechas/date-range.service';
+import { TablaListadoComponent } from 'src/app/shared/tabla/tabla-listado/tabla-listado.component';
+import { armarLibroProveedoresExternos } from 'src/app/shared/utils/exportacion-finanzas.util';
 import { formatearCuit } from 'src/app/shared/utils/datos-empresa.util';
 import { enlaceCuenta } from '../enlace-cuenta';
 import { GestionCategoriasComprobanteComponent } from '../modales/gestion-categorias-comprobante/gestion-categorias-comprobante.component';
@@ -36,6 +40,10 @@ export class FinanzasProveedoresExternosComponent implements OnInit, OnDestroy {
   filtrados: Fila[] = [];
   filtroEstado: FiltroEstado = 'activos';
   procesando = false;
+  exportando = false;
+
+  /** La tabla: de ahí salen las filas EN EL ORDEN que se ve (F57). */
+  @ViewChild(TablaListadoComponent) tabla?: TablaListadoComponent<Fila>;
 
   readonly ordenInicial: OrdenListado = { key: 'nombreComercial', asc: true };
   readonly trackProveedor = (p: Fila) => p.idProveedorExterno;
@@ -81,6 +89,7 @@ export class FinanzasProveedoresExternosComponent implements OnInit, OnDestroy {
     private proveedorExternoService: ProveedorExternoService,
     private categoriaComprobanteService: CategoriaComprobanteService,
     private modalService: NgbModal,
+    private exportServ: FinanzasExportService,
   ) {}
 
   ngOnInit(): void {
@@ -107,6 +116,24 @@ export class FinanzasProveedoresExternosComponent implements OnInit, OnDestroy {
   private aplicarFiltro(): void {
     this.filtrados = this.proveedores.filter(p =>
       this.filtroEstado === 'todos' ? true : this.filtroEstado === 'activos' ? p.activo : !p.activo);
+  }
+
+  /** Excel / PDF de lo que muestra la tabla (filtro y orden), como el resto
+   *  de Finanzas (B8). */
+  async exportar(formato: FormatoExportacionFin): Promise<void> {
+    if (this.exportando) return;
+    this.exportando = true;
+    try {
+      const filas = this.tabla?.filas ?? this.filtrados;
+      await this.exportServ.descargar(
+        armarLibroProveedoresExternos(filas, this.filtroEstado, toISODateString(new Date())), formato,
+      );
+    } catch (e: any) {
+      console.error('Error al exportar Proveedores externos', e);
+      Swal.fire('Error', `No se pudo exportar: ${e?.message ?? e}`, 'error');
+    } finally {
+      this.exportando = false;
+    }
   }
 
   onAccion(ev: EventoAccionListado<Fila>): void {

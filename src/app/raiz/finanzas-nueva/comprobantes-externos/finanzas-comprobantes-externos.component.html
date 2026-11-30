@@ -49,6 +49,10 @@
     <label class="form-check-label" for="ceVerAnulados">Ver anulados</label>
   </div>
   <span class="ms-auto text-muted">{{ filtrados.length }} comprobante(s)</span>
+  <div class="btn-group btn-group-sm" role="group" aria-label="Exportar">
+    <button type="button" class="btn btn-outline-secondary" [disabled]="exportando || filtrados.length === 0" (click)="exportar('excel')">Excel</button>
+    <button type="button" class="btn btn-outline-secondary" [disabled]="exportando || filtrados.length === 0" (click)="exportar('pdf')">PDF</button>
+  </div>
   <button
     *appPermiso="'finanzas.editar'"
     type="button"
@@ -95,6 +99,10 @@
         <option [value]="v.id">{{ v.etiqueta }}</option>
       }
     </select>
+  </div>
+  <div class="btn-group btn-group-sm ms-auto" role="group" aria-label="Exportar">
+    <button type="button" class="btn btn-outline-secondary" [disabled]="exportando || !informe || !!errorRango" (click)="exportarInforme('excel')">Excel</button>
+    <button type="button" class="btn btn-outline-secondary" [disabled]="exportando || !informe || !!errorRango" (click)="exportarInforme('pdf')">PDF</button>
   </div>
   }
 </div>

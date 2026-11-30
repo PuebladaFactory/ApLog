@@ -1,6 +1,6 @@
 ---
 name: migracion-vantruck
-description: Checklists y deuda pendiente de ApLog para migrar datos y deployar en producción (Vantruck, proyecto pf-logistics) — región de Cloud Functions, bucket de Storage, tarifas y eventuales, choferes/vehículos/legajos y fechas de nacimiento. Leer antes de planificar o ejecutar la migración, un deploy a pf-logistics o cualquier herramienta de /migracion que toque datos de producción.
+description: Checklists y deuda pendiente de ApLog para migrar datos y deployar en producción (Vantruck, proyecto pf-logistics) — región de Cloud Functions, bucket de Storage, tarifas y eventuales, choferes/vehículos/legajos, fechas de nacimiento y la carga de proveedores y comprobantes externos. Leer antes de planificar o ejecutar la migración, un deploy a pf-logistics o cualquier herramienta de /migracion que toque datos de producción.
 ---
 
 ## Estrategia de migración — sin decidir
@@ -368,3 +368,59 @@ Diseño y registro: `docs/disenos/vigencia-de-tarifas-y-recalculo.md`.
    la conexión de Nico contra demo (punto 4 de la spec: 100 cerradas, unos 50 s; el peor caso
    queda en el límite de dos minutos). En la primera corrida en producción, mirar el tiempo por
    operación; si una tanda de cerradas pasa de dos minutos, bajar la constante a 50.
+
+## Checklist — migración a Vantruck: frente comprobantes y pagos a proveedores externos
+
+Diseño y registro: `docs/disenos/comprobantes-y-pagos-a-proveedores-externos.md`. Detalle del
+módulo: skill `modulo-finanzas` (proveedores externos, comprobantes externos, pagos y el informe
+por categoría). Va **después** del checklist de Finanzas de esa skill: los pagos son
+`movimientosFin`, que se deploya ahí.
+
+1. **Reglas.** Las `firestore.rules` que se deployen el día del corte tienen que llevar en
+   `moduloDe()` las tres colecciones del frente: `categoriasComprobante`,
+   `proveedoresExternos` y `comprobantesExternos`, las tres → `'finanzas'`. Sin la entrada,
+   la colección queda denegada para los cinco roles, `dev` incluido. Verificación contra el
+   emulador: `functions/test-categorias-comprobante-rules.mjs`,
+   `test-proveedores-externos-rules.mjs` y `test-comprobantes-externos-rules.mjs`.
+   **No hay funciones nuevas ni índices nuevos:** `functions/src` no nombra ninguna de las tres,
+   y sus lecturas son todas sobre un solo campo (`periodo` por rango,
+   `valoresFinancieros.saldo > 0`, `entidad.id ==`), que Firestore indexa solo.
+   `firestore.indexes.json` no cambió por este frente.
+2. **No hay nada que migrar.** Las tres colecciones nacen vacías en Vantruck. No existe ninguna
+   colección vieja equivalente, así que no hay traducción de datos ni mapeo de ids: no
+   buscarlos.
+3. **Lo que se carga a mano, en este orden**, porque cada uno referencia al anterior:
+   1. **Las categorías** (botón "Categorías" de Proveedores externos o de Comprobantes
+      externos). La semilla propuesta está en §9 de la spec.
+   2. **Los proveedores externos**, con su razón social y CUIT reales: un proveedor lleva una
+      categoría por defecto.
+   3. **Los comprobantes**: un comprobante lleva proveedor y categoría, y si lleva vehículo
+      (PE-15), el vehículo tiene que existir. Eso pone esta carga **después** de la migración
+      conjunta de Choferes / Vehículos / Legajos ("Deuda abierta — migración a Vantruck:
+      Choferes/Vehículos/Legajos", arriba).
+4. **La apertura de saldos de este frente es más simple que la de los informes.** Un
+   comprobante externo **es** el documento de la deuda: los pendientes al día del corte se
+   cargan como comprobantes, con sus fechas reales (`fecha`, `periodo`, `vencimiento`). No hace
+   falta ningún ajuste de `'apertura'` ni el documento `'saldoInicial'`: esos son para los
+   `InformeLiq` (checklist de Finanzas, punto 4, y "Restricción — saldos de apertura de
+   Finanzas", arriba). Un comprobante con un pago parcial anterior al corte se carga entero, con
+   su bloque fiscal real, y el pago se registra como pago con su fecha real: cargarlo por el
+   remanente rompería el invariante `neto + impuestos = total`.
+5. **Lo que es sólo de demo y no viaja:**
+   - las entradas de `LimpiezaDemoService` (desde B8 vacía `comprobantesExternos` junto con
+     `movimientosFin`; la guarda de `projectId` la deja inerte fuera de demo);
+   - el campo `idsDocumentos` inerte de los movimientos anteriores a B6 (skill
+     `modulo-finanzas`). En Vantruck `movimientosFin` nace con el código actual y no existe
+     ninguno, así que ese punto se cierra solo.
+6. **Decisión abierta, a tomar ANTES del corte y no durante: ¿se carga historia o se arranca
+   sólo con los pendientes?** No está decidida.
+   - **Sólo los pendientes:** es la carga mínima (punto 4). El costo es que **el informe por
+     categoría y período —el motivo por el que existe el frente— arranca vacío**: el usuario no
+     va a poder comparar meses hasta dentro de un año, y mientras tanto sigue necesitando su
+     Excel para eso.
+   - **Con historia:** hay que cargar también los comprobantes **ya pagados** del período que
+     se elija, a mano o con una importación que hoy no existe. Para que esos comprobantes no
+     figuren como deuda abierta, cada uno necesita su pago registrado. La herramienta y la
+     forma de esos pagos se definen al decidir. La spec (§9.1) ubica esa importación en la
+     apertura de saldos de la migración, no en el B9 de carga masiva recurrente.
+

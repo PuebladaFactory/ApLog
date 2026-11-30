@@ -4,7 +4,7 @@ import { FinanzasProveedoresExternosComponent } from './finanzas-proveedores-ext
 
 describe('FinanzasProveedoresExternosComponent — acceso a la cuenta (B6)', () => {
 
-  const componente = new FinanzasProveedoresExternosComponent(null as never, null as never, null as never);
+  const componente = new FinanzasProveedoresExternosComponent(null as never, null as never, null as never, null as never);
   const proveedor = { idProveedorExterno: 'x1', nombreComercial: 'YPF', razonSocial: 'YPF S.A.' } as ConIdType<ProveedorExterno>;
 
   for (const key of ['nombreComercial', 'razonSocial']) {

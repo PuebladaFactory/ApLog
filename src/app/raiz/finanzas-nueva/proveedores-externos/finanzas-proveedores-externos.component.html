@@ -8,6 +8,10 @@
       (click)="cambiarFiltro('todos')">Todos</button>
   </div>
   <span class="ms-auto text-muted">{{ filtrados.length }} proveedor(es) externo(s)</span>
+  <div class="btn-group btn-group-sm" role="group" aria-label="Exportar">
+    <button type="button" class="btn btn-outline-secondary" [disabled]="exportando || filtrados.length === 0" (click)="exportar('excel')">Excel</button>
+    <button type="button" class="btn btn-outline-secondary" [disabled]="exportando || filtrados.length === 0" (click)="exportar('pdf')">PDF</button>
+  </div>
   <button
     *appPermiso="'finanzas.editar'"
     type="button"
