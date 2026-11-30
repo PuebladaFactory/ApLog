@@ -44,6 +44,19 @@ herramienta de `/migracion` que cree esos AJ tiene que pasar por
 Al verificar la migración: ningún AJ vigente puede tener imputado un informe que no esté en
 'facturado'.
 
+### Hipótesis sin verificar — los `InformeLiq` impagos anteriores al corte
+
+**No está decidido. Es una hipótesis para que el frente de migración la confirme o la
+descarte.** Los comprobantes externos se cargan en dos tandas, separadas por el saldo y no por
+la fecha: todo pendiente entra el día del corte aunque sea anterior al corte ("Checklist —
+migración a Vantruck: frente comprobantes y pagos a proveedores externos", punto 3, abajo).
+**Parece** que el mismo criterio vale para las liquidaciones: un `InformeLiq` impago anterior
+al corte tendría que entrar igual que un comprobante impago, o la cuenta corriente del cliente
+arranca mal. **No se contrastó con el modelo de Facturación:** antes de usarla, verificar cómo
+entraría un `InformeLiq` así, en qué estado (ver la restricción de arriba sobre
+`'facturado'`) y qué arrastra (InformeOp, operaciones). Si se confirma o se descarta, reemplazar
+esta subsección por lo decidido.
+
 ## Restricción — operaciones abiertas al corte con `valoresNuevos` desfasado
 
 Frente cierre en lote (`docs/disenos/cierre-en-lote.md`). Las operaciones que lleguen
@@ -389,38 +402,53 @@ por categoría). Va **después** del checklist de Finanzas de esa skill: los pag
 2. **No hay nada que migrar.** Las tres colecciones nacen vacías en Vantruck. No existe ninguna
    colección vieja equivalente, así que no hay traducción de datos ni mapeo de ids: no
    buscarlos.
-3. **Lo que se carga a mano, en este orden**, porque cada uno referencia al anterior:
+3. **Son dos cargas, no una, y las separa el saldo, no la fecha.** El porqué está en la spec,
+   "La carga: dos cargas, no una".
+   - **Pendientes** (con saldo): **todos, cualquiera sea su fecha, incluso los anteriores al
+     corte.** Van **el día del corte, antes de que la app se use** (punto 4). Para este grupo la
+     fecha de corte no es un límite: una factura impaga de hace ocho meses entra.
+   - **Pagados** (la historia, saldo cero): van **después de salir en vivo, de a tandas**
+     (punto 5). No mueven ninguna cuenta ni la antigüedad: sólo alimentan el informe por
+     categoría.
+4. **El día del corte, en este orden** (cada paso referencia al anterior):
    1. **Las categorías** (botón "Categorías" de Proveedores externos o de Comprobantes
       externos). La semilla propuesta está en §9 de la spec.
    2. **Los proveedores externos**, con su razón social y CUIT reales: un proveedor lleva una
       categoría por defecto.
-   3. **Los comprobantes**: un comprobante lleva proveedor y categoría, y si lleva vehículo
-      (PE-15), el vehículo tiene que existir. Eso pone esta carga **después** de la migración
-      conjunta de Choferes / Vehículos / Legajos ("Deuda abierta — migración a Vantruck:
-      Choferes/Vehículos/Legajos", arriba).
-4. **La apertura de saldos de este frente es más simple que la de los informes.** Un
-   comprobante externo **es** el documento de la deuda: los pendientes al día del corte se
-   cargan como comprobantes, con sus fechas reales (`fecha`, `periodo`, `vencimiento`). No hace
-   falta ningún ajuste de `'apertura'` ni el documento `'saldoInicial'`: esos son para los
-   `InformeLiq` (checklist de Finanzas, punto 4, y "Restricción — saldos de apertura de
-   Finanzas", arriba). Un comprobante con un pago parcial anterior al corte se carga entero, con
-   su bloque fiscal real, y el pago se registra como pago con su fecha real: cargarlo por el
-   remanente rompería el invariante `neto + impuestos = total`.
-5. **Lo que es sólo de demo y no viaja:**
+   3. **Los comprobantes pendientes**, con sus fechas reales (`fecha`, `periodo`,
+      `vencimiento`). Un pendiente que lleva vehículo (PE-15) necesita el vehículo ya migrado:
+      esos van después de la migración conjunta de Choferes / Vehículos / Legajos del mismo
+      corte ("Deuda abierta — migración a Vantruck: Choferes/Vehículos/Legajos", arriba).
+
+   **Nada más.** Ni historia ni carga masiva: si los pendientes son pocos se cargan a mano, y la
+   carga masiva (B9 de la spec, que hoy no existe) no hace falta para el corte.
+
+   La apertura de este frente es más simple que la de los informes. Un comprobante externo
+   **es** el documento de la deuda: no hace falta ningún ajuste de `'apertura'` ni el documento
+   `'saldoInicial'`, que son para los `InformeLiq` (checklist de Finanzas, punto 4, y
+   "Restricción — saldos de apertura de Finanzas", arriba). Un comprobante con un pago parcial
+   anterior al corte se carga entero, con su bloque fiscal real, y el pago se registra como pago
+   con su fecha real: cargarlo por el remanente rompería el invariante
+   `neto + impuestos = total`.
+5. **Después del corte: la historia pagada, de a tandas.**
+   1. **Antes de elegir hasta qué fecha, medir el Excel.** El piso real lo pone la calidad del
+      dato, no la fecha que se elija: un comprobante sin punto de venta y número no satisface
+      la clave de unicidad de cinco partes. Ver hasta dónde las filas vienen completas y
+      recién ahí comprometer una fecha.
+   2. **Cada comprobante, con su pago.** El comprobante con su bloque fiscal real y su pago con
+      su fecha real, de modo que quede en saldo cero; sin el pago figuraría como deuda abierta.
+   3. **Las categorías y los proveedores que sólo aparecen en la historia** se dan de alta
+      antes de sus comprobantes, como en el punto 4.
+   4. **A mano o con la carga masiva**, según el volumen: si la historia son cientos de filas,
+      B9 se justifica acá, sin fecha encima.
+   5. **El vehículo ya está resuelto:** después del corte la migración de Choferes / Vehículos /
+      Legajos ya se hizo, así que la dependencia se cumple sola; es una razón más para que la
+      historia vaya después. **Si alguien decide cargar historia antes del corte,** los
+      comprobantes con vehículo tienen que ir después de esa migración.
+6. **Lo que es sólo de demo y no viaja:**
    - las entradas de `LimpiezaDemoService` (desde B8 vacía `comprobantesExternos` junto con
      `movimientosFin`; la guarda de `projectId` la deja inerte fuera de demo);
    - el campo `idsDocumentos` inerte de los movimientos anteriores a B6 (skill
      `modulo-finanzas`). En Vantruck `movimientosFin` nace con el código actual y no existe
      ninguno, así que ese punto se cierra solo.
-6. **Decisión abierta, a tomar ANTES del corte y no durante: ¿se carga historia o se arranca
-   sólo con los pendientes?** No está decidida.
-   - **Sólo los pendientes:** es la carga mínima (punto 4). El costo es que **el informe por
-     categoría y período —el motivo por el que existe el frente— arranca vacío**: el usuario no
-     va a poder comparar meses hasta dentro de un año, y mientras tanto sigue necesitando su
-     Excel para eso.
-   - **Con historia:** hay que cargar también los comprobantes **ya pagados** del período que
-     se elija, a mano o con una importación que hoy no existe. Para que esos comprobantes no
-     figuren como deuda abierta, cada uno necesita su pago registrado. La herramienta y la
-     forma de esos pagos se definen al decidir. La spec (§9.1) ubica esa importación en la
-     apertura de saldos de la migración, no en el B9 de carga masiva recurrente.
 
