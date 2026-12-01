@@ -65,11 +65,12 @@ export function importesIguales(a: number, b: number): boolean {
 /** Mensaje si el total de la liquidación quedaría negativo, o null. Un total
  *  de 0 es válido. Los ajustes (`DescuentoLiq`) se SUMAN al total y admiten
  *  valor negativo, así que un ajuste mayor que el valor de las operaciones lo
- *  deja bajo cero. Hoy la condición la cubre además `errorNeto`
- *  (compensacion.util.ts), que la implica —con compensaciones ≥ 0, neto ≥ 0
- *  obliga total ≥ 0—: esta función existe para que el rechazo sobreviva al
- *  retiro de las compensaciones. CF-8 de
- *  `docs/disenos/compensaciones-fuera-de-liquidacion.md`. */
+ *  deja bajo cero.
+ *  Es el ÚNICO rechazo de ese caso: ninguna otra guarda lo cubre. La llaman
+ *  los cuatro orquestadores de InformeLiqService que fijan o cambian el
+ *  total (crearNuevo, emitirBorrador, editarDatos, editarInformeOp), y
+ *  ningún test los recorre: no quitar una llamada creyendo que otra cosa
+ *  la cubre. Las réplicas de UI llaman a esta misma función. */
 export function errorTotalLiq(total: number): string | null {
   if (redondear2(total) < -TOLERANCIA_IMPORTE) {
     return `El total de la liquidación es negativo ($ ${redondear2(total).toFixed(2)}): ` +
@@ -82,14 +83,14 @@ export function errorTotalLiq(total: number): string | null {
 // Valores financieros de un InformeLiq
 // ---------------------------------------------------------------------------
 
-/** Invariante: saldo = total − totalCompensado − totalCobrado − totalAjustado. */
+/** Invariante: saldo = total − totalCobrado − totalAjustado. */
 export function saldoDe(vf: Omit<ValoresFinancierosLiq, 'saldo'>): number {
-  const saldo = redondear2(vf.total - vf.totalCompensado - vf.totalCobrado - vf.totalAjustado);
+  const saldo = redondear2(vf.total - vf.totalCobrado - vf.totalAjustado);
   return esCero(saldo) ? 0 : saldo;
 }
 
 /** Completa los acumulados que falten (docs anteriores al Frente Finanzas no
- *  tienen totalCompensado / totalAjustado) y recalcula el saldo. `total` es
+ *  tienen totalAjustado) y recalcula el saldo. `total` es
  *  el fallback si vf no trae total (usar valores.total del informe). */
 export function normalizarValoresFinancieros(
   vf: Partial<ValoresFinancierosLiq> | null | undefined,
@@ -97,14 +98,13 @@ export function normalizarValoresFinancieros(
 ): ValoresFinancierosLiq {
   const base = {
     total: redondear2(vf?.total ?? total),
-    totalCompensado: redondear2(vf?.totalCompensado ?? 0),
     totalCobrado: redondear2(vf?.totalCobrado ?? 0),
     totalAjustado: redondear2(vf?.totalAjustado ?? 0),
   };
   return { ...base, saldo: saldoDe(base) };
 }
 
-export type AcumuladoFinanciero = 'totalCompensado' | 'totalCobrado' | 'totalAjustado';
+export type AcumuladoFinanciero = 'totalCobrado' | 'totalAjustado';
 
 /** Suma `importe` (negativo = revierte) a uno de los acumulados y recalcula
  *  el saldo. Lanza Error si el acumulado quedaría negativo o si el saldo
@@ -120,7 +120,7 @@ export function aplicarImporte(
     throw new Error(`La reversión deja ${acumulado} negativo (${nuevoAcumulado}).`);
   }
   const base = { ...actual, [acumulado]: esCero(nuevoAcumulado) ? 0 : nuevoAcumulado };
-  const saldo = redondear2(base.total - base.totalCompensado - base.totalCobrado - base.totalAjustado);
+  const saldo = redondear2(base.total - base.totalCobrado - base.totalAjustado);
   if (saldo < -TOLERANCIA_IMPORTE) {
     throw new Error(`El importe ${redondear2(importe)} supera el saldo del documento (${actual.saldo}).`);
   }
@@ -131,8 +131,7 @@ export function aplicarImporte(
  *  - saldo 0 → 'cobrado' (para chofer/proveedor significa "pagado"), salvo
  *    que el estado actual sea 'incobrable' (lo pone explícitamente el ajuste
  *    con ese motivo; se conserva mientras el saldo siga en 0).
- *  - sin plata ni ajustes aplicados → 'pendiente' (las compensaciones son
- *    parte del acuerdo de la liquidación, no un pago).
+ *  - sin plata ni ajustes aplicados → 'pendiente'.
  *  - si no → 'parcial'. */
 export function estadoFinancieroDe(
   vf: ValoresFinancierosLiq,

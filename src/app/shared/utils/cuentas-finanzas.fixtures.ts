@@ -1,4 +1,4 @@
-import { CompensacionLiq, InformeLiqNuevo, TipoEntidadLiq } from 'src/app/interfaces/informe-liq-nuevo';
+import { InformeLiqNuevo, TipoEntidadLiq } from 'src/app/interfaces/informe-liq-nuevo';
 import { ImputacionFin, MovimientoFin, TipoMovimientoFin } from 'src/app/interfaces/movimiento-fin';
 
 /** Fixtures de las cuentas de Finanzas (frente comprobantes externos, B6):
@@ -42,9 +42,8 @@ function informe(
     fechaCreacion: fechaEmision, fechaEmision: estado === 'borrador' ? null : fechaEmision,
     factura: fechaFactura ? { fecha: fechaFactura, importe: total } : null,
     valores: { total },
-    valoresFinancieros: { total, totalCompensado: 0, totalCobrado: cobrado, totalAjustado: 0, saldo },
+    valoresFinancieros: { total, totalCobrado: cobrado, totalAjustado: 0, saldo },
     estadoFinanciero: saldo === 0 ? 'cobrado' : cobrado > 0 ? 'parcial' : 'pendiente',
-    compensaciones: [],
     ...extra,
   } as unknown as InformeConId;
 }
@@ -75,15 +74,11 @@ function movimiento(
   } as MovimientoConId;
 }
 
-const COMPENSACION: CompensacionLiq = {
-  idMovimiento: 'mc', numero: 'RC-mc', fecha: '2026-09-01', concepto: 'anticipo', importe: 100,
-};
-
 export const INFORMES_CUENTAS: InformeConId[] = [
   // Cliente Uno: facturados a 10, 75 y 100 días, un emitido, uno saldado y
   // registros que no cuentan (borrador, revertido).
   informe(CLIENTE_UNO, 'L1', 'facturado', 1000, 0, '2026-11-15', '2026-11-18'),
-  informe(CLIENTE_UNO, 'L2', 'facturado', 800, 300, '2026-09-10', '2026-09-14', { compensaciones: [COMPENSACION] }),
+  informe(CLIENTE_UNO, 'L2', 'facturado', 800, 300, '2026-09-10', '2026-09-14'),
   informe(CLIENTE_UNO, 'L3', 'facturado', 200, 0, '2026-08-15', '2026-08-20'),
   informe(CLIENTE_UNO, 'L4', 'emitido', 400, 0, '2026-11-20', null),
   informe(CLIENTE_UNO, 'L5', 'borrador', 999, 0, '2026-11-21', null),

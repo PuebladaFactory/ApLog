@@ -263,12 +263,12 @@ describe('MovimientoFinService — contraparte externa (B5b)', () => {
         estado: 'facturado', numeroInterno: 'LQCH-000001', periodoClave: '2026-10',
         factura: { fecha: '2026-10-31', importe: total },
         valores: { total },
-        valoresFinancieros: { total, totalCompensado: 0, totalCobrado: 0, totalAjustado: 0, saldo: total },
+        valoresFinancieros: { total, totalCobrado: 0, totalAjustado: 0, saldo: total },
         estadoFinanciero: 'pendiente',
       };
     }
 
-    it('anular el anticipo devuelve el importe a totalCobrado y al saldo del informe, sin tocar totalCompensado', async () => {
+    it('anular el anticipo devuelve el importe a totalCobrado y al saldo del informe', async () => {
       informeFacturado('L1', 1000);
       const anticipo = await servicio.registrar({ ...datos('pago', 400, []), entidad: CHOFER });
       expect(anticipo.exito).withContext(anticipo.mensaje).toBeTrue();
@@ -281,13 +281,13 @@ describe('MovimientoFinService — contraparte externa (B5b)', () => {
         [{ tipo: 'informeLiq', id: 'L1' }, 'saldo', 400],
       ]);
       expect(liq('L1').valoresFinancieros).toEqual({
-        total: 1000, totalCompensado: 0, totalCobrado: 400, totalAjustado: 0, saldo: 600,
+        total: 1000, totalCobrado: 400, totalAjustado: 0, saldo: 600,
       });
 
       const anulado = await servicio.anular(idMov, 'cargado por error');
       expect(anulado.exito).withContext(anulado.mensaje).toBeTrue();
       expect(liq('L1').valoresFinancieros).toEqual({
-        total: 1000, totalCompensado: 0, totalCobrado: 0, totalAjustado: 0, saldo: 1000,
+        total: 1000, totalCobrado: 0, totalAjustado: 0, saldo: 1000,
       });
       expect((leer('movimientosFin', idMov) as MovimientoFin).estado).toBe('anulado');
     });

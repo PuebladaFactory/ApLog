@@ -3,11 +3,10 @@ import { increment } from '@angular/fire/firestore';
 import { ConId } from 'src/app/interfaces/conId';
 import { InformeOpNuevo } from 'src/app/interfaces/informe-op-nuevo';
 import { RefCliente, RefChofer, RefProveedor } from 'src/app/interfaces/operacion';
-import { aplicarImporte, estadoFinancieroDe, normalizarValoresFinancieros, redondear2 } from 'src/app/shared/utils/finanzas.util';
+import { estadoFinancieroDe, normalizarValoresFinancieros } from 'src/app/shared/utils/finanzas.util';
 import { diasDelMes } from 'src/app/shared/utils/fecha.util';
 import { EscrituraBatch } from 'src/app/servicios/database/db-firestore.service';
 import {
-  CompensacionLiq,
   DescuentoLiq,
   InformeLiqNuevo,
   PeriodoLiq,
@@ -23,9 +22,6 @@ export interface DatosCrearInformeLiq {
   descuentos: DescuentoLiq[];
   columnas: string[];
   observaciones: string;
-  // FC1: ya armadas y validadas por el orquestador (armarCompensaciones).
-  // En 'emitido' quedan aplicadas (valoresFinancieros.totalCompensado).
-  compensaciones?: CompensacionLiq[];
   modo: 'borrador' | 'emitido';
   numeroInterno: string | null;     // obligatorio si modo === 'emitido', ignorado si 'borrador'
   fecha: string;                    // ISO YYYY-MM-DD — la resuelve el caller
@@ -43,12 +39,9 @@ export class InformeLiqFactoryService {
     if (d.modo === 'emitido' && !d.numeroInterno) {
       throw new Error('InformeLiqFactory.crear: un informe emitido requiere numeroInterno.');
     }
-    const compensaciones = (d.compensaciones ?? []).map(c => ({ ...c }));
-    const valores = this.aplicarCompensaciones(this.calcularValores(d.informesOp, d.descuentos), compensaciones);
+    const valores = this.calcularValores(d.informesOp, d.descuentos);
     const emitido = d.modo === 'emitido';
-    const valoresFinancieros = this.valoresFinancierosIniciales(
-      valores.total, emitido ? (valores.totalCompensaciones ?? 0) : 0,
-    );
+    const valoresFinancieros = this.valoresFinancierosIniciales(valores.total);
 
     return {
       idInfLiq,
@@ -64,7 +57,6 @@ export class InformeLiqFactoryService {
       cantidadOperaciones: d.informesOp.length,
       valores,
       descuentos: d.descuentos.map(x => ({ ...x })),
-      compensaciones,
       columnas: [...d.columnas],
       observaciones: d.observaciones,
       valoresFinancieros,
@@ -96,7 +88,6 @@ export class InformeLiqFactoryService {
     return this.recalcularTotal(
       {
         totalTarifaBase, totalAcompaniante, totalKmMonto, totalAdExtra, descuentoTotal: 0, total: 0, totalContraParte,
-        totalCompensaciones: 0, neto: 0,
       },
       descuentos,
     );
@@ -104,51 +95,26 @@ export class InformeLiqFactoryService {
 
   /** Recalcula descuentoTotal y total a partir de los 4 totales base — lo
    *  usan crear() y la edición de descuentos (B3). No toca los totales base
-   *  ni totalContraParte. Mantiene totalCompensaciones (0 en docs anteriores
-   *  a FC1) y recalcula neto = total − totalCompensaciones (puede quedar
-   *  negativo: la guarda de neto ≥ 0 es del orquestador). */
+   *  ni totalContraParte. El total puede quedar negativo: la guarda
+   *  (errorTotalLiq) es del orquestador. */
   recalcularTotal(valores: ValoresLiq, descuentos: DescuentoLiq[]): ValoresLiq {
     const descuentoTotal = descuentos.reduce((acc, x) => acc + (x.valor ?? 0), 0);
     const total =
       valores.totalTarifaBase + valores.totalAcompaniante + valores.totalKmMonto +
       valores.totalAdExtra + descuentoTotal;
-    const totalCompensaciones = valores.totalCompensaciones ?? 0;
-    return { ...valores, descuentoTotal, total, totalCompensaciones, neto: redondear2(total - totalCompensaciones) };
+    return { ...valores, descuentoTotal, total };
   }
 
-  /** FC1: fija totalCompensaciones (Σ importes) y neto sobre unos valores ya
-   *  calculados. No valida neto ≥ 0 (es del orquestador). */
-  aplicarCompensaciones(valores: ValoresLiq, compensaciones: CompensacionLiq[]): ValoresLiq {
-    const totalCompensaciones = redondear2(compensaciones.reduce((acc, c) => acc + (c.importe ?? 0), 0));
-    return { ...valores, totalCompensaciones, neto: redondear2(valores.total - totalCompensaciones) };
-  }
-
-  /** FC1: valores financieros de un informe EMITIDO con `totalCompensado`
-   *  aplicado (desde cero), sin pisar cobrado/ajustado. Tira Error si el
-   *  saldo quedaría negativo (neto < 0 o compensado + cobrado > total). */
-  valoresFinancierosConCompensado(
-    actual: ValoresFinancierosLiq | null | undefined,
-    total: number,
-    totalCompensado: number,
-  ): ValoresFinancierosLiq {
-    const base = normalizarValoresFinancieros({ ...(actual ?? {}), total, totalCompensado: 0 }, total);
-    return aplicarImporte(base, 'totalCompensado', totalCompensado);
-  }
-
-  /** Valores financieros de un informe REVERTIDO. `totalCompensado` → 0: las
-   *  compensaciones se liberaron en los movimientos (si quedara, la misma
-   *  compensación contaría dos veces). `total` queda (hecho histórico).
+  /** Valores financieros de un informe REVERTIDO. `total` queda (hecho histórico).
    *  `totalCobrado` y `totalAjustado` ya son 0 (revertirEmitido lo exige).
    *  `saldo` sale de la invariante (= total): que no se deba nada lo dice el
    *  estado, y los lectores lo fuerzan a 0 fuera de emitido/facturado. */
   valoresFinancierosRevertido(actual: ValoresFinancierosLiq | null | undefined, total: number): ValoresFinancierosLiq {
-    const base = normalizarValoresFinancieros(actual, total);
-    return normalizarValoresFinancieros({ ...base, totalCompensado: 0 }, base.total);
+    return normalizarValoresFinancieros(actual, total);
   }
 
-  /** Recalcula total/saldo SIN pisar lo imputado (compensado, cobrado,
-   *  ajustado) — para cuando cambia el total de un informe existente
-   *  (edición, B3). Normaliza docs anteriores al Frente Finanzas. */
+  /** Recalcula total/saldo SIN pisar lo imputado (cobrado, ajustado) — para
+   *  cuando cambia el total de un informe existente (edición, B3). Normaliza docs anteriores al Frente Finanzas. */
   recalcularValoresFinancieros(actual: ValoresFinancierosLiq, nuevoTotal: number): ValoresFinancierosLiq {
     const base = normalizarValoresFinancieros(actual, nuevoTotal);
     return normalizarValoresFinancieros({ ...base, total: nuevoTotal }, nuevoTotal);
@@ -213,8 +179,8 @@ export class InformeLiqFactoryService {
     };
   }
 
-  /** `totalCompensado`: solo en un alta emitida con compensaciones (FC1). */
-  private valoresFinancierosIniciales(total: number, totalCompensado: number = 0): ValoresFinancierosLiq {
-    return normalizarValoresFinancieros({ total, totalCompensado, totalCobrado: 0, totalAjustado: 0 }, total);
+  /** Valores financieros de un alta: nada cobrado ni ajustado, saldo = total. */
+  private valoresFinancierosIniciales(total: number): ValoresFinancierosLiq {
+    return normalizarValoresFinancieros({ total, totalCobrado: 0, totalAjustado: 0 }, total);
   }
 }

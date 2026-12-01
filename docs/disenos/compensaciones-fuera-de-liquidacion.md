@@ -318,7 +318,16 @@ hallazgo nuevo y se reporta antes de tocarlo.
   `listarDiscrepancias` diga de la base.
 - `cuenta-entidad.util.ts`: `FilaComprobanteCuenta.compensado` y su cálculo en
   `armarComprobantesCuenta`; las líneas informativas de compensación en `armarMayor`; el evento
-  de compensación en `armarHistoriaComprobante`; el término en `resumirCuentaEntidad`.
+  de compensación en `armarHistoriaComprobante`; el término en `resumirCuentaEntidad`; el
+  renglón " (por el neto)" de la factura, que lee `validacion.base`; y las dos comparaciones de
+  `origen === 'compensacion'` (CF-7). **Corregido en B4a: este archivo NO importa nada de
+  `compensacion.util.ts`** — arma las compensaciones del Mayor por su cuenta.
+- `raiz/finanzas-nueva/modales/historia-comprobante/historia-comprobante.component.ts` y su
+  template (encontrado en el barrido de B4a): el getter `tieneCompensaciones`, que usa
+  `compensacionesDe`, y el getter `neto`, que usa `netoDe`; el template muestra "Neto: …".
+- `servicios/informes-liq/informe-liq.service.ts`: el texto " — importe = neto (con
+  compensaciones)" del log de `vincularFactura`, que lee `validacion.base` (encontrado en el
+  barrido de B4a).
 - `movimiento-fin.util.ts`: la rama de `validarAnulable` (CF-9); la entrada `compensacion` de
   `ETIQUETA_ORIGEN`; el mensaje de `validarDatosMovimiento` (CF-13).
 - `resumen-finanzas.util.ts`: los textos de la alerta en `armarAlertas` (CF-11).
@@ -454,6 +463,13 @@ de `MovimientoFinService`. Lo correcto es distinguir los dos servicios:
   Construirle un arnés es un frente propio: sus escrituras van por `commitEnTransaccion`, no
   por el camino que el doble existente cubre.
 
+**Una tercera laguna, que descubrió la mutación de B4a (2026-12-01):** quitarle `celdasAjuste` a
+la fórmula del Total del renderer de Excel **no hace fallar ningún test**. La cadena de fórmulas
+de `ExcelTabularService` —el `SUM` del subtotal, la suma del total y la Tabla de Excel real— no
+tiene ninguna red automática, y ese renderer lo usa **todo informe tabular de la app**, no sólo
+la liquidación. Su única verificación es abrir el archivo descargado. Es anterior a este frente
+y se registra como deuda; escribirle un spec es trabajo propio.
+
 **Consecuencia práctica, acotada a lo que corresponde: es en B5 donde "los tests en verde" no
 verifica el bloque**, porque es el que toca `InformeLiqService`. B2 ya se cerró con una pasada
 manual por ese mismo motivo. B4 toca sobre todo funciones puras y el Mayor, y eso **sí** lo
@@ -557,6 +573,15 @@ proyecto, con dos acoplamientos que lo fuerzan.
 - El tipo y el fixture salen **juntos** (§7), porque si el tipo sale primero no corre ningún
   test.
 
+**Regla de trabajo, aprendida a costa de tres replanteos en este frente (B3, B4a y el supuesto
+sobre el Mayor).** Un bloque que retira **un campo del modelo o un miembro de una unión** se
+define por el **barrido de sus lectores**, no por una lista escrita de antemano. Las tres veces
+el error tuvo la misma forma: programar el retiro a partir de los lectores conocidos. Si el
+barrido devuelve un lector que el marco no tiene, el bloque **no se amplía sobre la marcha**: se
+replantea, y el lector decide a qué bloque pertenece el retiro. El corolario práctico es que el
+barrido lo hace quien tiene el árbol entero —Claude Code—, y el marco se escribe sobre su
+resultado, no sobre la lectura parcial del diseño.
+
 Cada bloque deja el código compilando y los 731 tests en verde. Una propiedad que lo hace
 posible: FC1 se construyó compatible hacia atrás —`compensaciones`, `totalCompensaciones` y
 `neto` son opcionales y los lectores toleran su ausencia (`compensacionesDe`, `netoDe`)—, así
@@ -605,19 +630,39 @@ CF-7, CF-9, CF-13. `'compensacion'` fuera de `OrigenImputacionFin`; `obtenerComp
 `CompensableFin`; la rama de `validarAnulable` con su test nuevo; la entrada de
 `ETIQUETA_ORIGEN`; el mensaje de `validarDatosMovimiento`.
 
-### B4 — Documento, factura, cuenta y alerta
+### B4 — Documento, factura, cuenta y alerta (en dos pasadas)
 
-CF-2, CF-3, CF-11. `pie`; `ValidacionFactura.base` y `validarFacturaContraInforme`;
-`VincularFacturaLiqComponent`; `FilaComprobanteCuenta.compensado`, `armarComprobantesCuenta`,
-`armarMayor`, `armarHistoriaComprobante`, `resumirCuentaEntidad`; `CuentaEntidadComponent`;
-`exportacion-finanzas.util.ts`; `armarAlertas`.
+Se desdobla porque son unos trece archivos, tres asuntos distintos y **sólo uno mueve la
+foto**. Aislar el movimiento de la foto es el propósito del procedimiento de §7: mezclado con
+el diff del documento, el chequeo de "cada línea del diff tiene que estar en la lista" se
+degrada.
 
-Y **acá salen las dos escrituras de `valores.neto`** que B2 conservó —la clave explícita de
-`editarInformeOp` y la que `editarDatos` escribe vía `recalcularTotal`—, junto con sus dos
-lectores. El orden dentro del bloque importa: **primero los lectores, después las escrituras.**
-Al revés, entre una cosa y la otra queda el agujero del invariante de §6.
+#### B4a — El documento de la liquidación (CF-2, parcial)
+
+`pie` en `documento-liq.util.ts`; `LineaPieDoc['tipo']` en `documento-tabular.ts`; y los dos
+renderers compartidos de `servicios/exportacion/`, de donde salen el acumulador de celdas de
+compensación, la rama de fórmula del neto y `celdaTotal`, su único lector.
+
+**No mueve la foto** (el documento de la liquidación no está en ella) y **toca el renderer que
+usa todo informe tabular de la app**, así que su verificación es la descarga manual: que el pie
+termine en el Total y que la celda del Total siga siendo una fórmula que recalcula.
+
+#### B4b — La factura y Finanzas (CF-2 resto, CF-3, CF-7, CF-11)
+
+`validacion.base` y todos sus lectores; `validarFacturaContraInforme`;
+`VincularFacturaLiqComponent`; la marca "(neto)" del detalle;
+`FilaComprobanteCuenta.compensado`, el renglón informativo del Mayor y `resumirCuentaEntidad`
+en `cuenta-entidad.util.ts`; `CuentaEntidadComponent`; `historia-comprobante.component.ts` y su
+template; `exportacion-finanzas.util.ts`; `armarAlertas`; y CF-7 completo con sus cinco
+lectores.
 
 **Acá se mueve la foto.** Se aplica el procedimiento de §7, paso 3.
+
+**Las dos escrituras de `valores.neto` NO salen en B4** (corregido al aplicar B4a): se mueven a
+**B5**. `editarDatos` escribe el neto a través de `recalcularTotal`, que vive en el factory, y
+cuando B5 retire el campo de `ValoresLiq` el compilador fuerza las dos escrituras afuera.
+Sacarlas a mano en B4 sería trabajo sin red. Una vez que B4b retira los lectores, el neto queda
+escrito y sin leer, y el invariante de §6 se cumple de forma trivial.
 
 ### B5 — Retiro del modelo (con el fixture)
 
@@ -703,6 +748,7 @@ Las dos van a la skill `migracion-vantruck`.
 | B1 — Guarda de total negativo | **commiteado** (2026-11-30) | — | `errorTotalLiq` en `finanzas.util.ts`, llamada en los cuatro orquestadores antes de `errorNeto`. 734/734 tests (731 + 3). Build con las mismas 9 advertencias. Foto sin movimiento. La mutación dejó ver que ningún spec pasa por los orquestadores (§7) |
 | B2 — Retiro del gesto en Liquidación | **aplicado**, pasada manual OK (2026-11-30) | — | Nada escribe compensaciones: eliminado `CompensacionesLiqComponent`, retirado el eje de los dos modales, de `DatosLiquidacion`/`CambiosDatosLiq` y de las cinco entradas; `InformeLiqService` no escribe más en `movimientosFin`. Retiro de CF-12 en el generador de circuito y su panel. Las dos réplicas de UI de CF-8 pasaron a `errorTotalLiq`. 734/734, build con las mismas 9 advertencias, foto sin movimiento. **Desvío del marco, aceptado:** se conservó la escritura de `valores.neto` — ver el invariante de §6 |
 | B3 — Retiro de la cara Finanzas | **commiteado** (2026-12-01) | — | Nada propone ni registra una compensación. `compensacion.util.ts` queda con cuatro supervivientes de lectura (`totalCompensacionesDe` tampoco tenía consumidores); fuera `obtenerCompensables` y `CompensableFin`; fuera la rama de compensación de `validarAnulable` (CF-9) y reescrito el mensaje de CF-13. **CF-7 se movió a B4**: el tipo no podía salir antes que sus cinco lectores. Tests nuevos: tres puros de CF-9 más uno de punta a punta en `movimiento-fin.service.spec.ts`. 738/738, build con las mismas 9 advertencias, foto sin movimiento |
-| B4 — Documento, factura, cuenta y alerta | pendiente | — | mueve la foto |
+| B4a — El documento de la liquidación | **commiteado** (2026-12-01) | — | El pie termina en el Total; `LineaPieDoc['tipo']` sin `'compensacion'` ni `'neto'`; los dos renderers sin la fórmula del neto, con la del Total intacta. 738/738, foto sin movimiento, descarga manual de Excel y PDF correcta. Los puntos de la factura se movieron a B4b: `validacion.base` tenía dos lectores fuera del marco |
+| B4b — La factura y Finanzas | pendiente | — | mueve la foto |
 | B5 — Retiro del modelo (con el fixture) | pendiente | — | |
 | B6 — Generadores, F23 y documentación | pendiente | — | + regenerar demo |

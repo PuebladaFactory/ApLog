@@ -53,23 +53,14 @@ export interface InformeLiqNuevo {
 
   valores: ValoresLiq;
   descuentos: DescuentoLiq[];
-  // Frente Finanzas (FC1): anticipos / saldos a favor que se descuentan en
-  // esta liquidación (total → compensaciones → neto). En borrador son una
-  // propuesta (no tocan los movimientos); al emitir se APLICAN (imputación
-  // con origen 'compensacion' en cada movimiento + valoresFinancieros.
-  // totalCompensado); al revertir se liberan (quedan acá como historia).
-  // Opcional: los docs anteriores a FC1 no lo tienen — leer con
-  // compensacionesDe (shared/utils/compensacion.util.ts).
-  compensaciones?: CompensacionLiq[];
   columnas: string[];               // columnas elegidas para la exportación
   observaciones: string;
 
-  // Frente Finanzas. Los escriben: Liquidación (total al crear/editar;
-  // compensaciones al emitir — FC1) y Finanzas (cobros/pagos/ajustes, en la
-  // transacción del movimiento). 'facturado' es la puerta de los cobros y
-  // pagos. Leer siempre con normalizarValoresFinancieros
-  // (shared/utils/finanzas.util.ts): los docs anteriores al frente no tienen
-  // totalCompensado / totalAjustado.
+  // Frente Finanzas. Los escriben: Liquidación (total al crear/editar) y
+  // Finanzas (cobros/pagos/ajustes, en la transacción del movimiento).
+  // 'facturado' es la puerta de los cobros y pagos. Leer siempre con
+  // normalizarValoresFinancieros (shared/utils/finanzas.util.ts): los docs
+  // anteriores al frente no tienen totalAjustado.
   valoresFinancieros: ValoresFinancierosLiq;
   estadoFinanciero: EstadoFinancieroLiq;
 
@@ -103,25 +94,13 @@ export interface ValoresLiq {
   totalKmMonto: number;
   totalAdExtra: number;
   descuentoTotal: number;
-  total: number;                    // suma de los 4 totales + descuentoTotal — valor del SERVICIO
+  // Valor del SERVICIO, y la base imponible: los informes son sin IVA (CF-3).
+  // Es también lo que se cobra o se paga: un anticipo no se descuenta acá,
+  // se imputa en Finanzas sobre la liquidación facturada. No hay campo `neto`
+  // a propósito (CF-4): ese nombre queda libre para la base imponible de la
+  // factura A/C (docs/disenos/compensaciones-fuera-de-liquidacion.md).
+  total: number;                    // suma de los 4 totales + descuentoTotal
   totalContraParte: number;         // informativo — suma de contraParte.monto
-  // FC1. Opcionales: los docs anteriores no los tienen — leer con netoDe /
-  // compensacionesDe (shared/utils/compensacion.util.ts). Los mantiene
-  // InformeLiqFactoryService (recalcularTotal / aplicarCompensaciones).
-  totalCompensaciones?: number;     // Σ compensaciones.importe
-  neto?: number;                    // total − totalCompensaciones (≥ 0): lo que se paga / cobra
-}
-
-/** Una compensación de la liquidación: apunta a un movimiento real de
- *  Finanzas (anticipo, préstamo o saldo a favor) con saldo sin imputar de la
- *  MISMA entidad. Snapshot de número/fecha/concepto al elegirla; `importe` es
- *  lo que se descuenta en ESTE informe (≤ disponible del movimiento). */
-export interface CompensacionLiq {
-  idMovimiento: string;
-  numero: string;                   // 'OPG-000123'
-  fecha: string;                    // 'YYYY-MM-DD' del movimiento
-  concepto: 'normal' | 'anticipo' | 'prestamo';   // ConceptoMovimientoFin
-  importe: number;                  // > 0
 }
 
 export interface DescuentoLiq {
@@ -130,10 +109,8 @@ export interface DescuentoLiq {
 }
 
 /** Acumulados financieros de un InformeLiq (Frente Finanzas).
- *  Invariante: saldo = total − totalCompensado − totalCobrado − totalAjustado
+ *  Invariante: saldo = total − totalCobrado − totalAjustado
  *  (saldoDe en shared/utils/finanzas.util.ts).
- *  - totalCompensado: anticipos/préstamos compensados en la liquidación
- *    (se aplican al emitir — FC1). No es plata nueva.
  *  - totalCobrado: plata nueva — cobros a clientes, pagos a choferes y
  *    proveedores. El nombre se conserva por el contrato con Facturación:
  *    revertir y desvincular exigen totalCobrado === 0.
@@ -141,7 +118,6 @@ export interface DescuentoLiq {
  *    apertura). */
 export interface ValoresFinancierosLiq {
   total: number;
-  totalCompensado: number;
   totalCobrado: number;
   totalAjustado: number;
   saldo: number;

@@ -5,7 +5,7 @@ import { RegistrarMovimientoComponent } from 'src/app/raiz/finanzas-nueva/modale
 import { SaldoSinImputarComponent } from 'src/app/raiz/finanzas-nueva/modales/saldo-sin-imputar/saldo-sin-imputar.component';
 import { presentarSaldo } from './cuenta-entidad.util';
 import { armarCuentas, ladoDe } from './cuentas-finanzas.util';
-import { errorTotalLiq, esEntidadLiq, sentidoDeEntidadLiq } from './finanzas.util';
+import { aplicarImporte, errorTotalLiq, esEntidadLiq, saldoDe, sentidoDeEntidadLiq } from './finanzas.util';
 import {
   DatosAjusteFin, DatosMovimientoFin, MotivoAjusteElegible, motivosAjustePara, normalizarDatosAjuste,
   tipoMovimientoPara, validarDatosAjuste, validarDatosMovimiento,
@@ -133,7 +133,7 @@ function movimiento(tipo: TipoMovimientoFin, entidad: EntidadMovimientoFin, extr
 function informeFacturado(tipo: TipoEntidadLiq, id: string): InformeLiqNuevo {
   return {
     tipo, entidad: { id, razonSocial: `Entidad ${id}`, cuit: 20111111112 }, estado: 'facturado',
-    valores: { total: 1000 }, valoresFinancieros: { total: 1000, totalCompensado: 0, totalCobrado: 0, totalAjustado: 0, saldo: 1000 },
+    valores: { total: 1000 }, valoresFinancieros: { total: 1000, totalCobrado: 0, totalAjustado: 0, saldo: 1000 },
     fechaCreacion: '2026-11-01', fechaEmision: '2026-11-01',
   } as InformeLiqNuevo;
 }
@@ -269,5 +269,40 @@ describe('finanzas.util — errorTotalLiq (CF-8)', () => {
   it('respeta la tolerancia de medio centavo: -0,004 pasa, -0,01 no', () => {
     expect(errorTotalLiq(-0.004)).toBeNull();
     expect(errorTotalLiq(-0.01)).not.toBeNull();
+  });
+});
+
+/** Invariante del saldo de un InformeLiq: saldo = total − totalCobrado −
+ *  totalAjustado (CF-6). Está escrito DOS veces en finanzas.util.ts:
+ *  `saldoDe` y la fórmula propia de `aplicarImporte`, que no llama a
+ *  `saldoDe`. Por eso hay un caso para cada una, los dos con cobrado y
+ *  ajustado distintos de cero: hasta acá ninguna copia estaba cubierta con
+ *  ajustes (una mutación del signo de totalAjustado pasaba en verde).
+ *  Consolidar las dos fórmulas es trabajo propio, registrado como deuda. */
+describe('finanzas.util — invariante del saldo (saldoDe y aplicarImporte)', () => {
+
+  it('saldoDe resta cobrado y ajustado del total', () => {
+    expect(saldoDe({ total: 1000, totalCobrado: 300, totalAjustado: 200 })).toBe(500);
+  });
+
+  it('saldoDe: subir totalAjustado baja el saldo', () => {
+    const menos = saldoDe({ total: 1000, totalCobrado: 300, totalAjustado: 200 });
+    const mas = saldoDe({ total: 1000, totalCobrado: 300, totalAjustado: 250 });
+    expect(mas).toBe(450);
+    expect(mas).toBeLessThan(menos);
+  });
+
+  it("aplicarImporte a 'totalAjustado' acumula ahí y recalcula el saldo con los tres términos", () => {
+    const base = { total: 1000, totalCobrado: 300, totalAjustado: 200, saldo: 500 };
+    expect(aplicarImporte(base, 'totalAjustado', 150)).toEqual({
+      total: 1000, totalCobrado: 300, totalAjustado: 350, saldo: 350,
+    });
+  });
+
+  it("aplicarImporte a 'totalCobrado' acumula ahí y recalcula el saldo con los tres términos", () => {
+    const base = { total: 1000, totalCobrado: 300, totalAjustado: 200, saldo: 500 };
+    expect(aplicarImporte(base, 'totalCobrado', 150)).toEqual({
+      total: 1000, totalCobrado: 450, totalAjustado: 200, saldo: 350,
+    });
   });
 });

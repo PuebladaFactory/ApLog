@@ -21,7 +21,6 @@ import { InformeOpService } from 'src/app/servicios/informes-op/informe-op.servi
 import { OperacionFactoryService } from 'src/app/servicios/operaciones/operacion-factory.service';
 import { toISODateString } from 'src/app/servicios/fechas/date-range.service';
 import { nombreEntidadRef } from 'src/app/shared/utils/entidad-informe.util';
-import { errorNeto } from 'src/app/shared/utils/compensacion.util';
 import { errorTotalLiq, estadoFinancieroDe } from 'src/app/shared/utils/finanzas.util';
 import { esFechaNegocio } from 'src/app/shared/utils/fecha.util';
 import { ResultadoEdicionInformeOp } from 'src/app/interfaces/edicion-informe-op';
@@ -201,8 +200,6 @@ export class InformeLiqService {
         const valores = liq.valores;
         const errTotal = errorTotalLiq(valores.total);
         if (errTotal) throw new Error(errTotal);
-        const errNeto = errorNeto(valores.total, valores.totalCompensaciones ?? 0);
-        if (errNeto) throw new Error(errNeto);
         const vf = this.factory.recalcularValoresFinancieros(liq.valoresFinancieros, valores.total);
 
         escrituras.push(escritura);
@@ -302,9 +299,9 @@ export class InformeLiqService {
 
   /** Edita descuentos / observaciones / columnas de un InformeLiq en
    *  'borrador' o 'emitido'. Una transacción: relee el informe.
-   *   - descuentos → valores (descuentoTotal, total, neto) y
+   *   - descuentos → valores (descuentoTotal, total) y
    *     valoresFinancieros (sin pisar lo imputado).
-   *   - CF-8: el total no puede quedar negativo; F30: el neto tampoco.
+   *   - CF-8: el total no puede quedar negativo.
    *  Log EDITAR con diff. */
   async editarDatos(idInfLiq: string, cambios: CambiosDatosLiq): Promise<Resultado<void>> {
     try {
@@ -327,15 +324,11 @@ export class InformeLiqService {
           const valores = this.factory.recalcularTotal(liq.valores, descuentos);
           const errTotal = errorTotalLiq(valores.total);
           if (errTotal) throw new Error(errTotal);
-          const errNeto = errorNeto(valores.total, valores.totalCompensaciones ?? 0);
-          if (errNeto) throw new Error(errNeto);
           const vf = this.factory.recalcularValoresFinancieros(liq.valoresFinancieros, valores.total);
 
           campos['descuentos'] = descuentos.map(d => ({ concepto: d.concepto, valor: d.valor }));
           campos['valores.descuentoTotal'] = valores.descuentoTotal;
           campos['valores.total'] = valores.total;
-          campos['valores.totalCompensaciones'] = valores.totalCompensaciones;
-          campos['valores.neto'] = valores.neto;
           campos['valoresFinancieros'] = vf;
           if (emitido) campos['estadoFinanciero'] = estadoFinancieroDe(vf, liq.estadoFinanciero);
         }
@@ -429,9 +422,6 @@ export class InformeLiqService {
       }, liq.descuentos);
       const errTotal = errorTotalLiq(valores.total);
       if (errTotal) return { exito: false, mensaje: errTotal };
-      // F30: el total no puede quedar por debajo de las compensaciones.
-      const errNeto = errorNeto(valores.total, valores.totalCompensaciones ?? 0);
-      if (errNeto) return { exito: false, mensaje: errNeto };
       const vf = this.factory.recalcularValoresFinancieros(liq.valoresFinancieros, valores.total);
 
       this.agregarEscrituraInformeLiqParcial(escrituras, liq.idInfLiq, {
@@ -441,8 +431,6 @@ export class InformeLiqService {
         'valores.totalAdExtra': valores.totalAdExtra,
         'valores.total': valores.total,
         'valores.totalContraParte': valores.totalContraParte,
-        'valores.totalCompensaciones': valores.totalCompensaciones,
-        'valores.neto': valores.neto,
         'valoresFinancieros.total': vf.total,
         'valoresFinancieros.saldo': vf.saldo,
       });
@@ -473,9 +461,8 @@ export class InformeLiqService {
    *   - InformeOp (este lado): liquidado → activo, idInfLiq = null.
    *   - Operación: liquidacion.<lado> = false; ciclo 'liquidada' → 'cerrada'.
    *  La contraparte no cambia. Un log REVERTIR con diff. No toca
-   *  movimientosFin. valoresFinancieros queda con totalCompensado en 0 y el
-   *  saldo igual al total (valoresFinancierosRevertido), lo que deja
-   *  coherente a un documento anterior al retiro de las compensaciones.
+   *  movimientosFin. valoresFinancieros queda con el saldo igual al total
+   *  (valoresFinancierosRevertido).
    *  Presupuesto: 2 por InformeOp + informe + copia + log (≤ 303). */
   async revertirEmitido(idInfLiq: string, motivo: string): Promise<Resultado<void>> {
     const motivoLimpio = (motivo ?? '').trim();
@@ -780,8 +767,6 @@ export class InformeLiqService {
         });
         const errTotal = errorTotalLiq(informeLiq.valores.total);
         if (errTotal) throw new Error(errTotal);
-        const errNeto = errorNeto(informeLiq.valores.total, informeLiq.valores.totalCompensaciones ?? 0);
-        if (errNeto) throw new Error(errNeto);
         this.agregarEscrituraInformeLiqCompleto(escrituras, informeLiq, 'crear');
 
         const lado = this.lado(d.tipo);
