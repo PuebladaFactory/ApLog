@@ -170,6 +170,31 @@ administrador real era `InformeLiqService` con los helpers del factory
 Quedan `'directa'`, `'saldo'`, `'cierre'` y `'devolucion'`. Con eso, para un documento de tipo
 `informeLiq` sólo quedan `'directa'` y `'saldo'`, las dos a `totalCobrado` (ver CF-9).
 
+**Se ejecuta en B4, no en B3 (corregido al aplicar B3).** El origen de una imputación es
+modelo, y **el modelo va después de sus consumidores**: es el mismo orden que pone a B5 al
+final y que en B2 obligó a que el generador de circuito saliera antes que
+`DatosLiquidacion.compensaciones`. B3 retira los escritores; el miembro del tipo se va con sus
+lectores. El intento de sacarlo en B3 dejó el árbol sin compilar con tres errores TS2367.
+
+**Los cinco lectores, que son el alcance de esta decisión en B4.** Los tres primeros comparan
+el origen; los dos últimos lo muestran a través de la etiqueta:
+
+1. `cuenta-entidad.util.ts`, en el armado del Mayor: dos comparaciones, el texto de la línea y
+   su `orden` dentro del día. **Ojo:** las demás apariciones de `'compensacion'` en ese archivo
+   son de `LineaMayor['tipo']`, que es otra unión y se retira por CF-2, no por acá.
+2. `detalle-movimiento.component.ts`, el getter `compensado`, **sin uso**: su template no lo
+   lee. Se borra.
+3. `detalle-movimiento.component.html`, la columna de origen (`etiquetaOrigen[i.origen]`).
+4. `recibo-movimiento.util.ts`, la columna "aplicación"
+   (`ETIQUETA_ORIGEN_IMPUTACION[i.origen] ?? i.origen`).
+5. La entrada `compensacion` de `ETIQUETA_ORIGEN_IMPUTACION`, que el `Record` exige mientras el
+   miembro exista y que por eso no puede salir antes.
+
+**Decisión sobre el fallback del Recibo (4).** Retirada la entrada de la etiqueta, un Recibo
+sobre un movimiento legado imprimiría `compensacion` crudo. Ese `??` existe justamente para un
+origen no mapeado en un documento viejo, así que **se hace legible en vez de quitarse**: una
+etiqueta genérica. Es una línea, cubre este caso y cualquier origen futuro desconocido.
+
 ### CF-8 — Se preserva la guarda de total negativo, reformulada
 
 **Hallazgo del relevamiento: `errorNeto` (F30) es hoy la única guarda contra un total
@@ -351,8 +376,56 @@ Resumen, porque es lo que distingue este frente de un borrado:
 4. **La rama F7b de `validarAnulable`** (`'cierre'` / `'devolucion'`).
 5. **Los ajustes de la liquidación** (`DescuentoLiq`, `descuentos`, `AjustesLiqComponent`), que
    son los que el cliente mantiene. Este frente no los toca.
+6. **La escritura de `valores.neto`**, hasta que B4 retire sus lectores. Ver el invariante de
+   abajo.
+
+### Invariante del `neto` mientras el campo exista (encontrado en B2)
+
+> **Mientras `valores.neto` exista y tenga lectores, todo escritor de `valores.total` tiene que
+> escribir `valores.neto` en la misma escritura.**
+
+El porqué, que es lo que lo hace no obvio: sin compensaciones los dos valen lo mismo, y la
+única forma de que difieran es que uno se actualice sin el otro. **Pero esa diferencia no se lee
+como "están desincronizados": se lee como "hay compensaciones".**
+`VincularFacturaLiqComponent.tieneCompensaciones` es `Math.abs(neto − total) >= 0.01` —
+numérico, no mira el arreglo de `compensaciones`— y `validarFacturaContraInforme` acepta el
+importe si coincide con el total **o** con el neto, estampando `base: 'neto'`. Un `neto` viejo
+no es un campo muerto: hace que la app **acepte una factura por el importe anterior**, sobre un
+emitido, que es justo donde se vincula.
+
+Apareció en B2: el marco pedía que `editarInformeOp` dejara de recalcular el neto, y cumplirlo
+habría abierto exactamente ese agujero, porque `InformeLiqFactoryService.crear` sigue naciendo
+toda liquidación con `neto = total`. Se mantuvo la escritura.
+
+Dónde se cumple hoy, después de B2: `crearNuevo` y `editarDatos` pasan por `recalcularTotal`,
+que fija `neto`; `editarInformeOp` escribe la clave explícitamente; `emitirBorrador` y
+`revertirEmitido` no tocan `total`. **B3 y B4 pueden romperlo igual**, así que vale para los dos.
 
 ---
+
+### Transitorios conocidos, y una nota de contrato
+
+Tres cosas que durante el frente se ven raras y no son bugs. Las tres se cierran con la
+regeneración de demo en B6, y ninguna existe en Vantruck.
+
+1. **Entre B2 y B4**, el único documento compensado de demo sigue mostrando su compensación en
+   la cuenta y en el Mayor, aunque el detalle de la liquidación ya no la muestre: esos lectores
+   son de B4.
+2. **Desde B3 y hasta B6: no anular en demo los dos anticipos compensados de
+   `8e0UzTMTUJVJKgXVEN5k`.** Retirada la rama de `validarAnulable` (CF-9), anularlos restaría su
+   importe de `totalCobrado` en vez de `totalCompensado`, porque `reversionesDe` no distingue el
+   origen. No alcanza a ningún dato nuevo —nada escribe más ese origen— y en Vantruck no existe.
+   **No se agrega una guarda** para un caso que sólo toca dato legado que está por desaparecer.
+3. **Desde B4**, un Recibo sobre un movimiento legado muestra la etiqueta genérica en la columna
+   de aplicación, en vez de "Compensación en liquidación" (CF-7, punto 4).
+
+**Nota de contrato, encontrada al escribir el test de CF-9: `sinImputar` sólo significa algo en
+un movimiento `'vigente'`.** `anular` escribe `estado` y `anulacion`, y deja las `imputaciones`
+y el `sinImputar` como historia; los lectores descartan el movimiento por su estado. Es lo
+correcto y no se cambia: devolverle el saldo sin imputar a un movimiento anulado publicaría un
+anticipo disponible sobre un movimiento que no existe. Un lector futuro que olvide filtrar por
+estado vería ese saldo fantasma. No se registra como deuda: es el comportamiento documentado y
+hoy todos los consumidores lo cumplen.
 
 ## 7. La red de tests y la foto de no regresión
 
@@ -367,20 +440,24 @@ Dos hechos del relevamiento, que juntos definen el procedimiento:
 Y un tercero, que confirmó la mutación de B1 (2026-11-30): **con la guarda de total invertida
 —un estado en que se rechazaría toda liquidación de total positivo— no falló ningún test fuera
 de `finanzas.util.spec.ts`.** Es decir que **ningún spec pasa por `crearNuevo`,
-`emitirBorrador`, `editarDatos`, `editarInformeOp` ni `revertirEmitido`.** Los cinco
-orquestadores que escriben compensaciones no tienen red automática de ninguna clase.
+`emitirBorrador`, `editarDatos`, `editarInformeOp` ni `revertirEmitido`.**
 
-Conclusión, en dos mitades que hay que tener separadas:
+**Corrección importante (B3).** Una versión anterior de esta sección concluía de ahí que "el
+lado de escritura no lo cubre nada". Era una generalización indebida a partir de una sola
+mutación, y la mutación de B3 la desarmó: al romper `reversionesDe` falló, entre otros, un spec
+de `MovimientoFinService`. Lo correcto es distinguir los dos servicios:
 
-- **El lado de lectura y presentación** (cuenta, Mayor, comprobantes, exports, alertas) lo
-  cubre la foto de no regresión. Es el lado de B4.
-- **El lado de escritura** (los cinco orquestadores) **no lo cubre nada.** Es el lado de B2 y
-  B5, que son justamente los dos bloques que cambian el comportamiento.
+- **`MovimientoFinService` sí tiene red.** `servicios/finanzas-nueva/movimiento-fin.service.spec.ts`
+  trae un doble de la base y ejercita `anular` de punta a punta. El test de CF-9 se anidó ahí
+  para reusarlo.
+- **`InformeLiqService` no tiene ninguna.** Sus cinco orquestadores no los recorre ningún spec.
+  Construirle un arnés es un frente propio: sus escrituras van por `commitEnTransaccion`, no
+  por el camino que el doble existente cubre.
 
-**Consecuencia práctica: en B2 y en B5, "731 tests en verde" no verifica el bloque.** Lo
-verifican la lectura del diff y una pasada manual en demo. No se arregla escribiendo una
-batería de tests para `InformeLiqService` —eso necesita dobles de transacción de Firestore y es
-un frente propio—, pero sí se arregla no confiando en el verde.
+**Consecuencia práctica, acotada a lo que corresponde: es en B5 donde "los tests en verde" no
+verifica el bloque**, porque es el que toca `InformeLiqService`. B2 ya se cerró con una pasada
+manual por ese mismo motivo. B4 toca sobre todo funciones puras y el Mayor, y eso **sí** lo
+cubre la foto.
 
 ### Pasada manual en demo — B2 y B5
 
@@ -535,6 +612,11 @@ CF-2, CF-3, CF-11. `pie`; `ValidacionFactura.base` y `validarFacturaContraInform
 `armarMayor`, `armarHistoriaComprobante`, `resumirCuentaEntidad`; `CuentaEntidadComponent`;
 `exportacion-finanzas.util.ts`; `armarAlertas`.
 
+Y **acá salen las dos escrituras de `valores.neto`** que B2 conservó —la clave explícita de
+`editarInformeOp` y la que `editarDatos` escribe vía `recalcularTotal`—, junto con sus dos
+lectores. El orden dentro del bloque importa: **primero los lectores, después las escrituras.**
+Al revés, entre una cosa y la otra queda el agujero del invariante de §6.
+
 **Acá se mueve la foto.** Se aplica el procedimiento de §7, paso 3.
 
 ### B5 — Retiro del modelo (con el fixture)
@@ -618,9 +700,9 @@ Las dos van a la skill `migracion-vantruck`.
 | Bloque | Estado | Commit | Notas |
 |---|---|---|---|
 | Foto base (§7, paso 1) | **hecho** (2026-11-30) | — | diff vacío: la red estaba sincronizada |
-| B1 — Guarda de total negativo | **aplicado**, sin commit (2026-11-30) | — | `errorTotalLiq` en `finanzas.util.ts`, llamada en los cuatro orquestadores antes de `errorNeto`. 734/734 tests (731 + 3). Build con las mismas 9 advertencias. Foto sin movimiento. La mutación dejó ver que ningún spec pasa por los orquestadores (§7) |
-| B2 — Retiro del gesto en Liquidación | pendiente | — | |
-| B3 — Retiro de la cara Finanzas | pendiente | — | |
+| B1 — Guarda de total negativo | **commiteado** (2026-11-30) | — | `errorTotalLiq` en `finanzas.util.ts`, llamada en los cuatro orquestadores antes de `errorNeto`. 734/734 tests (731 + 3). Build con las mismas 9 advertencias. Foto sin movimiento. La mutación dejó ver que ningún spec pasa por los orquestadores (§7) |
+| B2 — Retiro del gesto en Liquidación | **aplicado**, pasada manual OK (2026-11-30) | — | Nada escribe compensaciones: eliminado `CompensacionesLiqComponent`, retirado el eje de los dos modales, de `DatosLiquidacion`/`CambiosDatosLiq` y de las cinco entradas; `InformeLiqService` no escribe más en `movimientosFin`. Retiro de CF-12 en el generador de circuito y su panel. Las dos réplicas de UI de CF-8 pasaron a `errorTotalLiq`. 734/734, build con las mismas 9 advertencias, foto sin movimiento. **Desvío del marco, aceptado:** se conservó la escritura de `valores.neto` — ver el invariante de §6 |
+| B3 — Retiro de la cara Finanzas | **commiteado** (2026-12-01) | — | Nada propone ni registra una compensación. `compensacion.util.ts` queda con cuatro supervivientes de lectura (`totalCompensacionesDe` tampoco tenía consumidores); fuera `obtenerCompensables` y `CompensableFin`; fuera la rama de compensación de `validarAnulable` (CF-9) y reescrito el mensaje de CF-13. **CF-7 se movió a B4**: el tipo no podía salir antes que sus cinco lectores. Tests nuevos: tres puros de CF-9 más uno de punta a punta en `movimiento-fin.service.spec.ts`. 738/738, build con las mismas 9 advertencias, foto sin movimiento |
 | B4 — Documento, factura, cuenta y alerta | pendiente | — | mueve la foto |
 | B5 — Retiro del modelo (con el fixture) | pendiente | — | |
 | B6 — Generadores, F23 y documentación | pendiente | — | + regenerar demo |
