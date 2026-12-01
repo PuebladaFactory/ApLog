@@ -71,7 +71,7 @@ export class GeneradorCobrosComponent {
   }
 
   get puedeEjecutar(): boolean {
-    return !!this.plan && this.plan.movimientos.length > 0 && !this.simulando && !this.ejecutando && !this.parametrosCambiaron;
+    return !!this.plan && this.plan.movimientos.length + this.plan.imputaciones.length > 0 && !this.simulando && !this.ejecutando && !this.parametrosCambiaron;
   }
 
   @HostListener('window:beforeunload', ['$event'])
@@ -111,7 +111,8 @@ export class GeneradorCobrosComponent {
       html:
         (anticipos
           ? `<p>${r0.anticipos} anticipos sin imputar, con la función real de Finanzas. `
-          : `<p>${r0.cobros} cobros y ${r0.pagos} pagos, con la función real de Finanzas. `) +
+          : `<p>${r0.imputacionesAnticipo} imputaciones de anticipos, ${r0.cobros} cobros y ${r0.pagos} pagos, ` +
+            `con la función real de Finanzas. `) +
         `Tarda varios minutos: <b>no cierres ni recargues esta pestaña</b>.</p>` +
         (anticipos
           ? `<p>No es repetible: una segunda corrida agrega otros anticipos. Para rehacer: Limpieza de demo y regenerar.</p>`

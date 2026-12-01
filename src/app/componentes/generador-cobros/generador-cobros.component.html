@@ -16,7 +16,8 @@
       <li>
         <b>Cobros y pagos</b> — correr DESPUÉS del circuito, sobre los informes <b>facturados con saldo</b>: clientes a
         30–60 días (algunos atrasados o morosos, en dos partes, con retención o pagando de más); choferes y
-        proveedores a 2–10 días de su factura.
+        proveedores a 2–10 días de su factura. Antes de cobrar o pagar una factura imputa los anticipos de esa
+        entidad (con fecha de hoy) y cobra o paga el resto.
       </li>
     </ul>
 
@@ -74,7 +75,8 @@
     @if (resultado) {
       <div class="alert mt-3 mb-0" [class.alert-success]="resultado.errores.length === 0" [class.alert-warning]="resultado.errores.length > 0">
         <b>Generación terminada</b> (lote {{ resultado.idLote }}):
-        {{ resultado.registrados }} movimientos registrados, {{ resultado.errores.length }} error(es).
+        {{ resultado.registrados }} movimientos registrados, {{ resultado.imputados }} imputaciones de anticipos,
+        {{ resultado.errores.length }} error(es).
         @if (resultado.errores.length > 0) {
           <ul class="mb-0 mt-2">
             @for (x of resultado.errores.slice(0, MAX_ERRORES_VISIBLES); track $index) {
@@ -108,6 +110,10 @@
             <li>
               Entrada: {{ plan.resumen.facturadosCliente }} facturas de clientes y
               {{ plan.resumen.facturadosPago }} de choferes/proveedores con saldo.
+            </li>
+            <li>
+              <b>{{ plan.resumen.imputacionesAnticipo }}</b> imputaciones de anticipos por
+              {{ plan.resumen.totalImputadoAnticipos | formatearValor: '$' }} (antes de cobrar o pagar el resto; fecha de hoy).
             </li>
             <li>
               <b>{{ plan.resumen.cobros }}</b> cobros por {{ plan.resumen.totalCobrado | formatearValor: '$' }}

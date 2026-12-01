@@ -323,7 +323,7 @@ export class MovimientoFinService {
   }
 
   /** Anula un movimiento ENTERO (F10: no se edita; motivo obligatorio).
-   *  Transacción: relee el movimiento (vigente, sin compensaciones) y cada
+   *  Transacción: relee el movimiento (vigente) y cada
    *  InformeLiq imputado; a cada informe le devuelve lo que este movimiento
    *  le imputó (lo resta del acumulado — totalCobrado; totalAjustado en un
    *  ajuste — y recalcula saldo y estadoFinanciero), y lo mismo a cada

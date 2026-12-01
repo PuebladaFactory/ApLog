@@ -3,7 +3,8 @@ import { firstValueFrom } from 'rxjs';
 import { environment } from 'src/environments/environment';
 import { InformeLiqNuevo } from 'src/app/interfaces/informe-liq-nuevo';
 import { InformeOpNuevo } from 'src/app/interfaces/informe-op-nuevo';
-import { EntidadMovimientoFin, MedioMovimientoFin } from 'src/app/interfaces/movimiento-fin';
+import { ConId } from 'src/app/interfaces/conId';
+import { EntidadMovimientoFin, MedioMovimientoFin, MovimientoFin } from 'src/app/interfaces/movimiento-fin';
 import { DbFirestoreService } from 'src/app/servicios/database/db-firestore.service';
 import { LimpiezaDemoService } from 'src/app/servicios/desarrollo/limpieza-demo.service';
 import { toISODateString } from 'src/app/servicios/fechas/date-range.service';
@@ -18,8 +19,9 @@ import { normalizarValoresFinancieros, redondear2 } from 'src/app/shared/utils/f
 import { DatosMovimientoFin } from 'src/app/shared/utils/movimiento-fin.util';
 
 /** G4b: qué genera una corrida. 'anticipos' va ANTES del Generador de
- *  circuito (así la liquidación los compensa con fechas coherentes);
- *  'cobros' va DESPUÉS (cobros y pagos sobre lo facturado). */
+ *  circuito (anticipos sin imputar, fechados dentro del mes de las
+ *  operaciones); 'cobros' va DESPUÉS (imputa esos anticipos y registra
+ *  cobros y pagos sobre lo facturado). */
 export type ModoCobros = 'anticipos' | 'cobros';
 
 export interface ParametrosCobros {
@@ -49,11 +51,27 @@ export const PARAMETROS_COBROS_POR_DEFECTO: Omit<ParametrosCobros, 'modo' | 'des
   pctAnticipos: 0.25,
 };
 
+/** Un anticipo o préstamo con saldo sin imputar, con lo que el plan todavía
+ *  no le asignó a ningún informe. */
+interface AnticipoDisponible {
+  mov: ConId<MovimientoFin>;
+  disponible: number;
+}
+
 /** Un movimiento que el plan va a registrar. */
 export interface MovimientoPlaneado {
   etiqueta: string;
   total: number;                  // Σ medios
   datos: DatosMovimientoFin;
+}
+
+/** Un anticipo que el plan va a imputar a un informe facturado
+ *  (MovimientoFinService.imputarSaldo), antes de cobrar o pagar el resto. */
+export interface ImputacionPlaneada {
+  etiqueta: string;
+  idMovimiento: string;
+  idInfLiq: string;
+  importe: number;
 }
 
 export interface ResumenCobros {
@@ -66,6 +84,8 @@ export interface ResumenCobros {
   conSaldoAFavor: number;
   pagos: number;
   totalPagado: number;
+  imputacionesAnticipo: number;   // modo 'cobros': anticipo/préstamo × informe imputados con imputarSaldo
+  totalImputadoAnticipos: number;
   anticipos: number;
   totalAnticipos: number;
   gruposAnticipo: number;         // modo 'anticipos': chofer/proveedor × mes con operaciones evaluados
@@ -77,6 +97,7 @@ export interface PlanCobros {
   parametros: ParametrosCobros;
   hoy: string;
   movimientos: MovimientoPlaneado[];
+  imputaciones: ImputacionPlaneada[];   // solo modo 'cobros'; se aplican antes de los movimientos
   resumen: ResumenCobros;
 }
 
@@ -88,6 +109,7 @@ export interface ErrorCobros {
 export interface ResultadoCobros {
   idLote: string;
   registrados: number;
+  imputados: number;              // imputaciones de anticipos aplicadas
   errores: ErrorCobros[];
 }
 
@@ -99,9 +121,17 @@ export interface ResultadoCobros {
  *   - 'anticipos' (ANTES del Generador de circuito): por chofer/proveedor y
  *     mes del rango con InformeOp, con probabilidad pctAnticipos, un
  *     anticipo entre el día 5 y el 25 del mes (nunca futuro) por el 10–25 %
- *     del total de ese mes (redondeo $ 1.000), sin imputar. El circuito los
- *     compensa al emitir (solo saldos con fecha ≤ emisión).
- *   - 'cobros' (DESPUÉS del circuito):
+ *     del total de ese mes (redondeo $ 1.000), sin imputar. El circuito no
+ *     los toca: factura las liquidaciones por el total.
+ *   - 'cobros' (DESPUÉS del circuito). Antes de cobrar o pagar un informe
+ *     facturado, si la entidad tiene anticipos o préstamos con saldo sin
+ *     imputar y fecha ≤ la del cobro/pago, los imputa a ese informe
+ *     (MovimientoFinService.imputarSaldo, el camino real; del más viejo al
+ *     más nuevo, por el menor entre lo disponible y el saldo) y cobra o paga
+ *     sólo el resto. LIMITACIÓN: imputarSaldo fecha la imputación con el
+ *     día de hoy y no recibe la fecha a propósito (un parámetro así, llegado
+ *     a la UI, permitiría retrodatar una imputación real). En demo, un
+ *     anticipo imputado tiene fecha de hoy sobre una factura de meses atrás.
  *   - Clientes: cobro a 30–60 días; una parte se atrasa (61–120) y otra no
  *     se cobra (morosos). Algunos en dos partes, algunos con retención de
  *     IIBB, algunos pagan de más (saldo a favor). Medio: transferencia o
@@ -147,17 +177,15 @@ export class GeneradorCobrosService {
         (a.numeroInterno ?? '').localeCompare(b.numeroInterno ?? '') ||
         a.idInfLiq.localeCompare(b.idInfLiq));
     const facturados = abiertos.filter(l => l.estado === 'facturado');
+    const disponibles = this.anticiposDisponibles(await firstValueFrom(this.consulta.observarMovimientosConSaldo()));
 
     const movimientos: MovimientoPlaneado[] = [];
-    const r: ResumenCobros = {
-      facturadosCliente: 0, facturadosPago: 0, cobros: 0, totalCobrado: 0, conRetencion: 0, parciales: 0,
-      conSaldoAFavor: 0, pagos: 0, totalPagado: 0, anticipos: 0, totalAnticipos: 0, gruposAnticipo: 0,
-      quedanAbiertosCliente: 0, quedanAbiertosPago: 0,
-    };
+    const imputaciones: ImputacionPlaneada[] = [];
+    const r = this.resumenVacio();
 
     for (const liq of facturados) {
-      const saldo = normalizarValoresFinancieros(liq.valoresFinancieros, liq.valores.total).saldo;
-      if (!(saldo > 0)) continue;
+      const saldoFacturado = normalizarValoresFinancieros(liq.valoresFinancieros, liq.valores.total).saldo;
+      if (!(saldoFacturado > 0)) continue;
       const fechaFactura = liq.factura?.fecha ?? fechaBaseAntiguedad(liq);
       const entidad = this.entidadDe(liq);
       const nro = liq.numeroInterno ?? liq.idInfLiq;
@@ -175,6 +203,8 @@ export class GeneradorCobrosService {
           r.quedanAbiertosCliente++;
           continue;
         }
+        const saldo = this.imputarAnticipos(liq, entidad, fecha, saldoFacturado, disponibles, imputaciones, r);
+        if (!(saldo > 0)) continue;
 
         if (azar.chance(p.pctParciales)) {
           r.parciales++;
@@ -210,6 +240,8 @@ export class GeneradorCobrosService {
           r.quedanAbiertosPago++;
           continue;
         }
+        const saldo = this.imputarAnticipos(liq, entidad, fecha, saldoFacturado, disponibles, imputaciones, r);
+        if (!(saldo > 0)) continue;
         movimientos.push({
           etiqueta: `Pago ${nro} — ${entidad.razonSocial}`,
           total: saldo,
@@ -221,7 +253,59 @@ export class GeneradorCobrosService {
       }
     }
 
-    return this.armarPlan(p, hoy, movimientos, r);
+    return this.armarPlan(p, hoy, movimientos, r, imputaciones);
+  }
+
+  /** Anticipos y préstamos vigentes con saldo sin imputar, por entidad
+   *  (`tipo|id`), del más viejo al más nuevo (fecha, número). El saldo a
+   *  favor de un cobro que pagó de más (concepto 'normal') no entra: este
+   *  paso reproduce la aplicación de un anticipo, no la de un saldo a favor.
+   *  `disponible` es una copia que el plan va descontando. */
+  private anticiposDisponibles(movs: ConId<MovimientoFin>[]): Map<string, AnticipoDisponible[]> {
+    const porEntidad = new Map<string, AnticipoDisponible[]>();
+    const ordenados = movs
+      .filter(m => m.concepto === 'anticipo' || m.concepto === 'prestamo')
+      .sort((a, b) => a.fecha.localeCompare(b.fecha) || a.numero.localeCompare(b.numero));
+    for (const mov of ordenados) {
+      const clave = `${mov.entidad.tipo}|${mov.entidad.id}`;
+      const item = { mov, disponible: redondear2(mov.sinImputar) };
+      const lista = porEntidad.get(clave);
+      if (lista) lista.push(item); else porEntidad.set(clave, [item]);
+    }
+    return porEntidad;
+  }
+
+  /** Planifica la imputación al informe `liq` de los anticipos de la entidad
+   *  con fecha ≤ `fecha` (el día en que se salda la factura), del más viejo
+   *  al más nuevo, por el menor entre lo disponible y el saldo que queda.
+   *  Descuenta de `disponibles` y devuelve el saldo que queda por cobrar o
+   *  pagar. */
+  private imputarAnticipos(
+    liq: ConId<InformeLiqNuevo>,
+    entidad: EntidadMovimientoFin,
+    fecha: string,
+    saldo: number,
+    disponibles: Map<string, AnticipoDisponible[]>,
+    imputaciones: ImputacionPlaneada[],
+    r: ResumenCobros,
+  ): number {
+    let resto = saldo;
+    for (const a of disponibles.get(`${entidad.tipo}|${entidad.id}`) ?? []) {
+      if (!(resto > 0)) break;
+      if (!(a.disponible > 0) || a.mov.fecha > fecha) continue;
+      const importe = redondear2(Math.min(a.disponible, resto));
+      a.disponible = redondear2(a.disponible - importe);
+      resto = redondear2(resto - importe);
+      imputaciones.push({
+        etiqueta: `Imputación de ${a.mov.numero} a ${liq.numeroInterno ?? liq.idInfLiq} — ${entidad.razonSocial}`,
+        idMovimiento: a.mov.idMovimiento,
+        idInfLiq: liq.idInfLiq,
+        importe,
+      });
+      r.imputacionesAnticipo++;
+      r.totalImputadoAnticipos += importe;
+    }
+    return resto;
   }
 
   /** G4b — modo 'anticipos': por chofer/proveedor × mes del rango con
@@ -276,7 +360,10 @@ export class GeneradorCobrosService {
 
   /** Orden de registro por fecha (numeración cronológica; estable) y
    *  totales redondeados. */
-  private armarPlan(p: ParametrosCobros, hoy: string, movimientos: MovimientoPlaneado[], r: ResumenCobros): PlanCobros {
+  private armarPlan(
+    p: ParametrosCobros, hoy: string, movimientos: MovimientoPlaneado[], r: ResumenCobros,
+    imputaciones: ImputacionPlaneada[] = [],
+  ): PlanCobros {
     const ordenados = movimientos
       .map((m, i) => ({ m, i }))
       .sort((a, b) => a.m.datos.fecha.localeCompare(b.m.datos.fecha) || a.i - b.i)
@@ -285,10 +372,12 @@ export class GeneradorCobrosService {
       parametros: { ...p },
       hoy,
       movimientos: ordenados,
+      imputaciones,
       resumen: {
         ...r,
         totalCobrado: redondear2(r.totalCobrado),
         totalPagado: redondear2(r.totalPagado),
+        totalImputadoAnticipos: redondear2(r.totalImputadoAnticipos),
         totalAnticipos: redondear2(r.totalAnticipos),
       },
     };
@@ -297,14 +386,16 @@ export class GeneradorCobrosService {
   private resumenVacio(): ResumenCobros {
     return {
       facturadosCliente: 0, facturadosPago: 0, cobros: 0, totalCobrado: 0, conRetencion: 0, parciales: 0,
-      conSaldoAFavor: 0, pagos: 0, totalPagado: 0, anticipos: 0, totalAnticipos: 0, gruposAnticipo: 0,
-      quedanAbiertosCliente: 0, quedanAbiertosPago: 0,
+      conSaldoAFavor: 0, pagos: 0, totalPagado: 0, imputacionesAnticipo: 0, totalImputadoAnticipos: 0,
+      anticipos: 0, totalAnticipos: 0, gruposAnticipo: 0, quedanAbiertosCliente: 0, quedanAbiertosPago: 0,
     };
   }
 
-  /** Ejecuta el plan (lo vuelve a armar con los mismos parámetros) con
-   *  MovimientoFinService.registrar, uno por uno. Los errores se registran y
-   *  se sigue con el próximo. */
+  /** Ejecuta el plan (lo vuelve a armar con los mismos parámetros): primero
+   *  las imputaciones de anticipos con MovimientoFinService.imputarSaldo,
+   *  después los movimientos con MovimientoFinService.registrar, uno por uno.
+   *  Las imputaciones van primero porque el cobro o pago planeado es por el
+   *  saldo que dejan. Los errores se registran y se sigue con el próximo. */
   async ejecutar(p: ParametrosCobros, alAvanzar: (mensaje: string) => void): Promise<ResultadoCobros> {
     this.verificarEntorno();
     alAvanzar('Armando el plan…');
@@ -313,6 +404,7 @@ export class GeneradorCobrosService {
     const idLote = this.db.generarId(this.COL_LOTES);
     const errores: ErrorCobros[] = [];
     const idsMovimientos: string[] = [];
+    let imputados = 0;
 
     await this.db.commitBatch([{
       coleccion: this.COL_LOTES,
@@ -327,6 +419,7 @@ export class GeneradorCobrosService {
         parametros: plan.parametros,
         resumenPlan: plan.resumen,
         registrados: 0,
+        imputados: 0,
         errores: [],
         idsMovimientos: [],
       },
@@ -334,6 +427,14 @@ export class GeneradorCobrosService {
 
     let estado: 'completo' | 'con errores' | 'interrumpido' = 'completo';
     try {
+      const ni = plan.imputaciones.length;
+      for (let k = 0; k < ni; k++) {
+        const imp = plan.imputaciones[k];
+        alAvanzar(`Imputación ${k + 1}/${ni}: ${imp.etiqueta}`);
+        const res = await this.movimientos.imputarSaldo(imp.idMovimiento, [{ idDocumento: imp.idInfLiq, importe: imp.importe }]);
+        if (res.exito) imputados++;
+        else errores.push({ movimiento: imp.etiqueta, mensaje: res.mensaje });
+      }
       const n = plan.movimientos.length;
       for (let k = 0; k < n; k++) {
         const m = plan.movimientos[k];
@@ -358,6 +459,7 @@ export class GeneradorCobrosService {
           estado,
           fin: new Date().toISOString(),
           registrados: idsMovimientos.length,
+          imputados,
           errores: errores.slice(0, 200),
           idsMovimientos,
         },
@@ -366,7 +468,7 @@ export class GeneradorCobrosService {
       console.error('No se pudo actualizar el lote del generador de cobros', idLote, e);
     }
 
-    return { idLote, registrados: idsMovimientos.length, errores };
+    return { idLote, registrados: idsMovimientos.length, imputados, errores };
   }
 
   // ---------------------------------------------------------------------------

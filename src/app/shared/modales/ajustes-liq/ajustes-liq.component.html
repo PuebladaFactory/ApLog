@@ -42,8 +42,8 @@
           @if (pareceAdelanto) {
             <div class="alert alert-warning py-2 mt-2 mb-0">
               Los <b>adelantos y préstamos</b> se registran en Finanzas (pago con concepto anticipo o préstamo) y se
-              descuentan con <b>Compensaciones</b>, no como ajuste: así quedan atados a la plata entregada y no se
-              descuentan dos veces.
+              imputan cuando se paga la factura, sobre la liquidación facturada; no como ajuste. Cargado acá, el
+              anticipo se descontaría dos veces: el ajuste baja el total y el anticipo sigue sin imputar.
             </div>
           }
           @if (descuentos.length > 0) {

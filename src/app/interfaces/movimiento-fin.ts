@@ -31,7 +31,8 @@ export interface MovimientoFin {
 
   // Informativo y para filtrar: el comportamiento lo da `sinImputar`. Un
   // anticipo/préstamo es un pago (o cobro) con todo o parte sin imputar, que
-  // después se compensa en una liquidación (FC1) o se imputa a un documento.
+  // después se imputa al documento (Imputar saldo, origen 'saldo'): en una
+  // liquidación, cuando se paga la factura, sobre el informe facturado.
   concepto: ConceptoMovimientoFin;  // ajuste: siempre 'normal'
   motivoAjuste: MotivoAjusteFin | null;   // solo tipo 'ajuste'
 

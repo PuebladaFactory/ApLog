@@ -317,11 +317,18 @@ hallazgo nuevo y se reporta antes de tocarlo.
 - `factura-electronica.util.ts`: la rama del neto en `validarFacturaContraInforme` y lo que
   `listarDiscrepancias` diga de la base.
 - `cuenta-entidad.util.ts`: `FilaComprobanteCuenta.compensado` y su cálculo en
-  `armarComprobantesCuenta`; las líneas informativas de compensación en `armarMayor`; el evento
-  de compensación en `armarHistoriaComprobante`; el término en `resumirCuentaEntidad`; el
-  renglón " (por el neto)" de la factura, que lee `validacion.base`; y las dos comparaciones de
-  `origen === 'compensacion'` (CF-7). **Corregido en B4a: este archivo NO importa nada de
-  `compensacion.util.ts`** — arma las compensaciones del Mayor por su cuenta.
+  `armarComprobantesCuenta`; la línea informativa de compensación del Mayor; y en
+  `armarHistoriaComprobante`, el renglón " (por el neto)" de la factura (lee `validacion.base`)
+  y las dos comparaciones de `origen === 'compensacion'` (CF-7). Dos correcciones que dejó la
+  aplicación: **el archivo NO importa nada de `compensacion.util.ts`** —arma las compensaciones
+  del Mayor por su cuenta— y **las dos comparaciones del origen están en
+  `armarHistoriaComprobante`, no en `armarMayor`**, que es donde este documento y el
+  relevamiento de B3 las ubicaban. `resumirCuentaEntidad` no tenía ningún término de
+  compensación: no hubo nada que sacar.
+- `raiz/finanzas-nueva/cuenta-entidad/cuenta-entidad.component.ts` y su template: el `case`
+  `'compensacion'` del mapeo de etiqueta y clase, la columna "Compensado" de la tabla en
+  pantalla, la rama de `verLineaMayor` que abría la historia para una línea de compensación, y
+  la frase del Mayor sobre las compensaciones en gris.
 - `raiz/finanzas-nueva/modales/historia-comprobante/historia-comprobante.component.ts` y su
   template (encontrado en el barrido de B4a): el getter `tieneCompensaciones`, que usa
   `compensacionesDe`, y el getter `neto`, que usa `netoDe`; el template muestra "Neto: …".
@@ -470,6 +477,14 @@ tiene ninguna red automática, y ese renderer lo usa **todo informe tabular de l
 la liquidación. Su única verificación es abrir el archivo descargado. Es anterior a este frente
 y se registra como deuda; escribirle un spec es trabajo propio.
 
+**Y una cuarta, de la mutación de B4b:** invertir el `orden` intradía del Mayor (los
+movimientos antes que los documentos) **no hace fallar nada**, porque ninguna entidad del
+fixture tiene un documento y un movimiento el mismo día, que es el único caso donde ese orden
+importa. Es un caso real y frecuente —una liquidación emitida y un cobro el mismo día—, así que
+la laguna sobrevive al frente. Se tapa agregando un caso al fixture, y **no se hizo en B4b a
+propósito**: habría sumado líneas nuevas al diff de la foto que ese bloque tenía que justificar
+contra cinco categorías. Queda como deuda.
+
 **Consecuencia práctica, acotada a lo que corresponde: es en B5 donde "los tests en verde" no
 verifica el bloque**, porque es el que toca `InformeLiqService`. B2 ya se cerró con una pasada
 manual por ese mismo motivo. B4 toca sobre todo funciones puras y el Mayor, y eso **sí** lo
@@ -537,6 +552,14 @@ cinco cuentas, no sólo en `cliente_c1`.
 Regenerar la foto antes de leer el diff resetea la red de no regresión de toda la cuenta y el
 Mayor a lo que haga el código nuevo. Es el riesgo más alto del frente y es de procedimiento,
 no de código.
+
+**Un límite del procedimiento, que apareció en B4b.** Justificar el diff *por categoría* no
+alcanza cuando un retiro mueve algo más que lo que nombra. La fila de totales de la hoja de
+Comprobantes del export **suma por índice de columna**: al sacar "Compensado" había que
+reajustar los índices, y de no hacerlo la fila habría quedado corrida — con su diff cayendo
+dentro de la categoría "columna Compensado", o sea justificado por error. Lo que detectó el
+problema fue leer el código del retiro, no el diff de la foto. **La categoría dice que una línea
+*puede* haber cambiado, no que haya cambiado bien.**
 
 ### Verificación por mutación
 
@@ -672,9 +695,19 @@ CF-4, CF-5, CF-6. `ValoresLiq.totalCompensaciones` y `.neto`;
 `compensacion.util.ts` entero, `errorNeto` incluida; **y `cuentas-finanzas.fixtures.ts` en el
 mismo bloque.**
 
-Antes de borrar `compensacion.util.ts`, verificar si `escrituraMovimientoParcial` y
-`COLECCION_MOVIMIENTOS_FIN` tienen consumidores fuera del archivo; si los tienen, se mudan en
-vez de borrarse.
+Arrastra además, todo forzado por el retiro de los campos:
+
+- **Las dos escrituras de `valores.neto`**: la clave explícita de `editarInformeOp` y la que
+  `editarDatos` escribe vía `recalcularTotal` en el factory.
+- **`errorNeto` y sus cuatro callers** en `InformeLiqService`. Al sacarlos hay que confirmar que
+  **`errorTotalLiq` sigue apareciendo cuatro veces** en ese archivo: las llamadas quedaron
+  pegadas, el compilador no protege contra borrar una de más y ningún test recorre esos
+  orquestadores (§7).
+- El comentario de `DatosCrearInformeLiq.compensaciones` en `InformeLiqFactoryService`, que
+  nombra `armarCompensaciones`, retirada en B3.
+
+`escrituraMovimientoParcial` y `COLECCION_MOVIMIENTOS_FIN` ya salieron en B3 sin consumidores,
+así que no queda nada que mudar al borrar el archivo.
 
 ### B6 — Generadores, F23 y documentación
 
@@ -685,6 +718,12 @@ fila de la compensación en "Contrato con Finanzas"), `modulo-finanzas` (FC1 / F
 / F33 / F35 y la foto de no regresión), `CLAUDE.md`, el cierre de §10.4 de
 `comprobantes-y-pagos-a-proveedores-externos.md`, y la entrada nueva en `migracion-vantruck`
 (§10 de este documento).
+
+El barrido incluye los comentarios de código que quedaron describiendo el camino viejo y que B4b
+dejó a propósito para acá: `generador-cobros.service.ts`, `movimiento-fin.service.ts` y
+`movimiento-fin.ts`. **Los textos de pantalla no esperaron a B6**: los tres que habían quedado
+falsos se corrigieron al cerrar B4b, porque un texto de ayuda que enuncia una regla que el
+sistema ya no aplica es un defecto, no documentación vieja.
 
 Al cerrar: regenerar demo (Limpieza → Operaciones → Cobros/Anticipos → Circuito → Cobros y
 pagos), que es lo que retira de los datos la única liquidación compensada.
@@ -749,6 +788,6 @@ Las dos van a la skill `migracion-vantruck`.
 | B2 — Retiro del gesto en Liquidación | **aplicado**, pasada manual OK (2026-11-30) | — | Nada escribe compensaciones: eliminado `CompensacionesLiqComponent`, retirado el eje de los dos modales, de `DatosLiquidacion`/`CambiosDatosLiq` y de las cinco entradas; `InformeLiqService` no escribe más en `movimientosFin`. Retiro de CF-12 en el generador de circuito y su panel. Las dos réplicas de UI de CF-8 pasaron a `errorTotalLiq`. 734/734, build con las mismas 9 advertencias, foto sin movimiento. **Desvío del marco, aceptado:** se conservó la escritura de `valores.neto` — ver el invariante de §6 |
 | B3 — Retiro de la cara Finanzas | **commiteado** (2026-12-01) | — | Nada propone ni registra una compensación. `compensacion.util.ts` queda con cuatro supervivientes de lectura (`totalCompensacionesDe` tampoco tenía consumidores); fuera `obtenerCompensables` y `CompensableFin`; fuera la rama de compensación de `validarAnulable` (CF-9) y reescrito el mensaje de CF-13. **CF-7 se movió a B4**: el tipo no podía salir antes que sus cinco lectores. Tests nuevos: tres puros de CF-9 más uno de punta a punta en `movimiento-fin.service.spec.ts`. 738/738, build con las mismas 9 advertencias, foto sin movimiento |
 | B4a — El documento de la liquidación | **commiteado** (2026-12-01) | — | El pie termina en el Total; `LineaPieDoc['tipo']` sin `'compensacion'` ni `'neto'`; los dos renderers sin la fórmula del neto, con la del Total intacta. 738/738, foto sin movimiento, descarga manual de Excel y PDF correcta. Los puntos de la factura se movieron a B4b: `validacion.base` tenía dos lectores fuera del marco |
-| B4b — La factura y Finanzas | pendiente | — | mueve la foto |
+| B4b — La factura y Finanzas | **commiteado** (2026-12-01) | — | Nada en la app lee una compensación. Tres tramos: `validacion.base` y sus cuatro lectores, después el campo; cuenta, Mayor, exports y alerta (CF-11, umbral en 60); CF-7 completo. `compensacion.util.ts` queda con `errorNeto` sola. Hallazgo: la fila de totales del export suma por índice de columna y hubo que reajustarlos. Foto recapturada: +7 / −99 líneas, todas en las cinco categorías. Dos specs actualizados (los 11 de no regresión y la fila de prueba de `exportacion-finanzas`, con sus 200 de `compensado` a `cobrado` para conservar el caso parcialmente pagado). Cierre: el fallback de la columna de origen del detalle y los tres textos de pantalla que habían quedado falsos |
 | B5 — Retiro del modelo (con el fixture) | pendiente | — | |
 | B6 — Generadores, F23 y documentación | pendiente | — | + regenerar demo |

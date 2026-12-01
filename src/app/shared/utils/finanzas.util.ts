@@ -70,7 +70,8 @@ export function importesIguales(a: number, b: number): boolean {
  *  los cuatro orquestadores de InformeLiqService que fijan o cambian el
  *  total (crearNuevo, emitirBorrador, editarDatos, editarInformeOp), y
  *  ningún test los recorre: no quitar una llamada creyendo que otra cosa
- *  la cubre. Las réplicas de UI llaman a esta misma función. */
+ *  la cubre. Las réplicas de UI llaman a esta misma función. CF-8 de
+ *  `docs/disenos/compensaciones-fuera-de-liquidacion.md`. */
 export function errorTotalLiq(total: number): string | null {
   if (redondear2(total) < -TOLERANCIA_IMPORTE) {
     return `El total de la liquidación es negativo ($ ${redondear2(total).toFixed(2)}): ` +

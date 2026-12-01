@@ -30,10 +30,12 @@ export class AjustesLiqComponent implements OnInit{
       console.log("descuentos: ", this.descuentos);
   }
 
-  /** F23 (Frente Finanzas): el concepto parece un adelanto / préstamo. Esos
-   *  se registran en Finanzas (pago con concepto anticipo o préstamo) y se
-   *  descuentan como COMPENSACIÓN de la liquidación, no como ajuste. Solo
-   *  avisa; no bloquea. */
+  /** F23 (Frente Finanzas, CF-10): el concepto parece un adelanto / préstamo.
+   *  Esos se registran en Finanzas (pago con concepto anticipo o préstamo) y
+   *  se imputan cuando se paga la factura, sobre el informe facturado; no van
+   *  como ajuste. Cargado como ajuste sería un DOBLE descuento: el ajuste
+   *  baja el total y el anticipo sigue con saldo sin imputar. Solo avisa; no
+   *  bloquea: un ajuste legítimo puede tener esas palabras en el concepto. */
   get pareceAdelanto(): boolean {
     const patron = /adelanto|anticipo|pr[eé]stamo/i;
     return patron.test(this.descuento?.concepto ?? '') || (this.descuentos ?? []).some(d => patron.test(d.concepto ?? ''));
