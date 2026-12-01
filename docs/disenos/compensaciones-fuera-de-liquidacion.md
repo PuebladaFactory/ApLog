@@ -248,6 +248,15 @@ ejercitaría nunca. El generador tiene que reproducir el flujo real, que es su r
 `GeneradorCobrosService` (modo Anticipos, antes del circuito) no cambia: sigue creando los
 anticipos sin imputar.
 
+**Esta decisión se parte en dos bloques, y el orden no es opcional.** El retiro va en **B2** y
+la reproducción en **B6**. El motivo: el generador no consume las compensaciones, las
+**planifica** —`pctCompensar`, `pctFacturaNeto`, `LiquidacionPlaneada.compensaciones`,
+`elegirCompensaciones`, el resumen "N con compensaciones (M facturadas por el neto)" y los dos
+parámetros de su panel en `/migracion`—, así que es un **escritor del gesto**, igual que la UI.
+En cuanto `InformeLiqService` deja de escribir compensaciones, un generador que todavía las
+planifica informa un resultado que no ocurrió. **Una herramienta de demo que miente es peor que
+una que le falta un paso**, así que el retiro no se puede diferir a B6.
+
 ### CF-13 — El mensaje de `validarDatosMovimiento` se reescribe
 
 Dice hoy: *"Un anticipo o préstamo no se imputa a comprobantes al registrarlo (se compensa
@@ -355,8 +364,43 @@ Dos hechos del relevamiento, que juntos definen el procedimiento:
   compilar y no corre ninguno de los 731 tests.** El tipo y el fixture están acoplados, y eso
   obliga a que salgan en el mismo bloque.
 
-Conclusión: **la foto de no regresión de las cuentas es la única red que cubre este frente.**
-De ahí el peso del procedimiento.
+Y un tercero, que confirmó la mutación de B1 (2026-11-30): **con la guarda de total invertida
+—un estado en que se rechazaría toda liquidación de total positivo— no falló ningún test fuera
+de `finanzas.util.spec.ts`.** Es decir que **ningún spec pasa por `crearNuevo`,
+`emitirBorrador`, `editarDatos`, `editarInformeOp` ni `revertirEmitido`.** Los cinco
+orquestadores que escriben compensaciones no tienen red automática de ninguna clase.
+
+Conclusión, en dos mitades que hay que tener separadas:
+
+- **El lado de lectura y presentación** (cuenta, Mayor, comprobantes, exports, alertas) lo
+  cubre la foto de no regresión. Es el lado de B4.
+- **El lado de escritura** (los cinco orquestadores) **no lo cubre nada.** Es el lado de B2 y
+  B5, que son justamente los dos bloques que cambian el comportamiento.
+
+**Consecuencia práctica: en B2 y en B5, "731 tests en verde" no verifica el bloque.** Lo
+verifican la lectura del diff y una pasada manual en demo. No se arregla escribiendo una
+batería de tests para `InformeLiqService` —eso necesita dobles de transacción de Firestore y es
+un frente propio—, pero sí se arregla no confiando en el verde.
+
+### Pasada manual en demo — B2 y B5
+
+Dos pasadas, una al cerrar B2 y otra al cerrar B5, sobre demo y con un usuario `dev` o
+`admin`. En cada una, sobre una entidad con anticipos sin imputar:
+
+1. Armar una liquidación nueva y **guardarla como borrador**: no tiene que haber ningún lugar
+   donde elegir compensaciones, y el total tiene que ser el de las operaciones más los ajustes.
+2. **Emitir** ese borrador: el movimiento del anticipo no tiene que cambiar su `sinImputar`.
+3. Abrir el detalle de un **emitido** y editarle los ajustes: tiene que guardar, y seguir sin
+   ofrecer compensaciones.
+4. **Revertir** un emitido: no tiene que liberar nada ni tocar ningún movimiento.
+5. **Vincular una factura** por el total: tiene que validar contra el total, sin opción de neto.
+6. Después de facturar, **Imputar saldo** del anticipo contra ese informe: tiene que dejarlo
+   imputado con `origen: 'saldo'` y bajar el saldo del informe.
+7. Descargar el **Excel y el PDF** de la liquidación: el pie no tiene que tener ninguna línea
+   de compensación ni "Neto".
+
+El paso 6 es el que prueba que el camino nuevo quedó completo, y es el único de los siete que
+no es una comprobación de ausencia.
 
 ### Línea de base (del árbol, 2026-11-30)
 
@@ -410,6 +454,12 @@ Donde el frente agrega o conserva comportamiento, se verifica rompiendo a propó
 - **CF-9:** romper el test nuevo de `anular` sobre una imputación `'saldo'` y confirmar que
   falla donde corresponde. Revertir.
 
+Y un conteo, no una mutación, por lo que dejó ver B1: cuando B5 retire `errorNeto`, **confirmar
+que `errorTotalLiq` sigue apareciendo exactamente cuatro veces en `informe-liq.service.ts`**.
+El compilador no protege esto: si una de las cuatro llamadas se borra junto con la línea de
+`errorNeto` que tiene al lado, nada falla y la guarda queda con un agujero en un orquestador.
+No hay ningún test que pase por esos cuatro sitios.
+
 ### Un residuo del fixture que no se hereda
 
 El relevamiento dejó sin determinar si es deliberada la incoherencia del caso `L2` del fixture
@@ -462,9 +512,15 @@ de `InformeLiqService` dejan de escribirlas y `revertirEmitido` deja de liberarl
 detalle y la del neto en `puedeConfirmar` de `LiquidacionNuevaComponent` pasan a ser una
 llamada a la función de B1 sobre el `total`.
 
+**Y acá sale también la mitad de retiro de CF-12**, el generador de circuito y su panel: es un
+escritor del gesto y el retiro de `DatosLiquidacion.compensaciones` lo rompería. El porqué
+está en CF-12.
+
 El modelo y los lectores quedan en pie: una liquidación nueva nace sin el campo, que es el caso
 que los lectores ya manejan. **Al terminar este bloque el comportamiento visible ya es el que
-pidió el cliente.**
+pidió el cliente.** Queda una incoherencia transitoria conocida, y no es un bug: el único
+documento compensado de demo sigue mostrando su compensación en la cuenta y el Mayor (que son
+de B4) aunque el detalle ya no la muestre. Se va con la regeneración de demo en B6.
 
 ### B3 — Retiro de la cara Finanzas
 
@@ -495,8 +551,9 @@ vez de borrarse.
 
 ### B6 — Generadores, F23 y documentación
 
-CF-10, CF-12. `GeneradorCircuitoService` reproduce el flujo nuevo; F23 con el destino
-reescrito. Barrido de documentación: skills `modulo-liquidacion`, `modulo-facturacion` (la
+CF-10 y la mitad de reproducción de CF-12 (el retiro ya salió en B2): `GeneradorCircuitoService`
+gana el paso de imputar el anticipo con *Imputar saldo* después de pagar la factura; F23 con el
+destino reescrito. Barrido de documentación: skills `modulo-liquidacion`, `modulo-facturacion` (la
 fila de la compensación en "Contrato con Finanzas"), `modulo-finanzas` (FC1 / FC1b / FC2 / F30
 / F33 / F35 y la foto de no regresión), `CLAUDE.md`, el cierre de §10.4 de
 `comprobantes-y-pagos-a-proveedores-externos.md`, y la entrada nueva en `migracion-vantruck`
@@ -560,8 +617,8 @@ Las dos van a la skill `migracion-vantruck`.
 
 | Bloque | Estado | Commit | Notas |
 |---|---|---|---|
-| Foto base (§7, paso 1) | pendiente | — | diff vacío contra `cuentas-no-regresion.esperado.json` |
-| B1 — Guarda de total negativo | pendiente | — | |
+| Foto base (§7, paso 1) | **hecho** (2026-11-30) | — | diff vacío: la red estaba sincronizada |
+| B1 — Guarda de total negativo | **aplicado**, sin commit (2026-11-30) | — | `errorTotalLiq` en `finanzas.util.ts`, llamada en los cuatro orquestadores antes de `errorNeto`. 734/734 tests (731 + 3). Build con las mismas 9 advertencias. Foto sin movimiento. La mutación dejó ver que ningún spec pasa por los orquestadores (§7) |
 | B2 — Retiro del gesto en Liquidación | pendiente | — | |
 | B3 — Retiro de la cara Finanzas | pendiente | — | |
 | B4 — Documento, factura, cuenta y alerta | pendiente | — | mueve la foto |
