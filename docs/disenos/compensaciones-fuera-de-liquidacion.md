@@ -1,0 +1,569 @@
+# Compensaciones fuera de las liquidaciones
+
+Diseño del frente que retira la compensación del InformeLiq y devuelve la aplicación del
+anticipo a Finanzas. Decisiones numeradas **CF-1 a CF-13**, plan de seis bloques.
+
+Relevamiento previo: `docs/auditorias/compensaciones-fuera-de-liquidacion.md` (2026-11-30).
+Este documento no repite su inventario: lo cita y decide sobre él.
+
+Frente que se revierte: FC1 / FC1b / FC2 del frente Finanzas (skill `modulo-finanzas`).
+
+---
+
+## 1. Qué pide el cliente y por qué
+
+De las cinco devoluciones del cliente sobre el módulo Finanzas (nov 2026), este frente toma
+la primera: **las compensaciones no deben entrar en las liquidaciones.**
+
+El motivo que dio es el que decide todo lo demás: **el `InformeLiq` tiene que ser un registro
+inalterable de lo que factura la app, y tiene que coincidir con las facturas reales.** Los
+ajustes siguen, pero sólo los de la operación logística (ej. combustible).
+
+Las otras cuatro devoluciones no son este frente, pero son la misma idea y por eso conviene
+tenerlas a la vista: los InformeLiq son todos sin IVA y el IVA se determina al vincular la
+factura, donde hay que poder elegir el tipo de factura porque un mismo proveedor factura con
+distintas razones sociales (A o C según el caso); el atraso de cobros y pagos se cuenta a la
+fecha de la factura real; y tiene que poder vincularse más de una factura a una liquidación.
+
+Leídas juntas dicen una sola cosa: **el InformeLiq es el registro pre-fiscal del servicio
+prestado; todo lo fiscal y lo financiero pasa en la factura o después.** La compensación era
+lo único que metía plata financiera *antes* de la factura.
+
+### Respuestas del usuario que cierran el diseño
+
+Las tres preguntas que quedaban abiertas al terminar el relevamiento, con su respuesta:
+
+1. **¿El chofer factura el total de sus viajes o el total menos el anticipo?** El total.
+2. **¿La liquidación que recibe tiene que mostrar el anticipo?** No: la liquidación tiene que
+   ser reflejo de la facturación por la logística, así que muestra el **total**, y el anticipo
+   se arregla por cuenta corriente.
+3. **¿El anticipo se descuenta al emitir la liquidación o al pagar la factura?** Al pagar la
+   factura.
+
+La respuesta 3 es la que fija el tamaño del frente: ver CF-1.
+
+---
+
+## 2. La lectura del pedido, y las tres que se descartaron
+
+"No deben entrar" admitía tres lecturas de tamaño muy distinto. El relevamiento permite
+descartar dos y precisar la tercera.
+
+**Lectura "no se muestran en la liquidación impresa" (presentación): descartada.** Si la
+compensación no se imprime pero sigue consumiendo el `sinImputar` del movimiento y bajando el
+saldo del documento, el papel dice "Total $ X" y la entidad cobra menos, sin nada que lo
+explique. El documento queda *menos* fiel, no más, que es lo contrario del motivo que dio el
+cliente.
+
+**Lectura "no afectan el total": ya era verdad, y por eso no alcanzaba.** Las compensaciones
+nunca tocaron `ValoresLiq.total` — `InformeLiqFactoryService.recalcularTotal` lo arma con los
+cuatro totales base más `descuentoTotal`, y `aplicarCompensaciones` sólo fija
+`totalCompensaciones` y `neto`. Lo que FC1 agregó fue el `neto`. Así que esta lectura, dicha
+en código, es "sacá el `neto`", y deja la compensación en el documento sin hacer nada.
+
+**Lectura "no se pueden imputar contra una liquidación": la correcta, en su forma "el gesto se
+va a Finanzas".** La forma absoluta —el anticipo no se aplica nunca contra una liquidación— es
+incompatible con el negocio: el anticipo tiene que salir de lo que se le paga al chofer. La
+forma que el cliente pidió es que el gesto deje de ser de Liquidación y pase a ser de Finanzas,
+después de la factura.
+
+La evidencia técnica de que es esta lectura y no la primera: hoy **a un informe ya emitido se
+le pueden agregar y quitar compensaciones** desde cinco pantallas (`BorradoresLiqComponent`,
+`FacturacionEmitidosComponent`, `FacturacionFacturadosComponent`,
+`FacturacionRevertidosComponent` y `CuentaEntidadComponent`; editable en `borrador` o
+`emitido` con el permiso de editar del módulo), reescribiendo las imputaciones de los
+movimientos. Eso es exactamente lo contrario de "registro inalterable", y es alcanzable
+incluso desde la cuenta de la entidad en Finanzas, que es el módulo del que salió la
+devolución.
+
+---
+
+## 3. Dónde queda el anticipo
+
+El camino nuevo **ya existe y no hay que construirlo**: el gesto *Imputar saldo*
+(`MovimientoFinService.imputarSaldo`, modal `ImputarSaldoComponent`) aplica un anticipo,
+préstamo o saldo a favor a un documento con deuda, con `origen: 'saldo'`, y suma a
+`totalCobrado`.
+
+Secuencia completa después de este frente:
+
+| Momento | Gesto | Qué pasa |
+|---|---|---|
+| Antes de liquidar | Registrar un pago con concepto `anticipo` o `prestamo` (Finanzas) | Nace con `sinImputar` = su total. No se imputa a nada |
+| Liquidación | Emitir el InformeLiq | `total` = los cuatro totales base + ajustes. Sin compensaciones. El documento impreso muestra el total |
+| Facturación | Vincular la factura | La factura valida contra el `total`, única base |
+| Pago | *Imputar saldo* del anticipo contra el informe `facturado` | `origen: 'saldo'`, suma a `totalCobrado`, baja `sinImputar` |
+
+**`validarDocumentoImputable` queda intacta.** Su exigencia de `estado === 'facturado'` es lo
+que sostiene el invariante "un emitido no puede tener ajustes", del que dependen la guarda de
+`totalAjustado` en `revertirEmitido` y la de `desvincularFactura`. La respuesta 3 del usuario
+—el anticipo se descuenta al pagar la factura— significa que **no hay que relajarla**. Era el
+único escenario en que este frente se volvía una revisión del contrato con Finanzas.
+
+Entre la emisión y la factura, la entidad queda simultáneamente con una liquidación abierta
+por su total y un anticipo como saldo a favor. Es correcto y es lo que el usuario describe:
+la devolución 4 del cliente (el atraso se cuenta a la fecha de la factura real) dice que ese
+tramo no es atraso.
+
+---
+
+## 4. Decisiones
+
+### CF-1 — La compensación deja de ser un gesto de Liquidación
+
+El anticipo se aplica desde Finanzas con *Imputar saldo*, sobre un informe `'facturado'`. No
+se agrega ninguna puerta nueva y **no se toca `validarDocumentoImputable`**: imputar sobre un
+`'emitido'` sigue rechazado.
+
+### CF-2 — La liquidación impresa muestra el `total`
+
+Salen del pie del documento (`pie`, en `documento-liq.util.ts`, consumida por
+`armarDocumentoLiq`) la línea negativa por compensación y la línea "Neto a cobrar" / "Neto a
+pagar". El pie conserva los ajustes (`DescuentoLiq`), que son los que el cliente mantiene.
+
+### CF-3 — El `total` del InformeLiq es la base imponible
+
+El InformeLiq queda **pre-fiscal: un solo importe**. Los InformeLiq son todos sin IVA, así que
+su `total` ya *es* el neto gravado: no hay nada que calcular ni ningún campo que agregar. El
+IVA se resuelve del lado de la factura, donde está la razón social.
+
+Esto no es sólo una lectura cómoda: **la devolución 5 del cliente lo obliga.** Si el
+InformeLiq llevara IVA adentro, repartir una liquidación entre dos facturas con razones
+sociales de condición fiscal distinta (una A y una C) sería incoherente — no se puede partir
+un importe que ya tiene el IVA de una sola de las dos. Para que "más de una factura por
+liquidación" sea posible, la liquidación tiene que quedarse en la base.
+
+### CF-4 — `ValoresLiq.totalCompensaciones` y `ValoresLiq.neto` se borran
+
+No quedan en cero: salen del tipo. El motivo es el nombre. El frente futuro de factura A/C y
+razones sociales va a necesitar un `neto` (base), un `iva` y un `total facturado`; si encuentra
+un campo llamado `neto` en `ValoresLiq` que significa "total − compensaciones", alguien lo va a
+reusar. **Liberar el nombre es el único acoplamiento entre los dos frentes**, y se salda acá.
+
+### CF-5 — `InformeLiqNuevo.compensaciones` sale del tipo
+
+No se conserva como historia, y `CompensacionLiq` se elimina. Fundamento, del relevamiento:
+
+- **Vantruck: cero, estructuralmente.** La compensación sólo existe en el modelo nuevo
+  (`informesLiq` + `movimientosFin`), que no está desplegado en producción. En `main` no hay
+  nada parecido: cero resultados para "compensa", "adelanto", "anticipo" y "préstamo".
+- **Demo: una sola liquidación compensada**, contada dos veces (emitida y revertida), con 2
+  movimientos compensados, ninguna factura vinculada por el neto y un máximo de 2
+  compensaciones por liquidación. Es dato generado y se regenera.
+
+No hay historia que preservar, así que no hay deprecación ni migración de datos.
+
+### CF-6 — `ValoresFinancierosLiq.totalCompensado` sale, y el invariante del saldo se acorta
+
+Nuevo invariante: **`saldo = total − totalCobrado − totalAjustado`** (`saldoDe`, en
+`finanzas.util.ts`). `AcumuladoFinanciero` pierde `'totalCompensado'`.
+
+Propiedad útil: `aplicarImporte` está tipada sobre `AcumuladoFinanciero`, así que **el
+compilador hace el barrido** de todo sitio que pase ese acumulado. `MovimientoFinService` no lo
+pasa nunca (arrastra el campo sin administrarlo, vía `aplicarImporte`), así que el único
+administrador real era `InformeLiqService` con los helpers del factory
+(`valoresFinancierosConCompensado`, `valoresFinancierosIniciales`,
+`recalcularValoresFinancieros`).
+
+### CF-7 — `OrigenImputacionFin` pierde `'compensacion'`
+
+Quedan `'directa'`, `'saldo'`, `'cierre'` y `'devolucion'`. Con eso, para un documento de tipo
+`informeLiq` sólo quedan `'directa'` y `'saldo'`, las dos a `totalCobrado` (ver CF-9).
+
+### CF-8 — Se preserva la guarda de total negativo, reformulada
+
+**Hallazgo del relevamiento: `errorNeto` (F30) es hoy la única guarda contra un total
+negativo.** Con `totalCompensaciones` en cero, su condición degenera en `total < 0`, y un
+ajuste negativo mayor que el servicio produce ese caso. Ni `validarDatos`, ni
+`recalcularTotal`, ni `LiquidacionNuevaComponent`, ni el detalle lo rechazan por otra vía. Si
+`errorNeto` sale junto con las compensaciones, una liquidación de total negativo se emite en
+silencio.
+
+Decisión: **se conserva el rechazo**, con una función nueva sobre `total` y un mensaje en
+términos de ajustes. Es preservar el comportamiento de hoy, no inventar una regla.
+
+Dos cosas que la hacen menos trivial de lo que parece:
+
+- Tiene **cuatro callers de servicio** (`crearNuevo`, `emitirBorrador`, `editarDatos`,
+  `editarInformeOp`) más `CompensacionesLiqComponent.errorValidacion`, que se elimina.
+- Tiene **dos réplicas de UI que copian la condición en línea** en vez de llamar a la
+  función: `netoInvalido` en `InformeLiqNuevoDetalleComponent` y `puedeConfirmar` (con su
+  alerta) en `LiquidacionNuevaComponent`. Esas réplicas **no se rompen** al borrar
+  `errorNeto`: quedan evaluando una condición sobre un valor que siempre es cero. Residuo que
+  pasa el compilador. Las dos pasan a llamar a la función nueva **en B2**, que es donde esos
+  dos componentes se reescriben; ver el plan de bloques.
+
+### CF-9 — La rama de compensación de `validarAnulable` se retira junto con el bug que tapaba
+
+Hoy `validarAnulable` rechaza anular un movimiento con alguna imputación de
+`origen: 'compensacion'`. Esa guarda existe porque **`reversionesDe` no distingue el origen**:
+agrupa por documento (`mismoDocumento`, es decir `tipo` + `id`) y devuelve un solo `importe`.
+Los otros orígenes están discriminados por *tipo de documento* — `'cierre'` y `'devolucion'`
+apuntan a un `movimientoFin` y salen por la rama correspondiente de `RepartoReversiones` —, así
+que la compensación era el **único** caso en que una imputación de un cobro o un pago sobre un
+`informeLiq` alimentaba un acumulado distinto de `totalCobrado`. Sin la guarda, anular un
+anticipo compensado restaría su importe de lo cobrado en vez de lo compensado.
+
+Retirada la compensación, para un `informeLiq` quedan sólo `'directa'` y `'saldo'`, las dos a
+`totalCobrado`: **`reversionesDe` queda correcta por construcción.** La guarda se retira y el
+bug latente se va con ella. La rama F7b (`'cierre'` / `'devolucion'`) se conserva.
+
+La rama no tiene test. El retiro va con un test nuevo que fije lo que queda: anular un anticipo
+imputado con `origen: 'saldo'` resta de `totalCobrado` del informe.
+
+### CF-10 — F23 se conserva y sólo avisa
+
+`AjustesLiqComponent.pareceAdelanto` detecta por expresión regular un concepto de ajuste que
+diga *adelanto*, *anticipo* o *préstamo*, y avisa sin bloquear. Existe porque en `main` el
+anticipo entraba exactamente así.
+
+**No se elimina.** Si saliera junto con las compensaciones, el camino de `main` quedaría
+disponible otra vez sin ningún aviso, y el riesgo cambió de categoría: antes era una ruta
+equivocada, ahora sería un **doble descuento** — el anticipo bajaría el `total` como ajuste y
+además seguiría vivo como movimiento con `sinImputar` esperando su imputación.
+
+Lo que cambia es el destino que indica: los anticipos se registran en Finanzas y se imputan
+cuando se paga la factura; en el ajuste de la liquidación, no. **Sigue avisando, no bloquea**
+(un ajuste logístico legítimo puede tener esas palabras en el concepto).
+
+### CF-11 — La alerta de anticipos se renombra; el umbral queda en 60
+
+`armarAlertas` (`resumen-finanzas.util.ts`) arma hoy "Anticipos sin compensar (+60 días)"
+leyendo `m.sinImputar`. Pasa a decir **"sin imputar"**, y su descripción deja de hablar de
+compensar en una liquidación.
+
+`DIAS_ALERTA_ANTICIPO` **queda en 60.** La latencia natural creció (liquidación → factura →
+pago), así que es esperable que la alerta dispare más seguido al principio; mover el umbral sin
+datos sería adivinar, y los 81 anticipos o préstamos sin imputar que hoy tiene demo son la
+medición. Se revisa con datos, no ahora.
+
+### CF-12 — El generador de circuito reproduce el flujo nuevo
+
+`GeneradorCircuitoService` hoy compensa saldos de choferes y proveedores y **factura por el
+neto**. Pasa a: facturar por el `total` y, **después del pago de la factura, imputar el
+anticipo con `imputarSaldo`**.
+
+Si sólo dejara de compensar, demo perdería el flujo del anticipo entero y el camino nuevo no se
+ejercitaría nunca. El generador tiene que reproducir el flujo real, que es su razón de ser.
+`GeneradorCobrosService` (modo Anticipos, antes del circuito) no cambia: sigue creando los
+anticipos sin imputar.
+
+### CF-13 — El mensaje de `validarDatosMovimiento` se reescribe
+
+Dice hoy: *"Un anticipo o préstamo no se imputa a comprobantes al registrarlo (se compensa
+después)."* El paréntesis queda mal: pasa a decir que se imputa después, cuando se paga la
+factura.
+
+---
+
+## 5. Lo que se retira — inventario por capa
+
+Del relevamiento, §1. Esta lista es el alcance del frente; cualquier hit fuera de ella es un
+hallazgo nuevo y se reporta antes de tocarlo.
+
+**Modelo (`interfaces/`)**
+- `informe-liq-nuevo.ts`: `CompensacionLiq`; `InformeLiqNuevo.compensaciones`;
+  `ValoresLiq.totalCompensaciones` y `.neto`; `ValoresFinancierosLiq.totalCompensado`;
+  `ValidacionFactura` / `FacturaElectronicaLiq.validacion.base` deja de admitir `'neto'`.
+- `movimiento-fin.ts`: `'compensacion'` fuera de `OrigenImputacionFin`; el comentario de
+  `ImputacionFin.fechaFactura` que explica el null por compensación.
+
+**Utils puros (`shared/utils/`)**
+- `compensacion.util.ts`: **el archivo entero.** `CompensacionSolicitada`,
+  `DocumentoCompensado`, `CompensableFin`, `compensacionesDe`, `totalCompensacionesDe`,
+  `netoDe`, `errorNeto` (reemplazada, CF-8), `normalizarCompensaciones`, `compensadoEnInforme`,
+  `disponibleParaInforme`, `armarCompensaciones`, `solicitudesDe`, `fijarCompensacion`,
+  `quitarCompensacion`, `armarCompensables`, `totalDisponible`,
+  `ETIQUETA_CONCEPTO_COMPENSACION`, `MAX_COMPENSACIONES`.
+  `escrituraMovimientoParcial` y `COLECCION_MOVIMIENTOS_FIN` hay que verificar si tienen otros
+  consumidores antes de borrarlos con el archivo; si los tienen, se mudan.
+- `finanzas.util.ts`: `AcumuladoFinanciero` pierde un valor; `saldoDe` y
+  `normalizarValoresFinancieros` pierden el término.
+- `documento-liq.util.ts`: la sección de compensaciones y el "Neto" en `pie`.
+- `factura-electronica.util.ts`: la rama del neto en `validarFacturaContraInforme` y lo que
+  `listarDiscrepancias` diga de la base.
+- `cuenta-entidad.util.ts`: `FilaComprobanteCuenta.compensado` y su cálculo en
+  `armarComprobantesCuenta`; las líneas informativas de compensación en `armarMayor`; el evento
+  de compensación en `armarHistoriaComprobante`; el término en `resumirCuentaEntidad`.
+- `movimiento-fin.util.ts`: la rama de `validarAnulable` (CF-9); la entrada `compensacion` de
+  `ETIQUETA_ORIGEN`; el mensaje de `validarDatosMovimiento` (CF-13).
+- `resumen-finanzas.util.ts`: los textos de la alerta en `armarAlertas` (CF-11).
+- `exportacion-finanzas.util.ts`: la columna "Compensado" de la hoja de comprobantes, la
+  etiqueta "Compensación" del Mayor y la nota "Las compensaciones son informativas (no mueven
+  el saldo)".
+
+**Servicios**
+- `InformeLiqService`: las cinco entradas que escriben compensaciones — `crearNuevo` (modos
+  `'borrador'` y `'emitido'`), `emitirBorrador`, `editarDatos`, `editarInformeOp` y
+  `revertirEmitido` (que las libera).
+- `InformeLiqFactoryService`: `aplicarCompensaciones`,
+  `valoresFinancierosConCompensado`, el parámetro `totalCompensado` de
+  `valoresFinancierosIniciales`, y el término en `recalcularTotal` y
+  `recalcularValoresFinancieros`.
+- `FinanzasConsultaService`: `obtenerCompensables`.
+
+**Pantallas**
+- `CompensacionesLiqComponent` (`shared/modales/compensaciones-liq/`): **se elimina** —
+  componente, template y estilos, y su declaración en el módulo.
+- `LiquidacionNuevaComponent`: la lista `compensaciones`, `saldoCompensable`,
+  `totalCompensaciones`, `neto`, `abrirCompensaciones`, `quitarCompensacion`, el bloque del
+  resumen de confirmación y lo que manda en `DatosLiquidacion`.
+- `InformeLiqNuevoDetalleComponent`: ídem, más `compensacionesCambiaron`,
+  `compensacionesSinGuardar`, `totalCompensacionesEditado`, `netoEditado`, `netoInvalido` (que
+  pasa a la función nueva, CF-8) y el campo en `CambiosDatosLiq`.
+- `VincularFacturaLiqComponent`: el import de `netoDe` y el bloque FC2 que muestra el neto.
+- `CuentaEntidadComponent`: la etiqueta y la clase del tipo de línea `'compensacion'`.
+
+**Datos de entrada de los servicios**
+- `DatosLiquidacion.compensaciones` y `CambiosDatosLiq.compensaciones`.
+
+**Herramientas de demo**
+- `GeneradorCircuitoService` (CF-12).
+
+**Tests y fixtures**
+- `cuentas-finanzas.fixtures.ts` y `cuentas-no-regresion.esperado.json` (§7).
+
+**Reglas, índices y Cloud Functions: nada.** `firestore.rules` no tiene validación de campos
+sobre `informesLiq` ni `movimientosFin` (sólo el mapeo de `moduloDe()` a `finanzas`),
+`firestore.indexes.json` no indexa ningún campo de compensación y ninguna Cloud Function toca
+liquidaciones. Verificado en el relevamiento, §1.10.
+
+---
+
+## 6. Lo que NO se retira
+
+Resumen, porque es lo que distingue este frente de un borrado:
+
+1. **El rechazo de un total negativo** (CF-8), reformulado y con las dos réplicas de UI
+   llamando a la función.
+2. **`validarDocumentoImputable`** y su exigencia de `'facturado'` (CF-1). Nada de este frente
+   la toca.
+3. **El aviso F23** del modal de ajustes (CF-10), con el destino reescrito.
+4. **La rama F7b de `validarAnulable`** (`'cierre'` / `'devolucion'`).
+5. **Los ajustes de la liquidación** (`DescuentoLiq`, `descuentos`, `AjustesLiqComponent`), que
+   son los que el cliente mantiene. Este frente no los toca.
+
+---
+
+## 7. La red de tests y la foto de no regresión
+
+Dos hechos del relevamiento, que juntos definen el procedimiento:
+
+- **Ningún spec prueba las compensaciones como comportamiento.** No hay un test que falle
+  cuando el retiro esté mal hecho.
+- **Si `InformeLiqNuevo.compensaciones` sale del tipo, `cuentas-finanzas.fixtures.ts` deja de
+  compilar y no corre ninguno de los 731 tests.** El tipo y el fixture están acoplados, y eso
+  obliga a que salgan en el mismo bloque.
+
+Conclusión: **la foto de no regresión de las cuentas es la única red que cubre este frente.**
+De ahí el peso del procedimiento.
+
+### Línea de base (del árbol, 2026-11-30)
+
+- `npm run test:ci`: **731 de 731**, todos SUCCESS.
+- `npm run build:demo`: sale bien, **9 advertencias**, ninguna en un archivo de compensaciones.
+  Bundle inicial 1,53 MB.
+
+Cualquier desvío de estos dos números durante el frente es un hallazgo, no ruido.
+
+### Qué contiene hoy la foto
+
+De `cuentas-no-regresion.esperado.json`, relevamiento §5.4:
+
+| Dónde | Cantidad |
+|---|---|
+| `porEntidad.cliente_c1.mayor.lineas` → línea `tipo: 'compensacion'` | 1 |
+| `porEntidad.cliente_c1.mayorRango.lineas` → la misma | 1 |
+| `porEntidad.cliente_c1.libro`, hoja Mayor → la fila "Compensación" | 1 |
+| `porEntidad.*.comprobantes[].compensado` | 12 campos (c1: 6, c3: 1, h1: 4, h2: 1), todos 0 |
+| `porEntidad.*.libro`, hoja Comprobantes → columna "Compensado" | 5 columnas + sus valores |
+| `porEntidad.*.libro`, hoja Mayor → la nota "Las compensaciones son informativas…" | 5 |
+| `alertas` → "Anticipos sin compensar (+60 días)" | 1 (título y descripción) |
+
+Hay **un solo caso con compensación real** (`cliente_c1`, 3 apariciones) y la columna, la nota
+y la alerta están en **las cinco** entidades. Sacar las compensaciones mueve la foto en las
+cinco cuentas, no sólo en `cliente_c1`.
+
+### Procedimiento
+
+1. **Antes de tocar nada:** `npm run capturar:cuentas` y confirmar que el diff contra
+   `cuentas-no-regresion.esperado.json` es **vacío**. Si no lo es, la red ya está
+   desincronizada y eso se resuelve antes de empezar el frente, no durante.
+2. **B1 a B3 no deberían mover la foto.** Si la mueven, es un hallazgo: se investiga antes de
+   seguir, no se acepta.
+3. **B4 la mueve a propósito.** Se lee el diff **línea por línea** y se justifica cada una
+   contra la tabla de arriba. **Cualquier línea de diff que no esté en esa lista es un efecto
+   no previsto y detiene el bloque.** Recién con el diff entero justificado se acepta la foto
+   nueva.
+4. **B5 no debería moverla otra vez** (el tipo ya no se lee). Mismo criterio si la mueve.
+
+Regenerar la foto antes de leer el diff resetea la red de no regresión de toda la cuenta y el
+Mayor a lo que haga el código nuevo. Es el riesgo más alto del frente y es de procedimiento,
+no de código.
+
+### Verificación por mutación
+
+Donde el frente agrega o conserva comportamiento, se verifica rompiendo a propósito:
+
+- **CF-8:** romper la guarda nueva de total negativo y confirmar que falla el test que tiene
+  que fallar, con el mensaje que corresponde. Revertir.
+- **CF-9:** romper el test nuevo de `anular` sobre una imputación `'saldo'` y confirmar que
+  falla donde corresponde. Revertir.
+
+### Un residuo del fixture que no se hereda
+
+El relevamiento dejó sin determinar si es deliberada la incoherencia del caso `L2` del fixture
+(una compensación de 100 con `totalCompensado` en 0 y sin el movimiento `mc`; el fixture la usa
+sólo para la línea del Mayor, que no mira `totalCompensado`, y no hay comentario que lo
+explique). Al reescribir el fixture **no se hereda**: los casos nuevos tienen que ser
+coherentes entre las dos caras.
+
+---
+
+## 8. Plan de bloques
+
+El orden no es arbitrario: **consumidores primero, modelo al final**, que es el patrón del
+proyecto, con dos acoplamientos que lo fuerzan.
+
+- La guarda de total negativo (CF-8) va **antes** de retirar `errorNeto`, para que no haya un
+  momento del frente sin guarda.
+- El tipo y el fixture salen **juntos** (§7), porque si el tipo sale primero no corre ningún
+  test.
+
+Cada bloque deja el código compilando y los 731 tests en verde. Una propiedad que lo hace
+posible: FC1 se construyó compatible hacia atrás —`compensaciones`, `totalCompensaciones` y
+`neto` son opcionales y los lectores toleran su ausencia (`compensacionesDe`, `netoDe`)—, así
+que la retirada también puede ser compatible hacia atrás.
+
+### B1 — La guarda de total negativo (aditivo)
+
+CF-8. Función nueva sobre `total`, con mensaje en términos de ajustes, y sus tests. Los cuatro
+callers de servicio la llaman **además de** `errorNeto`, que sigue existiendo: todavía no se
+retira nada.
+
+**El bloque no cambia qué se acepta y qué se rechaza**, y se puede demostrar: con
+compensaciones ≥ 0, `neto ≥ 0` implica `total ≥ 0`, así que `errorNeto` ya cubre hoy el caso
+que cubre la función nueva. Lo único que cambia es el mensaje del caso de total negativo, que
+deja de hablar de compensaciones de $ 0,00. Por eso los tests de la función nueva son unitarios:
+a través del servicio el caso no es alcanzable mientras `errorNeto` esté.
+
+**Las dos réplicas de UI no se tocan acá.** Su condición sobre el neto todavía es la correcta
+—las compensaciones existen—, y los dos componentes se reescriben en B2: arreglarlas en B1
+sería escribir código que B2 borra.
+
+### B2 — Retiro del gesto en Liquidación
+
+CF-1, CF-2 parcial. Se elimina `CompensacionesLiqComponent`; `LiquidacionNuevaComponent` e
+`InformeLiqNuevoDetalleComponent` dejan de ofrecer y de mandar compensaciones;
+`DatosLiquidacion.compensaciones` y `CambiosDatosLiq.compensaciones` salen; las cinco entradas
+de `InformeLiqService` dejan de escribirlas y `revertirEmitido` deja de liberarlas.
+
+**Acá se saldan las dos réplicas de UI** (CF-8): la condición copiada de `netoInvalido` en el
+detalle y la del neto en `puedeConfirmar` de `LiquidacionNuevaComponent` pasan a ser una
+llamada a la función de B1 sobre el `total`.
+
+El modelo y los lectores quedan en pie: una liquidación nueva nace sin el campo, que es el caso
+que los lectores ya manejan. **Al terminar este bloque el comportamiento visible ya es el que
+pidió el cliente.**
+
+### B3 — Retiro de la cara Finanzas
+
+CF-7, CF-9, CF-13. `'compensacion'` fuera de `OrigenImputacionFin`; `obtenerCompensables` y
+`CompensableFin`; la rama de `validarAnulable` con su test nuevo; la entrada de
+`ETIQUETA_ORIGEN`; el mensaje de `validarDatosMovimiento`.
+
+### B4 — Documento, factura, cuenta y alerta
+
+CF-2, CF-3, CF-11. `pie`; `ValidacionFactura.base` y `validarFacturaContraInforme`;
+`VincularFacturaLiqComponent`; `FilaComprobanteCuenta.compensado`, `armarComprobantesCuenta`,
+`armarMayor`, `armarHistoriaComprobante`, `resumirCuentaEntidad`; `CuentaEntidadComponent`;
+`exportacion-finanzas.util.ts`; `armarAlertas`.
+
+**Acá se mueve la foto.** Se aplica el procedimiento de §7, paso 3.
+
+### B5 — Retiro del modelo (con el fixture)
+
+CF-4, CF-5, CF-6. `ValoresLiq.totalCompensaciones` y `.neto`;
+`InformeLiqNuevo.compensaciones`; `CompensacionLiq`; `ValoresFinancierosLiq.totalCompensado`;
+`AcumuladoFinanciero`, `saldoDe` y `normalizarValoresFinancieros`; los helpers del factory;
+`compensacion.util.ts` entero, `errorNeto` incluida; **y `cuentas-finanzas.fixtures.ts` en el
+mismo bloque.**
+
+Antes de borrar `compensacion.util.ts`, verificar si `escrituraMovimientoParcial` y
+`COLECCION_MOVIMIENTOS_FIN` tienen consumidores fuera del archivo; si los tienen, se mudan en
+vez de borrarse.
+
+### B6 — Generadores, F23 y documentación
+
+CF-10, CF-12. `GeneradorCircuitoService` reproduce el flujo nuevo; F23 con el destino
+reescrito. Barrido de documentación: skills `modulo-liquidacion`, `modulo-facturacion` (la
+fila de la compensación en "Contrato con Finanzas"), `modulo-finanzas` (FC1 / FC1b / FC2 / F30
+/ F33 / F35 y la foto de no regresión), `CLAUDE.md`, el cierre de §10.4 de
+`comprobantes-y-pagos-a-proveedores-externos.md`, y la entrada nueva en `migracion-vantruck`
+(§10 de este documento).
+
+Al cerrar: regenerar demo (Limpieza → Operaciones → Cobros/Anticipos → Circuito → Cobros y
+pagos), que es lo que retira de los datos la única liquidación compensada.
+
+---
+
+## 9. Fuera de alcance
+
+- **Factura A o C y razones sociales por entidad** (devoluciones 2 y 3 del cliente). Frente
+  propio. Este frente sólo le libera el nombre `neto` (CF-4), que es el único acoplamiento.
+- **Más de una factura por liquidación** (devolución 5). Frente propio. CF-3 lo deja posible.
+- **El atraso contado a la fecha de la factura real** (devolución 4). Frente propio.
+- **Arreglar `reversionesDe` para que discrimine por origen.** No hace falta: el retiro la
+  vuelve correcta por construcción (CF-9).
+- **Permitir imputar sobre un informe `'emitido'`.** Descartado explícitamente por la
+  respuesta 3 del usuario. No se toca `validarDocumentoImputable`.
+- **Mover `DIAS_ALERTA_ANTICIPO`.** Se revisa con datos (CF-11).
+- **El modelo viejo `interfaces/informe-liq.ts`**, del que `AjustesLiqComponent` todavía
+  importa `Descuento`. Es higiene conocida y no es de este frente.
+
+---
+
+## 10. Restricción nueva para la migración a Vantruck
+
+**Hecho confirmado por el usuario (2026-11-30): en Vantruck hay anticipos cargados como
+renglón de ajuste.**
+
+Esto cierra lo que el relevamiento había dejado abierto (§"Lo que no pude determinar", punto 1)
+y tiene una consecuencia que no es de este frente pero que hay que registrar ahora, porque el
+día del corte es tarde.
+
+En `main`, el renglón de ajuste con concepto libre **baja el `total`** de la liquidación, baja
+lo que se debe, fija el importe contra el que se valida la factura y sale impreso. Entonces:
+
+> **Las liquidaciones históricas de Vantruck ya tienen el anticipo neteado adentro de su
+> total.** Si la apertura de saldos carga esos anticipos otra vez como movimientos con
+> `sinImputar`, el anticipo se descuenta dos veces: una dentro del total histórico y otra como
+> saldo a favor pendiente de imputar.
+
+Es una restricción del mismo tipo que la que ya está registrada para los ajustes de motivo
+`'apertura'` (que tienen que imputarse sobre informes `'facturado'` o nacen atrapados).
+
+Lo que hay que decidir cuando se diseñe la apertura, y que **no se decide acá**: si los
+anticipos ya neteados en liquidaciones históricas simplemente no se cargan, o si se cargan con
+su imputación hecha de entrada para que la historia quede completa y el saldo en cero.
+
+Y una segunda entrada, de capacitación y no de código: el día del corte el usuario deja de
+tener el camino del renglón de ajuste como forma de descontar un anticipo. F23 sólo avisa
+(CF-10), así que el camino sigue físicamente disponible: hay que decirle explícitamente cuál es
+el camino nuevo (registrar el anticipo en Finanzas e imputarlo al pagar la factura).
+
+Las dos van a la skill `migracion-vantruck`.
+
+---
+
+## 11. Registro de avance
+
+| Bloque | Estado | Commit | Notas |
+|---|---|---|---|
+| Foto base (§7, paso 1) | pendiente | — | diff vacío contra `cuentas-no-regresion.esperado.json` |
+| B1 — Guarda de total negativo | pendiente | — | |
+| B2 — Retiro del gesto en Liquidación | pendiente | — | |
+| B3 — Retiro de la cara Finanzas | pendiente | — | |
+| B4 — Documento, factura, cuenta y alerta | pendiente | — | mueve la foto |
+| B5 — Retiro del modelo (con el fixture) | pendiente | — | |
+| B6 — Generadores, F23 y documentación | pendiente | — | + regenerar demo |

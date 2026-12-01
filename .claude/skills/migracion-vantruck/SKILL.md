@@ -1,6 +1,6 @@
 ---
 name: migracion-vantruck
-description: Checklists y deuda pendiente de ApLog para migrar datos y deployar en producción (Vantruck, proyecto pf-logistics) — región de Cloud Functions, bucket de Storage, tarifas y eventuales, choferes/vehículos/legajos, fechas de nacimiento y la carga de proveedores y comprobantes externos. Leer antes de planificar o ejecutar la migración, un deploy a pf-logistics o cualquier herramienta de /migracion que toque datos de producción.
+description: Checklists y deuda pendiente de ApLog para migrar datos y deployar en producción (Vantruck, proyecto pf-logistics) — región de Cloud Functions, bucket de Storage, tarifas y eventuales, choferes/vehículos/legajos, fechas de nacimiento, la carga de proveedores y comprobantes externos y los anticipos ya neteados en las liquidaciones históricas. Leer antes de planificar o ejecutar la migración, un deploy a pf-logistics o cualquier herramienta de /migracion que toque datos de producción.
 ---
 
 ## Estrategia de migración — sin decidir
@@ -56,6 +56,43 @@ arranca mal. **No se contrastó con el modelo de Facturación:** antes de usarla
 entraría un `InformeLiq` así, en qué estado (ver la restricción de arriba sobre
 `'facturado'`) y qué arrastra (InformeOp, operaciones). Si se confirma o se descarta, reemplazar
 esta subsección por lo decidido.
+
+### Restricción — los anticipos ya neteados en las liquidaciones históricas
+
+**Hecho confirmado por el usuario (2026-11-30): en Vantruck los anticipos se cargan como
+renglón de ajuste de la liquidación.** No es una hipótesis.
+
+En `main` ese renglón es un `Descuento` (`concepto` libre + `valor`) que **baja el `total`** de
+la liquidación: baja lo que se debe, fija el importe contra el que se valida la factura y sale
+impreso. Entonces:
+
+> **Las liquidaciones históricas de Vantruck ya tienen el anticipo neteado adentro de su
+> total.** Si la apertura de saldos carga esos anticipos otra vez como movimientos con
+> `sinImputar`, el anticipo se descuenta dos veces: una dentro del total histórico y otra como
+> saldo a favor pendiente de imputar.
+
+**Esto y la hipótesis de arriba son la misma decisión.** Si se confirma que un `InformeLiq`
+impago anterior al corte entra el día del corte, entra con su total **ya neteado**: el anticipo
+que lo bajó no puede volver a entrar como movimiento pendiente.
+
+Sin decidir, para el frente de migración:
+
+- **No cargar esos anticipos**, aceptando que el movimiento no quede registrado y que la
+  historia del anticipo viva sólo dentro del total de la liquidación; o
+- **cargarlos con su imputación hecha de entrada**, de modo que la historia quede completa y el
+  saldo en cero — el mismo criterio que el punto 5.2 del checklist de comprobantes externos
+  (el comprobante con su pago, para que no figure como deuda abierta).
+
+**La segunda opción tiene un costo que hay que medir antes de elegirla:** hay que saber contra
+qué liquidación histórica imputar cada anticipo, y eso puede no estar registrado. El renglón de
+ajuste de `main` no referencia ningún movimiento: lleva texto libre. **Identificar cuáles de
+los ajustes históricos son anticipos es un trabajo de reconocimiento de texto, no de tipos.**
+La expresión regular de la guarda F23 (`AjustesLiqComponent.pareceAdelanto`: *adelanto*,
+*anticipo*, *préstamo*) sirve como punto de partida para el barrido, no como respuesta: hay que
+mirar los `descuentos` reales antes de comprometer un criterio.
+
+Contexto del frente que produjo esta restricción:
+`docs/disenos/compensaciones-fuera-de-liquidacion.md`, §10.
 
 ## Restricción — operaciones abiertas al corte con `valoresNuevos` desfasado
 
@@ -451,4 +488,30 @@ por categoría). Va **después** del checklist de Finanzas de esa skill: los pag
    - el campo `idsDocumentos` inerte de los movimientos anteriores a B6 (skill
      `modulo-finanzas`). En Vantruck `movimientosFin` nace con el código actual y no existe
      ninguno, así que ese punto se cierra solo.
+
+## Checklist — migración a Vantruck: frente compensaciones fuera de las liquidaciones
+
+Diseño y registro: `docs/disenos/compensaciones-fuera-de-liquidacion.md`. Relevamiento:
+`docs/auditorias/compensaciones-fuera-de-liquidacion.md`.
+
+1. **No hay nada que deployar ni que migrar por este frente.** No toca `firestore.rules`
+   (no hay validación de campos sobre `informesLiq` ni `movimientosFin`, sólo el mapeo de
+   `moduloDe()` a `'finanzas'`), no toca `firestore.indexes.json` y ninguna Cloud Function
+   nombra liquidaciones. La compensación **no existe en `main`**, así que no hay dato viejo que
+   traducir ni mapeo de ids que buscar. Dato para quien diseñe la apertura: el `InformeLiq`
+   queda pre-fiscal, con un solo importe (`total`), que es la base imponible — el IVA se
+   resuelve del lado de la factura (CF-3 de la spec).
+2. **Lo que sí hay que hacer el día del corte es decirle al usuario cuál es el camino nuevo.**
+   Con el código nuevo pierde el renglón de ajuste como forma de descontar un anticipo, y
+   **F23 sólo avisa, no bloquea** (CF-10), así que el camino viejo sigue físicamente
+   disponible. El camino nuevo, en tres pasos: registrar el anticipo en Finanzas (pago con
+   concepto `anticipo` o `prestamo`, sin imputar), emitir y facturar la liquidación por su
+   total, e imputar el anticipo con **Imputar saldo** cuando se paga la factura, sobre el
+   informe en `'facturado'`.
+3. **Riesgo si no se dice:** el doble descuento. El ajuste baja el `total` de la liquidación y
+   el anticipo queda además vivo con `sinImputar`, esperando una imputación que ya no
+   corresponde. Es el mismo doble descuento de la restricción de apertura, pero producido
+   después del corte y por costumbre del usuario, no por la carga de datos.
+4. **La apertura de saldos tiene su propia restricción por esto:** ver "Restricción — los
+   anticipos ya neteados en las liquidaciones históricas", arriba.
 

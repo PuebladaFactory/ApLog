@@ -27,7 +27,7 @@ import {
   errorNeto, escrituraMovimientoParcial, fijarCompensacion, normalizarCompensaciones, quitarCompensacion,
   solicitudesDe, totalCompensacionesDe,
 } from 'src/app/shared/utils/compensacion.util';
-import { estadoFinancieroDe, redondear2 } from 'src/app/shared/utils/finanzas.util';
+import { errorTotalLiq, estadoFinancieroDe, redondear2 } from 'src/app/shared/utils/finanzas.util';
 import { esFechaNegocio } from 'src/app/shared/utils/fecha.util';
 import { ResultadoEdicionInformeOp } from 'src/app/interfaces/edicion-informe-op';
 import { InformeLiqFactoryService } from './informe-liq-factory.service';
@@ -218,6 +218,8 @@ export class InformeLiqService {
           solicitudesDe(compensacionesDe(liq)), movimientos, { tipo: liq.tipo, id: liq.entidad.id }, idInfLiq,
         );
         const valores = this.factory.aplicarCompensaciones(liq.valores, compensaciones);
+        const errTotal = errorTotalLiq(valores.total);
+        if (errTotal) throw new Error(errTotal);
         const errNeto = errorNeto(valores.total, valores.totalCompensaciones ?? 0);
         if (errNeto) throw new Error(errNeto);
         const vf = this.factory.valoresFinancierosConCompensado(
@@ -380,6 +382,8 @@ export class InformeLiqService {
             compensaciones = armarCompensaciones(solicitudes, movimientos, { tipo: liq.tipo, id: liq.entidad.id }, idInfLiq);
           }
           const valores = this.factory.aplicarCompensaciones(this.factory.recalcularTotal(liq.valores, descuentos), compensaciones);
+          const errTotal = errorTotalLiq(valores.total);
+          if (errTotal) throw new Error(errTotal);
           const errNeto = errorNeto(valores.total, valores.totalCompensaciones ?? 0);
           if (errNeto) throw new Error(errNeto);
           const vf = emitido
@@ -502,6 +506,8 @@ export class InformeLiqService {
         totalAdExtra: liq.valores.totalAdExtra + d.adExtra,
         totalContraParte: liq.valores.totalContraParte + d.contraParte,
       }, liq.descuentos);
+      const errTotal = errorTotalLiq(valores.total);
+      if (errTotal) return { exito: false, mensaje: errTotal };
       // F30: el total no puede quedar por debajo de las compensaciones.
       const errNeto = errorNeto(valores.total, valores.totalCompensaciones ?? 0);
       if (errNeto) return { exito: false, mensaje: errNeto };
@@ -881,6 +887,8 @@ export class InformeLiqService {
           numeroInterno: numero,
           fecha,
         });
+        const errTotal = errorTotalLiq(informeLiq.valores.total);
+        if (errTotal) throw new Error(errTotal);
         const errNeto = errorNeto(informeLiq.valores.total, informeLiq.valores.totalCompensaciones ?? 0);
         if (errNeto) throw new Error(errNeto);
         this.agregarEscrituraInformeLiqCompleto(escrituras, informeLiq, 'crear');

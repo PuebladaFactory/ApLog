@@ -5,7 +5,7 @@ import { RegistrarMovimientoComponent } from 'src/app/raiz/finanzas-nueva/modale
 import { SaldoSinImputarComponent } from 'src/app/raiz/finanzas-nueva/modales/saldo-sin-imputar/saldo-sin-imputar.component';
 import { presentarSaldo } from './cuenta-entidad.util';
 import { armarCuentas, ladoDe } from './cuentas-finanzas.util';
-import { esEntidadLiq, sentidoDeEntidadLiq } from './finanzas.util';
+import { errorTotalLiq, esEntidadLiq, sentidoDeEntidadLiq } from './finanzas.util';
 import {
   DatosAjusteFin, DatosMovimientoFin, MotivoAjusteElegible, motivosAjustePara, normalizarDatosAjuste,
   tipoMovimientoPara, validarDatosAjuste, validarDatosMovimiento,
@@ -250,5 +250,24 @@ describe('Finanzas — no regresión del ensanche (B5a)', () => {
     const f = flujoDelMes([movimiento('ajuste', externo), movimiento('pago', externo)], '2026-11');
     expect([f.ajustesCobrar, f.ajustesPagar]).toEqual([0, 0]);
     expect(f.pagado).toBe(100);
+  });
+});
+
+describe('finanzas.util — errorTotalLiq (CF-8)', () => {
+
+  it('un total positivo y un total en cero son válidos', () => {
+    expect(errorTotalLiq(1000)).toBeNull();
+    expect(errorTotalLiq(0)).toBeNull();
+  });
+
+  it('un total negativo se rechaza, con el importe en el mensaje', () => {
+    const msj = errorTotalLiq(-1234.56);
+    expect(msj).toContain('-1234.56');
+    expect(msj).toContain('ajustes');
+  });
+
+  it('respeta la tolerancia de medio centavo: -0,004 pasa, -0,01 no', () => {
+    expect(errorTotalLiq(-0.004)).toBeNull();
+    expect(errorTotalLiq(-0.01)).not.toBeNull();
   });
 });

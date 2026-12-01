@@ -59,6 +59,26 @@ export function importesIguales(a: number, b: number): boolean {
 }
 
 // ---------------------------------------------------------------------------
+// Total de un InformeLiq
+// ---------------------------------------------------------------------------
+
+/** Mensaje si el total de la liquidación quedaría negativo, o null. Un total
+ *  de 0 es válido. Los ajustes (`DescuentoLiq`) se SUMAN al total y admiten
+ *  valor negativo, así que un ajuste mayor que el valor de las operaciones lo
+ *  deja bajo cero. Hoy la condición la cubre además `errorNeto`
+ *  (compensacion.util.ts), que la implica —con compensaciones ≥ 0, neto ≥ 0
+ *  obliga total ≥ 0—: esta función existe para que el rechazo sobreviva al
+ *  retiro de las compensaciones. CF-8 de
+ *  `docs/disenos/compensaciones-fuera-de-liquidacion.md`. */
+export function errorTotalLiq(total: number): string | null {
+  if (redondear2(total) < -TOLERANCIA_IMPORTE) {
+    return `El total de la liquidación es negativo ($ ${redondear2(total).toFixed(2)}): ` +
+      'los ajustes superan el valor de las operaciones. Revisá los ajustes.';
+  }
+  return null;
+}
+
+// ---------------------------------------------------------------------------
 // Valores financieros de un InformeLiq
 // ---------------------------------------------------------------------------
 
