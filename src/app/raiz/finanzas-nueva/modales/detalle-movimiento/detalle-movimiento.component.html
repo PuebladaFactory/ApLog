@@ -92,7 +92,7 @@
             <td class="text-end col-importe">{{ i.saldoAntes | formatearValor: '$' }}</td>
             <td class="text-end col-importe fw-bold">{{ i.importe | formatearValor: '$' }}</td>
             <td class="text-center">{{ fechaLegible(i.fecha) }}</td>
-            <td>{{ etiquetaOrigen[i.origen] }}</td>
+            <td>{{ etiquetaOrigen[i.origen] || 'Imputación' }}</td>
           </tr>
         }
       </tbody>

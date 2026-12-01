@@ -122,7 +122,8 @@ export function armarDocumentoRecibo(m: MovimientoFin, empresa: DatosEmpresa | n
       documento: i.numeroDocumento,
       periodo: periodoLegible(i.periodoClave),
       factura: i.fechaFactura ? fechaComprobanteLegible(i.fechaFactura) : '—',
-      aplicacion: ETIQUETA_ORIGEN_IMPUTACION[i.origen] ?? i.origen,
+      // Fallback legible: un documento viejo puede traer un origen que ya no existe.
+      aplicacion: ETIQUETA_ORIGEN_IMPUTACION[i.origen] ?? 'Imputación',
       fecha: fechaComprobanteLegible(i.fecha),
       importe: redondear2(i.importe),
     })),

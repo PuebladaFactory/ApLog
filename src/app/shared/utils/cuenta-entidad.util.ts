@@ -64,7 +64,6 @@ export interface FilaComprobanteCuenta<L extends InformeLiqNuevo = InformeLiqNue
   fechaEmision: string | null;
   fechaFactura: string | null;
   total: number;                    // valor del servicio
-  compensado: number;
   cobrado: number;                  // cobrado (cliente) / pagado (chofer, proveedor)
   ajustado: number;
   saldo: number;
@@ -89,7 +88,6 @@ export function armarComprobantesCuenta<L extends InformeLiqNuevo>(informes: L[]
         fechaEmision: liq.fechaEmision,
         fechaFactura: liq.factura?.fecha ?? null,
         total: vf.total,
-        compensado: vf.totalCompensado,
         cobrado: vf.totalCobrado,
         ajustado: vf.totalAjustado,
         saldo: vigente ? vf.saldo : 0,
@@ -207,12 +205,10 @@ export function armarComprobantesExternosCuenta<C extends ComprobanteExterno>(
 // ---------------------------------------------------------------------------
 
 /** Una línea del Mayor. `debe` aumenta el saldo (liquidación: nos deben /
- *  les debemos más), `haber` lo baja (cobro, pago, anticipo, ajuste). Las
- *  compensaciones son INFORMATIVAS: el anticipo ya bajó el saldo cuando se
- *  entregó; la compensación solo lo aplica a una liquidación. */
+ *  les debemos más), `haber` lo baja (cobro, pago, anticipo, ajuste). */
 export interface LineaMayor {
   fecha: string;                    // 'YYYY-MM-DD'
-  tipo: 'liquidacion' | 'comprobante' | 'cobro' | 'pago' | 'ajuste' | 'compensacion';
+  tipo: 'liquidacion' | 'comprobante' | 'cobro' | 'pago' | 'ajuste';
   concepto: 'normal' | 'anticipo' | 'prestamo' | 'devolucion' | null;  // solo movimientos (F5c; devolución F7b)
   referencia: string;               // número del informe o del movimiento
   detalle: string;
@@ -298,7 +294,7 @@ type MovimientoConId = MovimientoFin & { idMovimiento: string };
  *    total, a la fecha de EMISIÓN (del comprobante, la suya); al debe si su
  *    sentido es el del lado, al haber si es el contrario (una nota de crédito
  *    en una cuenta a pagar). Las liquidaciones emitidas sin factura van
- *    marcadas; después, sus compensaciones como líneas informativas.
+ *    marcadas.
  *  - Cobro / pago / anticipo VIGENTE: por su total, a su fecha; al haber si
  *    su sentido es el del lado (un cobro en una cuenta que cobra) y al debe
  *    si es el contrario (una devolución, F7b).
@@ -341,15 +337,6 @@ export function armarMayor(
       ...columna(sentidoDeEntidadLiq(liq.tipo), total), informativa: false, sinFacturar,
       idInfLiq: liq.idInfLiq, idMovimiento: null, idComprobante: null,
     });
-    for (const c of compensacionesDeLiq(liq)) {
-      base.push({
-        fecha, orden: 1, tipo: 'compensacion', concepto: null,
-        referencia: liq.numeroInterno ?? liq.idInfLiq,
-        detalle: `Compensa ${c.numero} — $ ${redondear2(c.importe).toFixed(2)} (ya descontado al entregarse)`,
-        debe: 0, haber: 0, informativa: true, sinFacturar: false,
-        idInfLiq: liq.idInfLiq, idMovimiento: c.idMovimiento, idComprobante: null,
-      });
-    }
   }
 
   for (const c of comprobantes) {
@@ -430,10 +417,6 @@ function netoDeAjuste(m: MovimientoFin, sentidoComprobante: Map<string, SentidoF
   return redondear2((m.imputaciones ?? []).reduce((a, i, k) => a + signos[k] * i.importe, 0));
 }
 
-function compensacionesDeLiq(liq: InformeLiqNuevo): NonNullable<InformeLiqNuevo['compensaciones']> {
-  return liq.compensaciones ?? [];
-}
-
 // ---------------------------------------------------------------------------
 // Historia de un comprobante (F5b)
 // ---------------------------------------------------------------------------
@@ -450,8 +433,7 @@ export interface EventoComprobante {
   idMovimiento: string | null;
 }
 
-/** Historia de un comprobante: emisión (+total), compensaciones, factura
- *  (informativa), cobros / pagos / imputaciones de saldo / ajustes (−), en
+/** Historia de un comprobante: emisión (+total), factura (informativa), cobros / pagos / imputaciones de saldo / ajustes (−), en
  *  orden de fecha; las imputaciones de movimientos ANULADOS se muestran
  *  tachadas sin mover el saldo; la reversión, informativa. El saldo final
  *  coincide con valoresFinancieros.saldo. `movimientos`: los de la entidad
@@ -473,8 +455,7 @@ export function armarHistoriaComprobante(
   if (liq.factura) {
     base.push({
       fecha: liq.factura.fecha, orden: 1,
-      descripcion: `Factura vinculada — $ ${liq.factura.importe.toFixed(2)}` +
-        (liq.factura.validacion?.base === 'neto' ? ' (por el neto)' : ''),
+      descripcion: `Factura vinculada — $ ${liq.factura.importe.toFixed(2)}`,
       importe: 0, informativa: true, anulada: false, idMovimiento: null,
     });
   }
@@ -482,13 +463,11 @@ export function armarHistoriaComprobante(
     for (const i of m.imputaciones ?? []) {
       if (!mismoDocumento(i.documento, { tipo: 'informeLiq', id: liq.idInfLiq })) continue;
       const anulada = m.estado !== 'vigente';
-      const que = i.origen === 'compensacion'
-        ? `Compensación con ${m.numero}`
-        : m.tipo === 'ajuste'
-          ? `Ajuste ${m.numero}${m.motivoAjuste ? ` (${ETIQUETA_MOTIVO_MAYOR[m.motivoAjuste] ?? m.motivoAjuste})` : ''}`
-          : `${ETIQUETA_MOV[m.tipo] ?? m.tipo} ${m.numero}${i.origen === 'saldo' ? ' (imputación de saldo)' : ''}`;
+      const que = m.tipo === 'ajuste'
+        ? `Ajuste ${m.numero}${m.motivoAjuste ? ` (${ETIQUETA_MOTIVO_MAYOR[m.motivoAjuste] ?? m.motivoAjuste})` : ''}`
+        : `${ETIQUETA_MOV[m.tipo] ?? m.tipo} ${m.numero}${i.origen === 'saldo' ? ' (imputación de saldo)' : ''}`;
       base.push({
-        fecha: i.fecha, orden: i.origen === 'compensacion' ? 0.5 : 2,
+        fecha: i.fecha, orden: 2,
         descripcion: anulada ? `${que} — anulado` : que,
         importe: -i.importe, informativa: anulada, anulada, idMovimiento: m.idMovimiento,
       });

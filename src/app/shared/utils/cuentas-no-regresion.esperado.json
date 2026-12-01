@@ -795,8 +795,8 @@
   },
   {
    "id": "anticipos",
-   "titulo": "Anticipos sin compensar (+60 días)",
-   "descripcion": "Anticipos o préstamos a choferes y proveedores que todavía no se compensaron en una liquidación.",
+   "titulo": "Anticipos sin imputar (+60 días)",
+   "descripcion": "Anticipos o préstamos a choferes y proveedores que todavía no se imputaron a una factura.",
    "cantidad": 1,
    "importe": 200,
    "items": [
@@ -834,7 +834,6 @@
      "fechaEmision": "2026-11-20",
      "fechaFactura": null,
      "total": 400,
-     "compensado": 0,
      "cobrado": 0,
      "ajustado": 0,
      "saldo": 400,
@@ -848,7 +847,6 @@
      "fechaEmision": "2026-11-15",
      "fechaFactura": "2026-11-18",
      "total": 1000,
-     "compensado": 0,
      "cobrado": 0,
      "ajustado": 0,
      "saldo": 1000,
@@ -862,7 +860,6 @@
      "fechaEmision": "2026-09-10",
      "fechaFactura": "2026-09-14",
      "total": 800,
-     "compensado": 0,
      "cobrado": 300,
      "ajustado": 0,
      "saldo": 500,
@@ -876,7 +873,6 @@
      "fechaEmision": "2026-08-15",
      "fechaFactura": "2026-08-20",
      "total": 200,
-     "compensado": 0,
      "cobrado": 0,
      "ajustado": 0,
      "saldo": 200,
@@ -890,7 +886,6 @@
      "fechaEmision": "2026-07-01",
      "fechaFactura": null,
      "total": 300,
-     "compensado": 0,
      "cobrado": 0,
      "ajustado": 0,
      "saldo": 0,
@@ -904,7 +899,6 @@
      "fechaEmision": "2026-06-01",
      "fechaFactura": "2026-06-05",
      "total": 500,
-     "compensado": 0,
      "cobrado": 500,
      "ajustado": 0,
      "saldo": 0,
@@ -970,20 +964,6 @@
       "sinFacturar": false,
       "idInfLiq": "L2",
       "idMovimiento": null,
-      "saldo": 1000
-     },
-     {
-      "fecha": "2026-09-10",
-      "tipo": "compensacion",
-      "concepto": null,
-      "referencia": "LIQ-L2",
-      "detalle": "Compensa RC-mc — $ 100.00 (ya descontado al entregarse)",
-      "debe": 0,
-      "haber": 0,
-      "informativa": true,
-      "sinFacturar": false,
-      "idInfLiq": "L2",
-      "idMovimiento": "mc",
       "saldo": 1000
      },
      {
@@ -1104,20 +1084,6 @@
       "sinFacturar": false,
       "idInfLiq": "L2",
       "idMovimiento": null,
-      "saldo": 1000
-     },
-     {
-      "fecha": "2026-09-10",
-      "tipo": "compensacion",
-      "concepto": null,
-      "referencia": "LIQ-L2",
-      "detalle": "Compensa RC-mc — $ 100.00 (ya descontado al entregarse)",
-      "debe": 0,
-      "haber": 0,
-      "informativa": true,
-      "sinFacturar": false,
-      "idInfLiq": "L2",
-      "idMovimiento": "mc",
       "saldo": 1000
      },
      {
@@ -1343,11 +1309,6 @@
           "ancho": 15
          },
          {
-          "etiqueta": "Compensado",
-          "tipo": "moneda",
-          "ancho": 14
-         },
-         {
           "etiqueta": "Cobrado",
           "tipo": "moneda",
           "ancho": 15
@@ -1378,7 +1339,6 @@
           400,
           0,
           0,
-          0,
           400,
           null
          ],
@@ -1391,7 +1351,6 @@
           1000,
           0,
           0,
-          0,
           1000,
           10
          ],
@@ -1402,7 +1361,6 @@
           "2026-09-10",
           "2026-09-14",
           800,
-          0,
           300,
           0,
           500,
@@ -1415,7 +1373,6 @@
           "2026-08-15",
           "2026-08-20",
           200,
-          0,
           0,
           0,
           200,
@@ -1431,7 +1388,6 @@
           0,
           0,
           0,
-          0,
           null
          ],
          [
@@ -1441,7 +1397,6 @@
           "2026-06-01",
           "2026-06-05",
           500,
-          0,
           500,
           0,
           0,
@@ -1455,7 +1410,6 @@
          null,
          null,
          2900,
-         0,
          800,
          0,
          2100,
@@ -1583,16 +1537,6 @@
          ],
          [
           "2026-09-10",
-          "Compensación",
-          "LIQ-L2",
-          "Compensa RC-mc — $ 100.00 (ya descontado al entregarse)",
-          null,
-          null,
-          null,
-          "informativa"
-         ],
-         [
-          "2026-09-10",
           "Liquidación",
           "LIQ-L2",
           "Liquidación 09/2026",
@@ -1625,7 +1569,7 @@
        }
       ],
       "notas": [
-       "Liquidado: liquidaciones emitidas, a la fecha de emisión. Las compensaciones son informativas (no mueven el saldo).",
+       "Liquidado: liquidaciones emitidas, a la fecha de emisión.",
        "Una devolución o un cierre de saldo van en Liquidado: suben el saldo porque la entidad deja de tener saldo a favor.",
        "Saldo positivo: nos debe; negativo: a favor del cliente."
       ]
@@ -1982,11 +1926,6 @@
           "ancho": 15
          },
          {
-          "etiqueta": "Compensado",
-          "tipo": "moneda",
-          "ancho": 14
-         },
-         {
           "etiqueta": "Cobrado",
           "tipo": "moneda",
           "ancho": 15
@@ -2014,7 +1953,6 @@
          null,
          null,
          null,
-         0,
          0,
          0,
          0,
@@ -2113,7 +2051,7 @@
        }
       ],
       "notas": [
-       "Liquidado: liquidaciones emitidas, a la fecha de emisión. Las compensaciones son informativas (no mueven el saldo).",
+       "Liquidado: liquidaciones emitidas, a la fecha de emisión.",
        "Una devolución o un cierre de saldo van en Liquidado: suben el saldo porque la entidad deja de tener saldo a favor.",
        "Saldo positivo: nos debe; negativo: a favor del cliente."
       ]
@@ -2232,7 +2170,6 @@
      "fechaEmision": "2026-10-25",
      "fechaFactura": "2026-10-29",
      "total": 100,
-     "compensado": 0,
      "cobrado": 0,
      "ajustado": 0,
      "saldo": 100,
@@ -2447,11 +2384,6 @@
           "ancho": 15
          },
          {
-          "etiqueta": "Compensado",
-          "tipo": "moneda",
-          "ancho": 14
-         },
-         {
           "etiqueta": "Cobrado",
           "tipo": "moneda",
           "ancho": 15
@@ -2482,7 +2414,6 @@
           100,
           0,
           0,
-          0,
           100,
           30
          ]
@@ -2494,7 +2425,6 @@
          null,
          null,
          100,
-         0,
          0,
          0,
          100,
@@ -2602,7 +2532,7 @@
        }
       ],
       "notas": [
-       "Liquidado: liquidaciones emitidas, a la fecha de emisión. Las compensaciones son informativas (no mueven el saldo).",
+       "Liquidado: liquidaciones emitidas, a la fecha de emisión.",
        "Una devolución o un cierre de saldo van en Liquidado: suben el saldo porque la entidad deja de tener saldo a favor.",
        "Saldo positivo: nos debe; negativo: a favor del cliente."
       ]
@@ -2721,7 +2651,6 @@
      "fechaEmision": "2026-11-25",
      "fechaFactura": null,
      "total": 100,
-     "compensado": 0,
      "cobrado": 0,
      "ajustado": 0,
      "saldo": 100,
@@ -2735,7 +2664,6 @@
      "fechaEmision": "2026-11-16",
      "fechaFactura": "2026-11-18",
      "total": 700,
-     "compensado": 0,
      "cobrado": 0,
      "ajustado": 0,
      "saldo": 700,
@@ -2749,7 +2677,6 @@
      "fechaEmision": "2026-11-05",
      "fechaFactura": "2026-11-08",
      "total": 300,
-     "compensado": 0,
      "cobrado": 0,
      "ajustado": 0,
      "saldo": 300,
@@ -2763,7 +2690,6 @@
      "fechaEmision": "2026-10-15",
      "fechaFactura": "2026-10-19",
      "total": 650,
-     "compensado": 0,
      "cobrado": 400,
      "ajustado": 0,
      "saldo": 250,
@@ -3076,11 +3002,6 @@
           "ancho": 15
          },
          {
-          "etiqueta": "Compensado",
-          "tipo": "moneda",
-          "ancho": 14
-         },
-         {
           "etiqueta": "Pagado",
           "tipo": "moneda",
           "ancho": 15
@@ -3111,7 +3032,6 @@
           100,
           0,
           0,
-          0,
           100,
           null
          ],
@@ -3122,7 +3042,6 @@
           "2026-11-16",
           "2026-11-18",
           700,
-          0,
           0,
           0,
           700,
@@ -3137,7 +3056,6 @@
           300,
           0,
           0,
-          0,
           300,
           20
          ],
@@ -3148,7 +3066,6 @@
           "2026-10-15",
           "2026-10-19",
           650,
-          0,
           400,
           0,
           250,
@@ -3162,7 +3079,6 @@
          null,
          null,
          1750,
-         0,
          400,
          0,
          1350,
@@ -3290,7 +3206,7 @@
        }
       ],
       "notas": [
-       "Liquidado: liquidaciones emitidas, a la fecha de emisión. Las compensaciones son informativas (no mueven el saldo).",
+       "Liquidado: liquidaciones emitidas, a la fecha de emisión.",
        "Una devolución o un cierre de saldo van en Liquidado: suben el saldo porque la entidad deja de tener saldo a favor.",
        "Saldo positivo: le debemos; negativo: a favor nuestro."
       ]
@@ -3431,7 +3347,6 @@
      "fechaEmision": "2026-11-10",
      "fechaFactura": "2026-11-12",
      "total": 100,
-     "compensado": 0,
      "cobrado": 0,
      "ajustado": 0,
      "saldo": 100,
@@ -3646,11 +3561,6 @@
           "ancho": 15
          },
          {
-          "etiqueta": "Compensado",
-          "tipo": "moneda",
-          "ancho": 14
-         },
-         {
           "etiqueta": "Pagado",
           "tipo": "moneda",
           "ancho": 15
@@ -3681,7 +3591,6 @@
           100,
           0,
           0,
-          0,
           100,
           16
          ]
@@ -3693,7 +3602,6 @@
          null,
          null,
          100,
-         0,
          0,
          0,
          100,
@@ -3801,7 +3709,7 @@
        }
       ],
       "notas": [
-       "Liquidado: liquidaciones emitidas, a la fecha de emisión. Las compensaciones son informativas (no mueven el saldo).",
+       "Liquidado: liquidaciones emitidas, a la fecha de emisión.",
        "Una devolución o un cierre de saldo van en Liquidado: suben el saldo porque la entidad deja de tener saldo a favor.",
        "Saldo positivo: le debemos; negativo: a favor nuestro."
       ]

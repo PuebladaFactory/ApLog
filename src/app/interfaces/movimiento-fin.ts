@@ -118,15 +118,11 @@ export interface DocumentoImputable {
  *  - 'saldo': aplicación posterior de un saldo a favor / anticipo
  *    (gesto Imputar saldo). Es como se aplica un anticipo o préstamo a un
  *    informe, una vez facturado.
- *  - 'compensacion': anticipo/préstamo compensado en una liquidación al
- *    emitirla (FC1). Ya no tiene escritores: la compensación dejó de ser un
- *    gesto de Liquidación. El miembro sobrevive sólo para los lectores que
- *    se retiran en B4 (CF-7, docs/disenos/compensaciones-fuera-de-liquidacion.md).
  *  - 'cierre' / 'devolucion' (F7b): imputación ESPEJO en un movimiento
  *    cuyo saldo sin imputar se cerró con un ajuste o se devolvió; apunta al
  *    ajuste / devolución (documento 'movimientoFin'). Se quita al anular
  *    ese movimiento. */
-export type OrigenImputacionFin = 'directa' | 'saldo' | 'compensacion' | 'cierre' | 'devolucion';
+export type OrigenImputacionFin = 'directa' | 'saldo' | 'cierre' | 'devolucion';
 
 export interface ImputacionFin {
   documento: DocumentoImputable;

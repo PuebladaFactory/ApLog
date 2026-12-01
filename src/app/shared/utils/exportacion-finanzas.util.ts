@@ -367,7 +367,7 @@ export function armarLibroCuenta(d: DatosExportCuenta): LibroTabular {
         `Saldo positivo: ${ingreso ? 'nos debe' : 'le debemos'}; negativo: ${saldoNegativo}.`,
       ]
       : [
-        'Liquidado: liquidaciones emitidas, a la fecha de emisión. Las compensaciones son informativas (no mueven el saldo).',
+        'Liquidado: liquidaciones emitidas, a la fecha de emisión.',
         'Una devolución o un cierre de saldo van en Liquidado: suben el saldo porque la entidad deja de tener saldo a favor.',
         `Saldo positivo: ${ingreso ? 'nos debe' : 'le debemos'}; negativo: ${saldoNegativo}.`,
       ],
@@ -394,7 +394,7 @@ function hojaComprobantesLiq(d: DatosExportCuenta, encabezado: string, fecha: st
   const colsComp: ColumnaDoc[] = [
     col('Número', 'texto', 13), col('Período', 'texto', 12), col('Estado', 'texto', 18),
     col('Emisión', 'fecha', 11), col('Factura', 'fecha', 11),
-    col('Total', 'moneda', 15), col('Compensado', 'moneda', 14), col(cobrado, 'moneda', 15),
+    col('Total', 'moneda', 15), col(cobrado, 'moneda', 15),
     col('Ajustado', 'moneda', 13), col('Saldo', 'moneda', 15), col('Días', 'numero', 6),
   ];
   const filaComp = (f: FilaComprobanteCuenta): ValorCeldaDoc[] => [
@@ -402,7 +402,7 @@ function hojaComprobantesLiq(d: DatosExportCuenta, encabezado: string, fecha: st
     textoPeriodoCorto(f.liq.periodo),
     ETIQUETA_ESTADO_LIQ[f.estado] + (f.estadoFinanciero === 'incobrable' ? ' · incobrable' : ''),
     f.fechaEmision, f.fechaFactura,
-    f.total, f.compensado, f.cobrado, f.ajustado, f.saldo, f.dias,
+    f.total, f.cobrado, f.ajustado, f.saldo, f.dias,
   ];
   const filasComp = d.comprobantes.map(filaComp);
   // Totales SOLO de los vigentes: un revertido se lista (es un hecho) pero no
@@ -416,7 +416,7 @@ function hojaComprobantesLiq(d: DatosExportCuenta, encabezado: string, fecha: st
     titulo: `Comprobantes — ${d.nombre}`,
     subtitulos: [encabezado, `${fecha} · ${d.soloAbiertos ? 'solo abiertos' : 'todos'} · ${d.comprobantes.length} comprobante(s)`],
     tablas: [tabla(null, colsComp, filasComp,
-      filaTotal(colsComp, filasVigentes, [5, 6, 7, 8, 9], hayNoVigentes ? 'Total vigentes' : 'Total'))],
+      filaTotal(colsComp, filasVigentes, [5, 6, 7, 8], hayNoVigentes ? 'Total vigentes' : 'Total'))],
     notas: hayNoVigentes
       ? [`Los totales suman solo los comprobantes vigentes (emitidos y facturados). Los que están en estado ${estadosQueNoSuman.join(' o ')} se listan como registro y no suman.`]
       : [],
@@ -458,7 +458,6 @@ function tipoLineaMayor(l: LineaMayor): string {
   switch (l.tipo) {
     case 'liquidacion': return 'Liquidación';
     case 'comprobante': return 'Comprobante';
-    case 'compensacion': return 'Compensación';
     case 'ajuste': return 'Ajuste';
     default:
       if (l.concepto === 'anticipo') return 'Anticipo';

@@ -8,12 +8,12 @@ import {
 } from './exportacion-finanzas.util';
 import { armarInforme, FiltrosInformeComprobantes } from './informe-comprobantes-externos.util';
 
-/** Fila de Comprobantes de prueba: total 1000, compensado 200, saldo 800. */
+/** Fila de Comprobantes de prueba: total 1000, cobrado 200, saldo 800. */
 function fila(estado: InformeLiqNuevo['estado'], numero: string): FilaComprobanteCuenta {
   const liq = { numeroInterno: numero, periodo: { anio: 2026, mes: 10, tramo: 'mes' }, fechaCreacion: '2026-10-31' } as InformeLiqNuevo;
   return {
     liq, estado, fechaEmision: '2026-10-31', fechaFactura: null,
-    total: 1000, compensado: 200, cobrado: 0, ajustado: 0, saldo: estado === 'revertido' ? 0 : 800,
+    total: 1000, cobrado: 200, ajustado: 0, saldo: estado === 'revertido' ? 0 : 800,
     dias: null, abierto: estado !== 'revertido', estadoFinanciero: 'pendiente',
   };
 }
@@ -50,8 +50,8 @@ describe('exportacion-finanzas.util — Comprobantes de la cuenta', () => {
     const hoja = hojaComprobantes([fila('facturado', 'LQCL-1'), fila('revertido', 'LQCL-2'), fila('emitido', 'LQCL-3')]);
     const t = hoja.tablas[0];
     expect(t.filas.length).toBe(3);
-    // Total, Compensado, Cobrado, Ajustado, Saldo: solo facturado + emitido.
-    expect(t.filaTotal!.slice(5, 10)).toEqual([2000, 400, 0, 0, 1600]);
+    // Total, Cobrado, Ajustado, Saldo: solo facturado + emitido.
+    expect(t.filaTotal!.slice(5, 9)).toEqual([2000, 400, 0, 1600]);
     expect(t.filaTotal![0]).toBe('Total vigentes');
     expect(hoja.notas.length).toBe(1);
     expect(hoja.notas[0]).toContain("'Revertido'");
@@ -60,7 +60,7 @@ describe('exportacion-finanzas.util — Comprobantes de la cuenta', () => {
   it('sin comprobantes que no suman, el total es el de siempre y sin nota', () => {
     const hoja = hojaComprobantes([fila('facturado', 'LQCL-1'), fila('emitido', 'LQCL-3')]);
     expect(hoja.tablas[0].filaTotal![0]).toBe('Total');
-    expect(hoja.tablas[0].filaTotal!.slice(5, 10)).toEqual([2000, 400, 0, 0, 1600]);
+    expect(hoja.tablas[0].filaTotal!.slice(5, 9)).toEqual([2000, 400, 0, 1600]);
     expect(hoja.notas).toEqual([]);
   });
 });

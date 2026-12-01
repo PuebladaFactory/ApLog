@@ -175,7 +175,7 @@
       <div class="alert alert-secondary py-2 mt-3">
         {{ concepto === 'prestamo' ? 'Préstamo' : 'Anticipo' }}: el importe queda pendiente a favor
         {{ esCobro ? (esExterna ? 'del proveedor' : 'del cliente') : 'nuestro' }} y se
-        {{ esExterna ? 'imputa después a sus comprobantes' : esCobro ? 'compensa después con sus facturas' : 'compensa después en sus liquidaciones' }}.
+        {{ esExterna ? 'imputa después a sus comprobantes' : esCobro ? 'imputa después a sus liquidaciones facturadas' : 'imputa cuando se paga la factura, sobre la liquidación facturada' }}.
       </div>
     }
 

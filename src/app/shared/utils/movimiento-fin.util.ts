@@ -376,7 +376,6 @@ export const ETIQUETA_MOTIVO_AJUSTE: Readonly<Record<MotivoAjusteFin, string>> =
 export const ETIQUETA_ORIGEN_IMPUTACION: Readonly<Record<OrigenImputacionFin, string>> = {
   directa: 'Al registrar',
   saldo: 'Imputación de saldo',
-  compensacion: 'Compensación en liquidación',
   cierre: 'Cierre de saldo (ajuste)',
   devolucion: 'Devolución',
 };

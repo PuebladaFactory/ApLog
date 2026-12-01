@@ -15,7 +15,9 @@ import {
 
 /** Meses de la evolución (F41). */
 export const MESES_EVOLUCION = 6;
-/** Anticipos / préstamos sin compensar de más de estos días → alerta. */
+/** Anticipos / préstamos sin imputar de más de estos días → alerta. El
+ *  anticipo se imputa cuando se paga la factura de su liquidación, así que
+ *  la espera natural es liquidación → factura → pago. */
 export const DIAS_ALERTA_ANTICIPO = 60;
 /** Liquidaciones emitidas sin factura de más de estos días → alerta. */
 export const DIAS_ALERTA_SIN_FACTURAR = 30;
@@ -260,8 +262,9 @@ function cerrarAlerta(
 
 /** Alertas del Resumen (solo las que tienen algo):
  *  1. Clientes con saldo a favor Y facturas abiertas: se puede imputar.
- *  2. Anticipos / préstamos a choferes o proveedores sin compensar de más
- *     de DIAS_ALERTA_ANTICIPO días (por la fecha del movimiento).
+ *  2. Anticipos / préstamos a choferes o proveedores sin imputar de más
+ *     de DIAS_ALERTA_ANTICIPO días (por la fecha del movimiento): todavía
+ *     no se aplicaron a ninguna factura.
  *  3. Liquidaciones emitidas sin factura de más de DIAS_ALERTA_SIN_FACTURAR
  *     días (por la fecha de emisión), de los dos lados.
  *  `informes`: los abiertos (emitidos + facturados con saldo).
@@ -302,8 +305,8 @@ export function armarAlertas(
     anticipos.set(clave, item);
   }
   if (anticipos.size) {
-    alertas.push(cerrarAlerta('anticipos', `Anticipos sin compensar (+${DIAS_ALERTA_ANTICIPO} días)`,
-      'Anticipos o préstamos a choferes y proveedores que todavía no se compensaron en una liquidación.', anticipos));
+    alertas.push(cerrarAlerta('anticipos', `Anticipos sin imputar (+${DIAS_ALERTA_ANTICIPO} días)`,
+      'Anticipos o préstamos a choferes y proveedores que todavía no se imputaron a una factura.', anticipos));
   }
 
   const sinFacturar = new Map<string, ItemAlerta>();

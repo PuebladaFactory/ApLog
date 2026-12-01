@@ -330,7 +330,6 @@ export class CuentaEntidadComponent implements OnInit, OnDestroy {
     switch (l.tipo) {
       case 'liquidacion': return { texto: 'Liquidación', clase: 'bg-secondary' };
       case 'comprobante': return { texto: 'Comprobante', clase: 'bg-secondary' };
-      case 'compensacion': return { texto: 'Compensación', clase: 'bg-light text-dark border' };
       case 'ajuste': return { texto: 'Ajuste', clase: 'bg-info text-dark' };
       default:
         if (l.concepto === 'anticipo') return { texto: 'Anticipo', clase: 'bg-warning text-dark' };
@@ -353,7 +352,7 @@ export class CuentaEntidadComponent implements OnInit, OnDestroy {
       if (c) this.abrirComprobanteExterno(c);
       return;
     }
-    if (linea.tipo === 'compensacion' || linea.tipo === 'liquidacion') {
+    if (linea.tipo === 'liquidacion') {
       const liq = this.informes.find(i => i.idInfLiq === linea.idInfLiq);
       if (liq) this.abrirHistoria(liq);
       return;
@@ -637,7 +636,6 @@ export class CuentaEntidadComponent implements OnInit, OnDestroy {
         orden: f => f.fechaFactura ?? '', align: 'center',
       },
       { key: 'total', label: 'Total', valor: f => f.total, orden: f => f.total, tipo: 'moneda' },
-      { key: 'compensado', label: 'Compensado', valor: f => f.compensado, orden: f => f.compensado, tipo: 'moneda' },
       {
         key: 'cobrado', label: this.esLadoCobrar ? 'Cobrado' : 'Pagado', valor: f => f.cobrado, orden: f => f.cobrado,
         tipo: 'moneda',

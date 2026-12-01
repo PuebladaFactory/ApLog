@@ -9,9 +9,6 @@
 <div class="modal-body">
   <div class="d-flex flex-wrap gap-4 mb-3">
     <span>Total del servicio: <b>{{ liq.valores.total | formatearValor: '$' }}</b></span>
-    @if (tieneCompensaciones) {
-      <span>Neto: <b>{{ neto | formatearValor: '$' }}</b></span>
-    }
     <span>Saldo actual: <b>{{ saldoActual | formatearValor: '$' }}</b></span>
   </div>
 

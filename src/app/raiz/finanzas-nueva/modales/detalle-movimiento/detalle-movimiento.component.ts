@@ -88,17 +88,13 @@ export class DetalleMovimientoComponent {
     return this.movimiento;
   }
 
-  get compensado(): boolean {
-    return this.movimiento.imputaciones.some(i => i.origen === 'compensacion');
-  }
-
   /** Concepto legible: motivo del ajuste (con "cierre de saldo"),
    *  "Devolución" o el concepto (F7b). */
   get conceptoTexto(): string {
     return etiquetaConceptoMovimiento(this.movimiento);
   }
 
-  /** Por qué no se puede anular (compensado, saldo cerrado o devuelto), o
+  /** Por qué no se puede anular (saldo cerrado o devuelto), o
    *  null. Solo para vigentes. */
   get motivoNoAnulable(): string | null {
     return this.movimiento.estado === 'vigente' ? validarAnulable(this.movimiento) : null;
@@ -113,7 +109,7 @@ export class DetalleMovimientoComponent {
   }
 
   /** Etiqueta de lo no imputado según el lado: saldo a favor del cliente o
-   *  anticipo/préstamo pendiente de compensar. */
+   *  anticipo/préstamo pendiente de imputar. */
   get etiquetaSinImputar(): string {
     if (this.movimiento.tipo === 'cobro') return 'Saldo a favor del cliente';
     return this.movimiento.concepto === 'prestamo' ? 'Préstamo pendiente' : 'Anticipo / saldo pendiente';
