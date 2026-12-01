@@ -6,7 +6,7 @@ import {
 import {
   DocumentoConDeuda, ReversionDocumento, acumuladoComprobanteDeMovimiento, esDocumentoConDeuda, mismoDocumento,
   quitarImputacionesDe, repartirReversiones, reversionesDe, sentidoDeDocumento, sentidoDeMovimiento,
-  normalizarDatosAjuste, tipoMovimientoPara, validarDatosAjuste, validarDocumentoImputable,
+  normalizarDatosAjuste, tipoMovimientoPara, validarAnulable, validarDatosAjuste, validarDocumentoImputable,
 } from './movimiento-fin.util';
 
 describe('movimiento-fin.util — tipoMovimientoPara', () => {
@@ -128,6 +128,34 @@ describe('movimiento-fin.util — reversionesDe, identidad tipo + id', () => {
     ];
     expect(reversionesDe(imputaciones)).toEqual(reversionesDeAntes(imputaciones));
     expect(reversionesDe([])).toEqual([]);
+  });
+});
+
+describe('movimiento-fin.util — anular un anticipo imputado después de la factura (CF-9)', () => {
+
+  // Un anticipo vigente cuya única imputación es la de Imputar saldo sobre
+  // un informe facturado.
+  const anticipo = {
+    estado: 'vigente' as const,
+    numero: 'PG-1',
+    imputaciones: [imp('informeLiq', 'L1', 250, 'saldo')],
+  };
+
+  it('se puede anular: validarAnulable no lo rechaza', () => {
+    expect(validarAnulable(anticipo)).toBeNull();
+  });
+
+  it('reversionesDe devuelve una sola reversión del informe, con su importe', () => {
+    expect(reversionesDe(anticipo.imputaciones)).toEqual([
+      { tipo: 'informeLiq', idDocumento: 'L1', numeroDocumento: 'N-informeLiq-L1', importe: 250 },
+    ]);
+  });
+
+  it('repartirReversiones la pone en el grupo informeLiq', () => {
+    const reparto = repartirReversiones(reversionesDe(anticipo.imputaciones));
+    expect(reparto.informeLiq.map(r => r.idDocumento)).toEqual(['L1']);
+    expect(reparto.movimientoFin).toEqual([]);
+    expect(reparto.comprobanteExterno).toEqual([]);
   });
 });
 

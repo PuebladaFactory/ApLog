@@ -1,8 +1,8 @@
 import { Injectable, inject } from '@angular/core';
-import { Observable, combineLatest, firstValueFrom, map, of } from 'rxjs';
+import { Observable, combineLatest, map, of } from 'rxjs';
 import { ComprobanteExterno } from 'src/app/interfaces/comprobante-externo';
 import { ConId } from 'src/app/interfaces/conId';
-import { InformeLiqNuevo, TipoEntidadLiq } from 'src/app/interfaces/informe-liq-nuevo';
+import { InformeLiqNuevo } from 'src/app/interfaces/informe-liq-nuevo';
 import { Chofer } from 'src/app/interfaces/chofer';
 import { Cliente } from 'src/app/interfaces/cliente';
 import { Proveedor } from 'src/app/interfaces/proveedor';
@@ -11,7 +11,6 @@ import { MovimientoFin, TipoContraparteFin } from 'src/app/interfaces/movimiento
 import { DbFirestoreService } from 'src/app/servicios/database/db-firestore.service';
 import { toISODateString } from 'src/app/servicios/fechas/date-range.service';
 import { InformeLiqConsultaService } from 'src/app/servicios/informes-liq/informe-liq-consulta.service';
-import { CompensableFin, armarCompensables } from 'src/app/shared/utils/compensacion.util';
 import { SeccionCuentaEntidad } from 'src/app/shared/utils/cuenta-entidad.util';
 import { CuentaEntidadFin, EstadoAntiguedad, LadoCuenta, armarCuentas } from 'src/app/shared/utils/cuentas-finanzas.util';
 import { FiltrosComprobantesExternos, rangoInicialPeriodos } from 'src/app/shared/utils/comprobante-externo-form.util';
@@ -147,28 +146,6 @@ export class FinanzasConsultaService {
     return this.db.observarPorRango<MovimientoFin>(this.COL_MOV, 'fecha', desde, hasta).pipe(
       map(items => items.map(m => ({ ...m, idMovimiento: m.id }))),
     );
-  }
-
-  /** One-shot (FC1b): movimientos que la entidad puede compensar en el
-   *  informe `idInfLiq` (null = informe nuevo): los vigentes con saldo sin
-   *  imputar + los ya compensados en este informe (`idsActuales`, aunque
-   *  hayan quedado en 0) + el aviso de otros borradores que los eligieron
-   *  (F35). Ver armarCompensables. `entidad.tipo` es el de la liquidación, no
-   *  el de Finanzas (§10.4): un compensable es un anticipo que se aplica a un
-   *  InformeLiq, y un proveedor externo no tiene. */
-  async obtenerCompensables(
-    entidad: { tipo: TipoEntidadLiq; id: string },
-    idInfLiq: string | null,
-    idsActuales: string[],
-  ): Promise<CompensableFin[]> {
-    const conSaldo = await firstValueFrom(this.observarMovimientosConSaldo());
-    const faltan = [...new Set(idsActuales)].filter(id => !conSaldo.some(m => m.idMovimiento === id));
-    const extra = (await Promise.all(faltan.map(async id => {
-      const m = await this.db.getById<MovimientoFin>(this.COL_MOV, id);
-      return m ? { ...m, id, idMovimiento: id } : null;
-    }))).filter((m): m is ConId<MovimientoFin> => m !== null);
-    const borradores = await firstValueFrom(this.consultaLiq.observarPorEstado('borrador'));
-    return armarCompensables([...conSaldo, ...extra], entidad, idInfLiq, borradores);
   }
 
   /** En vivo (F5): TODOS los documentos y movimientos de una entidad

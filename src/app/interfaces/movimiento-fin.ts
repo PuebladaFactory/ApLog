@@ -116,9 +116,12 @@ export interface DocumentoImputable {
 /** Origen de una imputación:
  *  - 'directa': hecha en el mismo gesto que registró el movimiento.
  *  - 'saldo': aplicación posterior de un saldo a favor / anticipo
- *    (gesto Imputar saldo).
+ *    (gesto Imputar saldo). Es como se aplica un anticipo o préstamo a un
+ *    informe, una vez facturado.
  *  - 'compensacion': anticipo/préstamo compensado en una liquidación al
- *    emitirla (FC1). Se libera si la liquidación se revierte.
+ *    emitirla (FC1). Ya no tiene escritores: la compensación dejó de ser un
+ *    gesto de Liquidación. El miembro sobrevive sólo para los lectores que
+ *    se retiran en B4 (CF-7, docs/disenos/compensaciones-fuera-de-liquidacion.md).
  *  - 'cierre' / 'devolucion' (F7b): imputación ESPEJO en un movimiento
  *    cuyo saldo sin imputar se cerró con un ajuste o se devolvió; apunta al
  *    ajuste / devolución (documento 'movimientoFin'). Se quita al anular
@@ -129,7 +132,11 @@ export interface ImputacionFin {
   documento: DocumentoImputable;
   numeroDocumento: string;          // numeroInterno del InformeLiq (snapshot)
   periodoClave: string | null;      // 'YYYY-MM' (InformeLiq)
-  fechaFactura: string | null;      // 'YYYY-MM-DD' (null en compensaciones: el informe aún no está facturado)
+  // 'YYYY-MM-DD'. Informe: la fecha de su factura (sólo se imputa a uno
+  // 'facturado'). Comprobante externo: su fecha. null cuando el documento es
+  // un movimiento: la imputación del ajuste / devolución sobre el original
+  // ('directa') y sus espejos ('cierre' / 'devolucion').
+  fechaFactura: string | null;
   totalDocumento: number;           // total del documento al imputar
   saldoAntes: number;               // saldo del documento antes de esta imputación
   importe: number;                  // > 0

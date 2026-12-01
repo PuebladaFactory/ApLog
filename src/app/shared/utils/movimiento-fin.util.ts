@@ -148,7 +148,7 @@ export function validarDatosMovimiento(d: DatosMovimientoFin, hoy: string): stri
     return 'Elegí al menos un comprobante a cancelar, o registralo como anticipo.';
   }
   if (d.concepto !== 'normal' && d.imputaciones.length > 0) {
-    return 'Un anticipo o préstamo no se imputa a comprobantes al registrarlo (se compensa después).';
+    return 'Un anticipo o préstamo no se imputa a comprobantes al registrarlo: se imputa después, cuando se paga la factura.';
   }
 
   const total = totalMedios(d.medios);
@@ -507,13 +507,9 @@ export function acumuladoComprobanteDeMovimiento(tipo: TipoMovimientoFin): Acumu
 }
 
 /** Reglas para anular, sobre el movimiento RELEÍDO en la transacción.
- *  Devuelve el mensaje de error o null. Un movimiento compensado en una
- *  liquidación (FC1) no se anula: primero se quita la compensación. */
+ *  Devuelve el mensaje de error o null. */
 export function validarAnulable(mov: Pick<MovimientoFin, 'estado' | 'numero' | 'imputaciones'>): string | null {
   if (mov.estado !== 'vigente') return `El movimiento ${mov.numero} ya está anulado.`;
-  if (mov.imputaciones.some(i => i.origen === 'compensacion')) {
-    return `El movimiento ${mov.numero} está compensado en una liquidación: primero quitá la compensación o revertí la liquidación.`;
-  }
   // F7b: su saldo se cerró o se devolvió con otro movimiento.
   const espejo = mov.imputaciones.find(i => i.origen === 'cierre' || i.origen === 'devolucion');
   if (espejo) {

@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { ComprobanteExterno } from 'src/app/interfaces/comprobante-externo';
+import { InformeLiqNuevo } from 'src/app/interfaces/informe-liq-nuevo';
 import {
   EntidadMovimientoFin, MedioMovimientoFin, MovimientoFin, PREFIJO_MOVIMIENTO_FIN, SentidoFin, TipoMovimientoFin,
 } from 'src/app/interfaces/movimiento-fin';
@@ -245,5 +246,50 @@ describe('MovimientoFinService — contraparte externa (B5b)', () => {
     expect(doc.imputaciones.map(i => [i.documento, i.periodo, i.factura, i.importe])).toEqual([
       ['A 1420-00395653', '10/2026', '31/10/2026', 1000],
     ]);
+  });
+
+  /** CF-9 (frente compensaciones fuera de las liquidaciones): el único camino
+   *  que queda para aplicar un anticipo a una liquidación es Imputar saldo
+   *  sobre el informe facturado. Fija la reversión de ese camino al anular.
+   *  No prueba nada sobre el origen 'compensacion': que reversionesDe no lo
+   *  distinga deja de importar porque nada lo escribe más, no por este test. */
+  describe('anticipo imputado a un informe de liquidación (CF-9)', () => {
+    const CHOFER: EntidadMovimientoFin = { tipo: 'chofer', id: 'ch1', razonSocial: 'Pérez Juan', cuit: 20123456786 };
+    const liq = (id: string) => leer('informesLiq', id) as InformeLiqNuevo;
+
+    function informeFacturado(id: string, total: number): void {
+      base['informesLiq'][id] = {
+        tipo: 'chofer', entidad: { id: 'ch1', razonSocial: 'Pérez Juan', cuit: 20123456786 },
+        estado: 'facturado', numeroInterno: 'LQCH-000001', periodoClave: '2026-10',
+        factura: { fecha: '2026-10-31', importe: total },
+        valores: { total },
+        valoresFinancieros: { total, totalCompensado: 0, totalCobrado: 0, totalAjustado: 0, saldo: total },
+        estadoFinanciero: 'pendiente',
+      };
+    }
+
+    it('anular el anticipo devuelve el importe a totalCobrado y al saldo del informe, sin tocar totalCompensado', async () => {
+      informeFacturado('L1', 1000);
+      const anticipo = await servicio.registrar({ ...datos('pago', 400, []), entidad: CHOFER });
+      expect(anticipo.exito).withContext(anticipo.mensaje).toBeTrue();
+      const idMov = anticipo.objeto!.idMovimiento;
+      const imputado = await servicio.imputarSaldo(idMov, [{ idDocumento: 'L1', importe: 400 }]);
+      expect(imputado.exito).withContext(imputado.mensaje).toBeTrue();
+
+      const antes = leer('movimientosFin', idMov) as MovimientoFin;
+      expect(antes.imputaciones.map(i => [i.documento, i.origen, i.importe])).toEqual([
+        [{ tipo: 'informeLiq', id: 'L1' }, 'saldo', 400],
+      ]);
+      expect(liq('L1').valoresFinancieros).toEqual({
+        total: 1000, totalCompensado: 0, totalCobrado: 400, totalAjustado: 0, saldo: 600,
+      });
+
+      const anulado = await servicio.anular(idMov, 'cargado por error');
+      expect(anulado.exito).withContext(anulado.mensaje).toBeTrue();
+      expect(liq('L1').valoresFinancieros).toEqual({
+        total: 1000, totalCompensado: 0, totalCobrado: 0, totalAjustado: 0, saldo: 1000,
+      });
+      expect((leer('movimientosFin', idMov) as MovimientoFin).estado).toBe('anulado');
+    });
   });
 });
