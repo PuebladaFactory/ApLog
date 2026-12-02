@@ -32,7 +32,10 @@ Todo se hizo y probó en demo. Diseño y decisiones E1–E8: doc de proyecto
 - `DocumentoTabular`: título, subtítulos, identificador, marca + leyenda,
   columnas tipadas (`tipo`, `ancho` para el Excel, `alineacion` opcional),
   filas con valores CRUDOS, `columnaTotal` (para las fórmulas del Excel), pie
-  (subtotal / ajuste / total) y notas.
+  (`LineaPieDoc[]`) y notas. `LineaPieDoc['tipo']` tiene tres valores:
+  `'subtotal'`, `'ajuste'` y `'total'`. El pie termina en el Total: no hay
+  línea posterior (la compensación y el neto los retiró el frente
+  compensaciones fuera de las liquidaciones).
 - Librerías con `await import(...)`. El chunk aparte recién se concretó al
   retirar los servicios viejos (frente Informes): hasta entonces los
   importaban en forma estática y el bundle no cambiaba.
@@ -65,8 +68,11 @@ Todo se hizo y probó en demo. Diseño y decisiones E1–E8: doc de proyecto
   todas las páginas; Quincena centrada.
 - Excel (para corregir a mano): montos como números con formato moneda,
   fechas como fechas (Date UTC); pie con FÓRMULAS (Subtotal = SUMA de la
-  columna de monto; Total = Subtotal + ajustes) con el resultado
-  precalculado; total por fila como VALOR (no siempre es la suma visible);
+  columna de monto; Total = `celdaSubtotal + celdasAjuste`, las celdas del
+  Subtotal y de cada ajuste, o la SUMA de la columna si no hay Subtotal;
+  `ExcelTabularService`, armado del pie) con el resultado precalculado. **Esa
+  cadena de fórmulas no tiene red automática:** ver "Deuda abierta"; total
+  por fila como VALOR (no siempre es la suma visible);
   sin "Tabla de Excel"; encabezado inmovilizado; A4 ajustado al ancho con el
   encabezado repetido al imprimir.
 - Fechas 'YYYY-MM-DD' formateadas sin pasar por `Date` (huso horario).
@@ -316,6 +322,16 @@ la fachada inyecta los DOS renderers, porque los cargan con `import()`. El chunk
 `operaciones` sube de 200,00 a 214,17 kB (el código nuevo) y el inicial sigue en 1,53 MB.
 
 ## Deuda abierta — tras el frente Informes Excel/PDF
+- **La cadena de fórmulas de `ExcelTabularService` no tiene red automática.** Ningún
+  spec usa el renderer: ni el `SUM` del Subtotal, ni la suma del Total
+  (`celdaSubtotal + celdasAjuste`), ni la Tabla de Excel real con su `SUBTOTAL(109, …)`.
+  Y lo usa **todo informe tabular de la app**, no sólo la liquidación. Descubierta por
+  mutación en el frente compensaciones fuera de las liquidaciones (B4a): quitarle
+  `celdasAjuste` a la fórmula del Total no hace fallar ningún test. Hoy la única
+  verificación es abrir el archivo descargado y comprobar que la celda del Total es una
+  fórmula y que recalcula al cambiar un ajuste. Escribirle un spec es trabajo propio: el
+  arnés en Node de "Verificación de cada bloque" genera y relee el .xlsx, pero es de
+  verificación manual, no un spec de `test:ci`.
 - ~~**Etiqueta "Municipio Operativa"** en los listados de Clientes y Proveedores~~ —
   CORREGIDA a "Municipio Operativo" en un fix posterior al cierre del frente. Las otras
   tres etiquetas del par Operativa (Dirección, Localidad, Provincia) ya concordaban, y

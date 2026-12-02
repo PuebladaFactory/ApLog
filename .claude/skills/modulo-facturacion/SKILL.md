@@ -49,8 +49,15 @@ proyecto `claude/diseno-facturacion-nueva.md`; instrucciones por bloque:
 - `FacturaElectronicaLiq` normalizada: `cuitEmisor`, `cuitReceptor`
   (strings), `puntoVenta`/`tipoComprobante`/`numero` (number), `cae`,
   `fecha` ('YYYY-MM-DD'), `importe`, `qrData`, `origen: 'qr'|'manual'` (hoy
-  solo 'qr'), `validacion {importeOk, cuitOk}`, `vinculadaPor`,
-  `fechaVinculacion`.
+  solo 'qr'), `validacion {importeOk, cuitOk}` (sin `base`: hay una sola,
+  el `total`), `vinculadaPor`, `fechaVinculacion`.
+- **El InformeLiq es pre-fiscal, con un solo importe** (`valores.total`), que
+  es la base imponible: los InformeLiq son todos sin IVA, y el IVA se resuelve
+  del lado de la factura, donde está la razón social. Es lo que hace posible
+  el frente futuro de vincular **más de una factura** a una liquidación, con
+  razones sociales distintas (una A y una C): un importe que ya trajera el IVA
+  de una de las dos no se podría repartir. No hay `neto` en la liquidación
+  (skill `modulo-liquidacion`, "Modelo").
 - `facturaUrl` = PATH del PDF en Storage (`facturas/{idInfLiq}/{timestamp}_{nombre}`),
   NO la URL de descarga: la URL de `getDownloadURL` lleva un token permanente
   que saltea las reglas. Se resuelve al abrir (`InformeLiqService.obtenerUrlFactura`
@@ -85,8 +92,8 @@ proyecto `claude/diseno-facturacion-nueva.md`; instrucciones por bloque:
   (en vivo, una igualdad, sin índice), `consultarPorPeriodo(estados, desde, hasta)`
   (`DbFirestoreService.consultarPorInYRango`), `obtenerFacturaVinculada(clave)`.
 - Util puro `shared/utils/factura-electronica.util.ts`: `decodificarQrAfip`,
-  `validarFacturaContraInforme` (importe vs `valores.total` ±0,01 — el total
-  ya incluye IVA; CUIT receptor si es cliente, emisor si es chofer/proveedor),
+  `validarFacturaContraInforme` (importe vs `valores.total` ±0,01, **única
+  base**; CUIT receptor si es cliente, emisor si es chofer/proveedor),
   `facturaDesdeQr`, `claveComprobante`/`claveComprobanteQr`,
   `descripcionTipoComprobante`, `numeroComprobante`,
   `fechaComprobanteLegible`, `listarDiscrepancias`.
@@ -187,7 +194,7 @@ anulado: en el tipo, RESERVADO. Ningún flujo lo escribe.
 | Estado | Qué significa | Qué se puede hacer |
 |---|---|---|
 | `borrador` | Liquidación armada, sin número. Sus InformeOp en 'proforma' con `idInfLiq` | `editarDatos`, `editarInformeOp`, emitir, eliminar |
-| `emitido` | Emitida, con número. Sus InformeOp en 'liquidado'. Compensaciones aplicadas | `editarDatos` (incluye compensaciones), `editarInformeOp`, vincular factura, revertir |
+| `emitido` | Emitida, con número. Sus InformeOp en 'liquidado'. Sin nada de Finanzas imputado | `editarDatos`, `editarInformeOp`, vincular factura, revertir |
 | `facturado` | Factura electrónica vinculada. **Única puerta de Finanzas**: cobros, pagos y ajustes se imputan y se anulan sólo acá | Desvincular la factura. Desde Finanzas: imputar o anular movimientos |
 | `revertido` | Registro histórico; sus InformeOp volvieron a 'activo' (re-liquidables) | Nada: sin transición de salida |
 | `anulado` | Reservado (también el campo `anulacion`) | — |
@@ -196,33 +203,31 @@ anulado: en el tipo, RESERVADO. Ningún flujo lo escribe.
 
 | Transición | Método | La habilita | La impide |
 |---|---|---|---|
-| (nuevo) → `borrador` | `crearBorrador` (→ `crearNuevo`) | InformeOp 'activo' de una entidad y un período | Selección vacía, más de `MAX_INFORMES_OP`, repetidos, período inválido; InformeOp no 'activo', bloqueado por proforma de la contraparte, de otro tipo/entidad, fuera del período u op repetida |
-| (nuevo) → `emitido` | `emitir` (→ `crearNuevo`) | Ídem + compensaciones válidas | Lo anterior; fecha de emisión inválida, anterior al fin del período o posterior a hoy; movimiento a compensar posterior a la emisión; neto negativo (`errorNeto`); compensación inválida (`armarCompensaciones`: movimiento inexistente, anulado, ajuste, de otra entidad o sin disponible) |
-| `borrador` → `emitido` | `emitirBorrador` | 'borrador' y sus InformeOp en 'proforma' apuntando a él | Otro estado; InformeOp inconsistentes; compensaciones que ya no valen (se revalidan); neto negativo. Sin chequeos de cobrado/ajustado (en borrador son 0 por construcción) |
+| (nuevo) → `borrador` | `crearBorrador` (→ `crearNuevo`) | InformeOp 'activo' de una entidad y un período | Selección vacía, más de `MAX_INFORMES_OP`, repetidos, período inválido; InformeOp no 'activo', bloqueado por proforma de la contraparte, de otro tipo/entidad, fuera del período u op repetida; total negativo (`errorTotalLiq`) |
+| (nuevo) → `emitido` | `emitir` (→ `crearNuevo`) | Ídem | Lo anterior; fecha de emisión inválida, anterior al fin del período o posterior a hoy; total negativo (`errorTotalLiq`) |
+| `borrador` → `emitido` | `emitirBorrador` | 'borrador' y sus InformeOp en 'proforma' apuntando a él | Otro estado; InformeOp inconsistentes; total negativo (`errorTotalLiq`). Sin chequeos de cobrado/ajustado (en borrador son 0 por construcción) |
 | `borrador` → (borrado) | `eliminarBorrador` | 'borrador' | Otro estado; InformeOp inconsistentes; operación inexistente |
-| `borrador`/`emitido` → igual | `editarDatos`, `editarInformeOp` | 'borrador' o 'emitido' | Otro estado; neto negativo. Recalculan total y saldo sin pisar lo imputado. `editarInformeOp` NO es transaccional (`commitBatch` con lecturas previas) |
+| `borrador`/`emitido` → igual | `editarDatos`, `editarInformeOp` | 'borrador' o 'emitido' | Otro estado; total negativo (`errorTotalLiq`). Recalculan total y saldo sin pisar lo imputado. `editarInformeOp` NO es transaccional (`commitBatch` con lecturas previas) |
 | `emitido` → `facturado` | `vincularFactura` | 'emitido'; comprobante libre | Otro estado; comprobante ya vinculado (`facturasVinculadas`). Sin chequeos financieros |
 | `facturado` → `emitido` | `desvincularFactura` | 'facturado', motivo | `totalCobrado !== 0`; `totalAjustado !== 0` ("anulalos antes de desvincular la factura"); facturado sin `factura` (inconsistencia) |
-| `emitido` → `revertido` | `revertirEmitido` | 'emitido', motivo, InformeOp 'liquidado' apuntando a él | `totalCobrado !== 0`; `totalAjustado !== 0` (**defensiva**, ver abajo); InformeOp inconsistentes; movimiento compensado inexistente |
+| `emitido` → `revertido` | `revertirEmitido` | 'emitido', motivo, InformeOp 'liquidado' apuntando a él | `totalCobrado !== 0`; `totalAjustado !== 0` (**defensiva**, ver abajo); InformeOp inconsistentes |
 
 `revertirEmitido` escribe en el informe `estado: 'revertido'`, `reversion` y los valores
 financieros post-reversión (`InformeLiqFactoryService.valoresFinancierosRevertido`, con
-`estadoFinanciero` recalculado), y libera cada compensación en su movimiento
-(`quitarCompensacion`). Valores financieros de un revertido:
+`estadoFinanciero` recalculado). No toca ningún movimiento de Finanzas: un emitido no tiene
+nada imputado. Valores financieros de un revertido:
 
 | Campo | Valor | Por qué |
 |---|---|---|
 | `total` | sin cambio | Hecho histórico: el informe tuvo ese importe |
-| `totalCompensado` | 0 | Las compensaciones se liberaron; si quedara, la misma compensación contaría dos veces (en el revertido y en la liquidación donde se vuelva a usar) |
 | `totalCobrado` | 0 (ya lo era) | La reversión lo exige |
 | `totalAjustado` | 0 (ya lo era) | La reversión lo exige (guarda defensiva) |
-| `saldo` | = `total` | Sale de la invariante (`saldoDe`). Que no se deba nada lo dice el estado: los lectores fuerzan el saldo a 0 fuera de emitido/facturado |
+| `saldo` | = `total` | Sale de la invariante (`saldoDe`: `total − totalCobrado − totalAjustado`). Que no se deba nada lo dice el estado: los lectores fuerzan el saldo a 0 fuera de emitido/facturado |
 
-`compensaciones` y `valores.totalCompensaciones`/`neto` NO se tocan: son la composición del
-documento tal como se emitió (historia). Ningún lector necesita los valores financieros
-previos a la reversión: `informesLiqSnapshots` guarda sólo los InformeOp, y el diff del log
-REVERTIR conserva los anteriores. Datos revertidos antes de este cambio conservan su
-`totalCompensado` viejo (sólo uno en demo, sin compensaciones).
+`valores` y `descuentos` NO se tocan: son la composición del documento tal como se emitió
+(historia). Ningún lector necesita los valores financieros previos a la reversión:
+`informesLiqSnapshots` guarda sólo los InformeOp, y el diff del log REVERTIR conserva los
+anteriores.
 
 Totales: sólo emitido y facturado aportan cifras (`informeLiqAportaATotales`,
 `cuenta-entidad.util`, Record exhaustivo por estado: un estado nuevo no compila hasta
@@ -237,10 +242,16 @@ dispara transiciones.
 
 | Gesto | Estado del informe exigido | Acumulado |
 |---|---|---|
-| Cobro / pago imputado (`registrar`, `imputarSaldo`) | 'facturado' (`validarDocumentoImputable`) | `totalCobrado` + |
+| Cobro / pago imputado (`registrar`) | 'facturado' (`validarDocumentoImputable`) | `totalCobrado` + |
+| Imputación de un saldo sin imputar: anticipo, préstamo o saldo a favor (`imputarSaldo`, origen 'saldo') | 'facturado' (`validarDocumentoImputable`) | `totalCobrado` + |
 | Ajuste (`registrarAjuste`, "Cerrar diferencia") | 'facturado' (`validarDocumentoImputable`) | `totalAjustado` + |
 | Anulación de un movimiento (`anular`) | 'facturado' | el del tipo − |
-| Compensación (la aplica Liquidación) | 'emitido' (al emitir o editar); se libera al revertir | `totalCompensado` |
+
+Eso es todo lo que Finanzas hace sobre un informe: cobrar, pagar, imputar un saldo y ajustar,
+siempre sobre 'facturado'. Liquidación no aplica nada de Finanzas: la compensación de
+anticipos al emitir la retiró el frente compensaciones fuera de las liquidaciones
+(`docs/disenos/compensaciones-fuera-de-liquidacion.md`), y un anticipo se aplica con
+`imputarSaldo` cuando se paga la factura.
 
 `totalAjustado` es un acumulado vivo: la suma de los ajustes VIGENTES imputados (nace en 0,
 sube con `registrarAjuste`, baja con `anular`). De ahí el invariante: **un emitido no puede
@@ -253,6 +264,17 @@ sale nada). Ver "El ajuste atrapado" en la skill `modulo-finanzas`.
 ## Deuda abierta — Facturación (camino InformeLiqNuevo)
 - ~~Excel/PDF en Emitidos/Facturados/Revertidos + vistas previas~~ —
   RESUELTO en el Frente Excel/PDF (Septiembre 2026).
+- **Toda factura A se vincula con `importeOk` en falso** — precondición del frente
+  de factura A/C y razones sociales. `validarFacturaContraInforme` compara
+  `qr.importe` contra `liq.valores.total`, y el `importe` del QR de AFIP es el
+  **importe total del comprobante**: en una factura A trae el IVA, mientras que
+  el `total` del informe es la base imponible (CF-3, los InformeLiq son sin IVA).
+  No bloquea: por D8 vincular con discrepancia está permitido, con confirmación,
+  y queda registrado. Lo que se rompe es la utilidad de la señal, que queda en
+  falso siempre justo en el caso que debería detectar. **No es una regresión**
+  (antes la validación aceptaba `total` o `neto`, y ninguno era base + IVA), pero
+  CF-3 lo vuelve explícito, y es lo primero que ese frente tiene que resolver.
+  Detalle: `docs/disenos/compensaciones-fuera-de-liquidacion.md` §9.
 - Carga manual de la factura cuando el QR no se puede leer (D9;
   `origen: 'manual'` ya previsto en el tipo).
 - ~~Cascada de Finanzas sobre InformeLiqNuevo~~ — RESUELTO en el Frente

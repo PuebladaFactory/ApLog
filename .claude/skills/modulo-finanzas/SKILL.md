@@ -12,17 +12,27 @@ necesitaba "reparar", log fuera de la transacción), retirado en F9. Todo se
 hizo y probó en demo. Diseño y decisiones F1–F73: doc de proyecto
 `claude/diseno-finanzas.md`; instrucciones
 `claude/instruccion-f0…f9-finanzas.md` (+ `f4b`, `f5a…f5d`, `f6a`, `f6b`,
-`f7a`, `f7b`, `f8a`, `f8a1`, `f8b`, `f8c`, `f8c1`), `fc1a`, `fc1b`, `fc2`
-y `g1…g4b`.
+`f7a`, `f7b`, `f8a`, `f8a1`, `f8b`, `f8c`, `f8c1`) y `g1…g4b`. La
+compensación de anticipos dentro de la liquidación (FC1 / FC1b / FC2 de ese
+diseño) la retiró el frente compensaciones fuera de las liquidaciones
+(2026-12, `docs/disenos/compensaciones-fuera-de-liquidacion.md`): ver
+"Anticipos y préstamos", abajo.
 
 ### Modelo
 - Saldos EN EL INFORME (F2): `InformeLiqNuevo.valoresFinancieros`
-  `{ total, totalCompensado, totalCobrado, totalAjustado, saldo }` y
+  `{ total, totalCobrado, totalAjustado, saldo }` y
   `estadoFinanciero` ('pendiente' | 'parcial' | 'cobrado' | 'incobrable';
   para chofer/proveedor 'cobrado' significa pagado). No hay agregado por
   entidad: las cuentas se calculan al consultar sobre los informes abiertos
   (emitidos + facturados con saldo), los comprobantes externos vigentes con
   saldo (B6) y los movimientos con `sinImputar > 0`.
+- **Invariante del saldo:** `saldo = total − totalCobrado − totalAjustado`
+  (`finanzas.util`). `AcumuladoFinanciero` tiene dos valores,
+  `'totalCobrado'` y `'totalAjustado'`: son los únicos acumulados que un
+  movimiento mueve sobre un informe. **Está escrito dos veces** —`saldoDe` y
+  `aplicarImporte`, que no llama a `saldoDe`— y cada copia tiene sus propios
+  tests con cobrado y ajustado distintos de cero; consolidarlas es deuda
+  (`CLAUDE.md`, "Deuda abierta").
 - `movimientosFin` (`interfaces/movimiento-fin.ts`): `tipo` cobro | pago |
   ajuste, número `RC-000001` / `OPG-000001` / `AJ-000001`
   (`NumeradorService.leerProximoNumeroMovimientoFin`, dentro de la
@@ -36,9 +46,9 @@ y `g1…g4b`.
 - **`idsDocumentos` se retiró en B6** (de la interfaz y de los cinco
   constructores): no tenía ningún lector en `src`, `functions`, los índices ni
   las reglas. **Los movimientos anteriores a B6 lo traen en Firestore y no hay
-  que creerle:** las escrituras parciales posteriores (imputar saldo,
-  compensar, quitar una compensación o un espejo) ya no lo actualizan, así que
-  puede no coincidir con sus `imputaciones`. Nada en el código sabe que existe.
+  que creerle:** las escrituras parciales posteriores (imputar saldo, quitar
+  un espejo) ya no lo actualizan, así que puede no coincidir con sus
+  `imputaciones`. Nada en el código sabe que existe.
 - **Contraparte y sentido** (frente comprobantes y pagos a proveedores
   externos, B1 y B5a; spec `docs/disenos/comprobantes-y-pagos-a-proveedores-externos.md`,
   PE-4, PE-5, PE-6 y PE-16):
@@ -101,8 +111,6 @@ y `g1…g4b`.
       B6**.
     - `ETIQUETA_TIPO_ENTIDAD` (exportacion-finanzas.util) suma 'Proveedor
       externo': lo exige el `Record`.
-    - `FinanzasConsultaService.obtenerCompensables` recibe un `TipoEntidadLiq`
-      (§10.4): un compensable es un anticipo que se aplica a una liquidación.
   - **Reparto exhaustivo de documentos:** lo que despacha comportamiento según
     `TipoDocumentoImputable` es un reparto con chequeo `never`
     (`repartirReversiones`, que usa `MovimientoFinService.anular`): si la
@@ -121,10 +129,14 @@ y `g1…g4b`.
     reparto para filtrar (el conteo de comprobantes del Swal de anular).
 - Imputación con documento generalizado (§9.3):
   `documento: { tipo: 'informeLiq' | 'comprobanteExterno' | 'movimientoFin', id }` y `origen`
-  'directa' | 'saldo' | 'compensacion' | 'cierre' | 'devolucion'. Cierres y
-  devoluciones de un saldo sin imputar imputan al movimiento original, que
-  recibe una imputación ESPEJO ('cierre' / 'devolucion') para que su
-  `sinImputar` cierre sin tocar a los consumidores.
+  (`OrigenImputacionFin`, cuatro miembros) 'directa' | 'saldo' | 'cierre' |
+  'devolucion'. Cierres y devoluciones de un saldo sin imputar imputan al
+  movimiento original, que recibe una imputación ESPEJO ('cierre' /
+  'devolucion') para que su `sinImputar` cierre sin tocar a los consumidores.
+  Sobre un `informeLiq` sólo caen 'directa' y 'saldo', y las dos van a
+  `totalCobrado`. Un origen que no figura en `ETIQUETA_ORIGEN_IMPUTACION`
+  (dato legado) se muestra con una etiqueta genérica, en el detalle del
+  movimiento y en el Recibo.
   **La identidad de un documento imputado es tipo + id** (`mismoDocumento`,
   movimiento-fin.util; nada compara `documento.id` solo).
 - **Cuentas con comprobantes externos** (B6; spec §10.5). El lado se resuelve
@@ -241,6 +253,10 @@ y `g1…g4b`.
     a B6. Lo compara `cuentas-finanzas.util.spec.ts`, en "Cuentas — no
     regresión para clientes y choferes". Es la prueba de que generalizar las
     cuentas a los comprobantes externos no movió nada de lo que ya existía.
+    Su última recaptura deliberada fue la del frente compensaciones fuera de
+    las liquidaciones (B4b): salieron la columna "Compensado", la línea
+    informativa del Mayor, la nota del pie del Mayor y el texto viejo de la
+    alerta, y nada más. Ningún caso del fixture tiene compensaciones.
   - **Qué cubre:** `armarCuentas` campo por campo (lado, totales, tramos, +60,
     vencido, críticas, promedio); `estadoCuenta` y `marcaCriticas`; los libros
     de Cuentas y de Antigüedad de los dos lados; las alertas del Resumen; y
@@ -267,14 +283,23 @@ y `g1…g4b`.
   - Cambiar los fixtures también cambia la foto: hacerlo con un código que se
     sepa correcto, regenerar y revisar que lo único que cambió sea lo que el
     fixture nuevo agrega.
-- Compensaciones en la liquidación (FC1/FC2): `InformeLiqNuevo.compensaciones`
-  (cada línea apunta a un movimiento con saldo de la misma entidad),
-  `valores.totalCompensaciones` y `valores.neto` (opcionales: docs viejos
-  se leen con `compensacionesDe` / `netoDe`). En borrador son una propuesta
-  (se validan sin reservar); al emitir se APLICAN (imputación
-  'compensacion' en el movimiento, en la transacción de emitir); en un
-  emitido se editan en transacción; al revertir se liberan. Neto ≥ 0. La
-  factura se valida contra el total o el neto (`factura.validacion.base`).
+- **Anticipos y préstamos.** Un pago (o cobro) con `concepto` 'anticipo' o
+  'prestamo' nace sin imputar: `sinImputar` = su total. **Se aplica con
+  *Imputar saldo*** (`imputarSaldo`, modal `ImputarSaldoComponent`, `origen:
+  'saldo'`, suma a `totalCobrado`) **sobre un informe en 'facturado'**, cuando
+  se paga la factura. Es el único camino: no hay compensación dentro de la
+  liquidación (la retiró el frente compensaciones fuera de las
+  liquidaciones). La liquidación se emite y se factura por su `total`, y
+  entre la emisión y el pago la entidad tiene a la vez una liquidación
+  abierta por el total y el anticipo como saldo a favor: es correcto.
+  `validarDocumentoImputable` sigue exigiendo 'facturado' y **no hay que
+  relajarlo** para aplicar un anticipo antes: de esa exigencia depende el
+  invariante "un emitido no puede tener ajustes" (skill
+  `modulo-facturacion`). No existen `obtenerCompensables` ni
+  `CompensableFin`. El aviso F23 del modal de ajustes de la liquidación
+  (`AjustesLiqComponent.pareceAdelanto`) avisa sin bloquear cuando un ajuste
+  dice *adelanto*, *anticipo* o *préstamo*: cargado como ajuste, el anticipo
+  se descontaría dos veces (baja el total y sigue vivo sin imputar).
 - `configuracion/empresa` (`DatosEmpresa`, uno por proyecto): razón social,
   CUIT (dígito verificador), condición de IVA, IIBB, inicio de actividades,
   domicilio, contacto. `ConfiguracionEmpresaService` (lectura con caché,
@@ -608,8 +633,8 @@ y `g1…g4b`.
 | Gesto | Qué hace | Log |
 |---|---|---|
 | `registrar` | Cobro (cliente) o pago (chofer/proveedor); a un proveedor externo, cualquiera de los dos (B5b): numerador + documentos imputados (InformeLiq **facturados**: `totalCobrado`; comprobantes externos vigentes: `totalPagado`) + movimiento; anticipo/préstamo sin imputar | COBRAR / PAGAR |
-| `anular(id, motivo)` | Devuelve lo imputado a cada informe (`totalCobrado` / `totalAjustado`) y a cada comprobante externo (`totalPagado` / `totalAjustado`, B5a) y quita espejos; bloqueado si el movimiento tiene compensaciones aplicadas o espejos | ANULAR |
-| `imputarSaldo` | Aplica `sinImputar` a documentos abiertos de la entidad: informes facturados o comprobantes externos (origen 'saldo') | IMPUTAR |
+| `anular(id, motivo)` | Devuelve lo imputado a cada informe (`totalCobrado` / `totalAjustado`) y a cada comprobante externo (`totalPagado` / `totalAjustado`, B5a) y quita espejos; bloqueado si el movimiento ya está anulado o tiene espejos (`validarAnulable`, ver abajo) | ANULAR |
+| `imputarSaldo` | Aplica `sinImputar` a documentos abiertos de la entidad: informes facturados o comprobantes externos (origen 'saldo'). Es el camino de un anticipo o préstamo hacia la liquidación. Fecha la imputación con el día de hoy (`new Date()`), sin parámetro de fecha a propósito | IMPUTAR |
 | `registrarAjuste` | AJ sobre documentos abiertos: incobrable (sólo del lado que cobra y sobre un documento ingreso, saldo completo → 'incobrable'), bonificación, redondeo (≤ $ 1.000, acción rápida "Cerrar diferencia"), otro (con observación) | AJUSTAR |
 | `cerrarSaldo` / `registrarDevolucion` | Saldo sin imputar que no se va a aplicar: AJ (incobrable / redondeo / otro) o devolución en sentido inverso (OPG a un cliente, RC de un chofer/proveedor) | AJUSTAR / PAGAR / COBRAR |
 | Recibo / Orden de pago | PDF (`ReciboPdfService`, jsPDF): datos de la empresa, monto en letras, medios, aplicado a, saldo a cuenta, firma, marca ANULADO | REIMPRIMIR |
@@ -622,11 +647,27 @@ InformeLiq** (`validarDocumentoImputable`, dentro de la transacción) y también
 transiciones y el invariante "un emitido no puede tener ajustes": skill `modulo-facturacion`,
 "Máquina de estados del InformeLiq".
 
+**`validarAnulable` tiene dos ramas:** el estado (un movimiento anulado no se vuelve a anular)
+y F7b (si su saldo se cerró o se devolvió con otro movimiento, primero se anula ese). Tenía una
+tercera, que rechazaba anular un movimiento compensado en una liquidación, y se retiró con la
+compensación. **Por qué se pudo retirar:** `reversionesDe` agrupa las imputaciones por
+documento (`mismoDocumento`, tipo + id) y devuelve un solo importe, **sin distinguir el
+origen**; el acumulado al que se resta sale del tipo del movimiento. Los demás orígenes
+quedan discriminados por el tipo de documento ('cierre' y 'devolucion' apuntan a un
+`movimientoFin` y salen por su rama de `repartirReversiones`), así que la compensación era el
+único caso en que una imputación de un cobro o un pago sobre un `informeLiq` alimentaba un
+acumulado distinto de `totalCobrado`. Sin ella, `reversionesDe` es correcta por construcción.
+**No hay que agregarle discriminación por origen:** no hace falta, y si algún día un origen
+nuevo sobre `informeLiq` alimentara otro acumulado, lo que corresponde es volver a mirar este
+razonamiento, no parchear la agrupación de antemano. Lo fija un test de `anular` de punta a
+punta en `movimiento-fin.service.spec.ts` (anular un anticipo imputado con origen 'saldo' resta
+de `totalCobrado`).
+
 ### Consultas y pantallas (`raiz/finanzas-nueva/`, ruta `finanzas`, dev/admin/demo; lazy, fuera de RaizModule)
 - `FinanzasConsultaService`: informes abiertos, comprobantes externos abiertos
   (B6) y movimientos con saldo en vivo, movimientos por rango de `fecha`,
   cuenta de una entidad, facturados
-  por `factura.fecha`, compensables; filtros de cada pestaña recordados en
+  por `factura.fecha`; filtros de cada pestaña recordados en
   la sesión. Índice compuesto `informesLiq (estado, estadoFinanciero)`.
 - Utils puros en `shared/utils/`: `finanzas.util` (redondeo con tolerancia,
   `estadoFinancieroDe`, FIFO, tramos; los días van con `diasEntre` /
@@ -636,7 +677,7 @@ transiciones y el invariante "un emitido no puede tener ajustes": skill `modulo-
   favor, tramos, días promedio ponderados por saldo, estado; el lado de la
   cuenta y los umbrales por documento, B6),
   `cuenta-entidad.util` (comprobantes, comprobantes externos, Mayor, historia),
-  `resumen-finanzas.util`, `compensacion.util`, `exportacion-finanzas.util`,
+  `resumen-finanzas.util`, `exportacion-finanzas.util`,
   `recibo-movimiento.util`, `numero-letras.util`, `datos-empresa.util`,
   `comprobante-externo.util` (invariante, unicidad, guardas) y
   `comprobante-externo-form.util` (la pantalla de comprobantes externos).
@@ -648,12 +689,22 @@ transiciones y el invariante "un emitido no puede tener ajustes": skill `modulo-
   crítica) · **Movimientos** (rango + filtros; tarjetas Cobros · Pagos ·
   Devoluciones · Sin imputar · Anulados) · **Proveedores externos** y
   **Comprobantes externos** (ver arriba, en "Modelo").
+- **Alerta "Anticipos sin imputar (+60 días)"** (`armarAlertas`,
+  `resumen-finanzas.util`): pagos vigentes con concepto distinto de 'normal' y
+  `sinImputar > 0` con más de `DIAS_ALERTA_ANTICIPO` días. **El umbral quedó
+  en 60 a propósito** aunque la latencia natural del anticipo creció (ahora
+  espera liquidación → factura → pago, no sólo la emisión): es esperable que
+  la alerta dispare más seguido, y moverlo sin datos sería adivinar. Se revisa
+  con datos (CF-11 de la spec del frente compensaciones).
 - Cuenta de la entidad: `finanzas/cuenta/:tipo/:id` (`?origen=` para
-  volver a la pestaña de origen): tarjetas, comprobantes, movimientos,
+  volver a la pestaña de origen): tarjetas, comprobantes (total, cobrado,
+  ajustado, saldo: sin columna "Compensado"), movimientos,
   Mayor (liquidación al DEBE con su fecha de emisión; cobros/pagos al HABER;
-  cierres y devoluciones al DEBE; compensaciones informativas sin efecto en
-  el saldo; saldo final = saldo de la cuenta; desde B6, orientado al lado de
-  la cuenta) e historia de un comprobante. Para un proveedor externo, ver
+  cierres y devoluciones al DEBE; saldo final = saldo de la cuenta; desde B6,
+  orientado al lado de la cuenta; todas sus líneas mueven el saldo: no hay
+  líneas informativas) e historia de un comprobante. Dentro del mismo día el
+  Mayor ordena primero los documentos y después los movimientos (`orden` de
+  `armarMayor`); ese orden no tiene test (ver "Deuda abierta"). Para un proveedor externo, ver
   "Cuentas con comprobantes externos".
   El nombre de la entidad es un enlace a la cuenta en 5 pestañas (Resumen,
   Cuentas, Antigüedad, Movimientos y Proveedores externos) y en el detalle del
@@ -661,8 +712,7 @@ transiciones y el invariante "un emitido no puede tener ajustes": skill `modulo-
   son dos columnas, nombre comercial y razón social, con el mismo destino y el
   origen `'proveedores-externos'` para volver.
 - Modales: registrar movimiento, detalle, imputar saldo, registrar ajuste,
-  cerrar / devolver saldo, historia; compensaciones de la liquidación
-  (`shared/modales/compensaciones-liq`). Importes con `appMonto` +
+  cerrar / devolver saldo, historia. Importes con `appMonto` +
   `inputmode="decimal"`; tablas de entidades por razón social A→Z,
   historiales por fecha descendente.
 - Permisos: `finanzas.ver` / `agregar` / `editar` / `anular` /
@@ -706,19 +756,37 @@ propósito** (decisión de B8; no "arreglarlo"):
 ### Generadores de demo (`/migracion`, solo demo + rol dev)
 - **Generador de circuito** (`GeneradorCircuitoService`): sobre los
   InformeOp activos de un rango, liquida con `InformeLiqService` y vincula
-  facturas de prueba (PDF + QR AFIP sintético) con `vincularFactura` real;
-  compensa saldos de choferes/proveedores y factura por el neto. Fechas
+  facturas de prueba (PDF + QR AFIP sintético) con `vincularFactura` real.
+  **Liquida y factura por el total**: no toca los anticipos ni los movimientos
+  (no paga; el que paga es el generador de cobros). Fechas
   realistas (G4): emisión = fin del período + 1–15 días
   (`DatosLiquidacion.fechaEmision`, validada: fin del período ≤ fecha ≤ hoy;
   la UI no la manda), factura = emisión + 0–10 días; lo que caería después
   de hoy no se liquida / no se factura; ejecución cronológica (borradores al
-  final); compensa solo saldos con fecha ≤ emisión; CUIT de la empresa
-  desde Datos de la empresa.
+  final); CUIT de la empresa desde Datos de la empresa.
 - **Generador de cobros y pagos** (`GeneradorCobrosService`), dos modos:
   Anticipos (ANTES del circuito: por chofer/proveedor y mes, día 5–25,
-  10–25 % del total del mes) y Cobros y pagos (DESPUÉS: clientes a 30–60
-  días con atrasados, morosos, parciales, retención IIBB y saldo a favor;
-  choferes/proveedores a 2–10 días de su factura).
+  10–25 % del total del mes; quedan sin imputar) y Cobros y pagos (DESPUÉS:
+  clientes a 30–60 días con atrasados, morosos, parciales, retención IIBB y
+  saldo a favor; choferes/proveedores a 2–10 días de su factura).
+  **Antes de cobrar o pagar una factura, el modo Cobros y pagos imputa los
+  anticipos de esa entidad** con `imputarSaldo`, del más viejo al más nuevo
+  (fecha, después número), por el menor entre lo disponible y el saldo, y
+  cobra o paga el resto (si no queda resto, no registra movimiento). Tres
+  reglas:
+  - sólo anticipos con **fecha ≤ la del cobro o pago** planeado (uno
+    posterior sería plata que todavía no existía);
+  - sólo **concepto 'anticipo' o 'prestamo'** (el saldo a favor 'normal' de
+    un cliente no se toca);
+  - sólo sobre una **factura que se salda en esa corrida** (una morosa,
+    pendiente o con fecha futura no imputa).
+
+  El plan lleva las imputaciones aparte (`PlanCobros.imputaciones`) y
+  `ejecutar` las aplica **antes** que los movimientos, que están planeados
+  por el saldo que ellas dejan. El panel muestra cuántas imputaciones y por
+  cuánto (`imputacionesAnticipo`, `totalImputadoAnticipos`; `imputados` en el
+  resultado y en el lote). La imputación queda fechada hoy: ver la deuda de
+  la skill `herramientas-demo`. Ningún test recorre el generador.
 - Regenerar demo: Limpieza → Operaciones → Cobros (Anticipos) → Circuito →
   Cobros (Cobros y pagos). No son idempotentes. Lotes en
   `generacionesPrueba`.
@@ -761,8 +829,12 @@ sus mapeos en `firestore.rules` (ver "Deuda — Finanzas").
      importador desde Excel en `/migracion`. Conciliar saldos por entidad
      con la empresa.
   5. Ajustes "Adelanto / Anticipo / Préstamo" ya cargados como `descuentos`
-     en liquidaciones de Vantruck (F32): quedan como historia o se
-     convierten en compensaciones contra un anticipo de apertura.
+     en liquidaciones de Vantruck (F32): esas liquidaciones **ya tienen el
+     anticipo neteado dentro de su total**. Si la apertura carga esos
+     anticipos otra vez como movimientos con `sinImputar`, se descuentan dos
+     veces. Qué hacer con ellos se decide al diseñar la apertura: skill
+     `migracion-vantruck`, "Restricción — los anticipos ya neteados en las
+     liquidaciones históricas".
   6. Los proveedores y comprobantes externos tienen su propio checklist en
      la skill `migracion-vantruck` (frente comprobantes y pagos a proveedores
      externos): nacen vacíos y se cargan a mano, sin apertura con ajustes.
@@ -787,6 +859,17 @@ sus mapeos en `firestore.rules` (ver "Deuda — Finanzas").
   `registrarAjuste` — en particular los AJ de 'apertura' de la migración
   (checklist, punto 4). Auditoría:
   `docs/auditorias/reversion-informe-liq-emitido-y-ajustes.md`.
+- **El orden intradía del Mayor no tiene red.** `armarMayor` ordena por
+  fecha y, dentro del día, primero los documentos (liquidación, comprobante)
+  y después los movimientos. Invertir ese `orden` no hace fallar ningún test
+  ni mueve la foto de no regresión, porque **ninguna entidad de
+  `cuentas-finanzas.fixtures.ts` tiene un documento y un movimiento el mismo
+  día**, que es el único caso donde el orden importa. Es un caso real y
+  frecuente (una liquidación emitida y un cobro el mismo día). Se tapa
+  agregando ese caso al fixture, lo que mueve la foto: regenerarla con el
+  procedimiento de "Foto de no regresión de las cuentas" y revisar que lo
+  único que cambie sea lo que el caso agrega. Descubierta por mutación en el
+  frente compensaciones fuera de las liquidaciones (B4b).
 - Las cuentas se calculan en memoria desde los informes abiertos, los
   comprobantes externos con saldo y los movimientos con saldo (sin agregado): si el volumen abierto crece mucho,
   evaluar un agregado por entidad con 'fusionar' + increment.

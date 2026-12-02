@@ -724,13 +724,20 @@ mira, gastado en un campo que nadie lee.
 `anular` (PE-16): la guarda va primero, para que la cosa contra la que guarda no pueda entrar
 sin ella. Por eso es B1b y no parte de B5.
 
-### 10.4 Para revisar en B5 — `obtenerCompensables`
+### 10.4 RESUELTO — `obtenerCompensables`
 
 B1 lo clasificó como `TipoContraparteFin`, junto con los otros dos parámetros de
-`FinanzasConsultaService`. Probablemente esté mal: los compensables son anticipos que se
-aplican a una **liquidación**, y un proveedor externo no tiene liquidación, así que su
-parámetro debería ser `TipoEntidadLiq`. No se cambió en B1 porque no es un no-op y porque
-el frente de compensaciones puede hacer desaparecer la función entera. Revisarlo ahí.
+`FinanzasConsultaService`. Estaba mal: los compensables eran anticipos que se aplicaban a una
+**liquidación**, y un proveedor externo no tiene liquidación, así que su parámetro debía ser
+`TipoEntidadLiq`. No se cambió en B1 porque no era un no-op y porque el frente de compensaciones
+podía hacer desaparecer la función entera.
+
+**Se resolvió dos veces, y la segunda ganó.** En B5a de este frente el parámetro pasó a
+`TipoEntidadLiq`. Y después, en el frente **compensaciones fuera de las liquidaciones** (B3,
+diciembre 2026), **la función se retiró entera** junto con el resto del lado de escritura de las
+compensaciones: su único consumidor era el modal que elegía compensaciones en una liquidación, y
+ese gesto ya no existe. `CompensableFin` tampoco. Diseño:
+`docs/disenos/compensaciones-fuera-de-liquidacion.md` (CF-7).
 
 **El checklist de migración de este frente se escribe en B8, no después.** Si queda para
 cuando llegue el corte, este frente crea deuda nueva justo antes de la migración — que es

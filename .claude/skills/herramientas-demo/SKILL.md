@@ -117,7 +117,29 @@ chofer), `requiereSeleccionManual`. Sobre los métodos públicos de
   restantes: solo Ofidirect (su tarifa Especial no cubre algunas categorías
   de vehículo: dato real, no del generador).
 
+### Regenerar demo completa (con Finanzas)
+Los generadores de Liquidación, Facturación y Finanzas (`GeneradorCircuitoService`,
+`GeneradorCobrosService`) viven en la misma pantalla y se documentan en la skill
+`modulo-finanzas`, "Generadores de demo". El orden de regeneración no es opcional:
+
+1. **Limpieza** de demo.
+2. **Operaciones** (este generador).
+3. **Cobros, modo Anticipos**: crea los anticipos de choferes y proveedores, sin imputar.
+4. **Circuito**: liquida y factura por el total; no toca los anticipos.
+5. **Cobros, modo Cobros y pagos**: antes de cobrar o pagar cada factura, imputa los
+   anticipos de esa entidad con `imputarSaldo` (fecha del anticipo ≤ la del pago, sólo
+   concepto anticipo o préstamo, sólo sobre una factura que se salda en la corrida) y
+   cobra o paga el resto. El panel informa cuántas imputaciones hizo y por cuánto.
+
 ## Deuda abierta — generador de operaciones y datos de demo
+- **La imputación de un anticipo que hace el generador de cobros queda fechada hoy**,
+  no en la fecha del pago que planificó: `MovimientoFinService.imputarSaldo` fecha con
+  `new Date()` y no por parámetro. Sobre historia vieja se ve fuerte: el pago del resto
+  queda fechado meses antes que la imputación que lógicamente lo precede, y el Mayor de
+  la cuenta lo lee al revés. Los acumulados (`totalCobrado`, `sinImputar`, saldos)
+  quedan correctos. **No se le agregó un parámetro de fecha a propósito:** `imputarSaldo`
+  es un camino de escritura de producción, y ese parámetro, llegado a la UI, dejaría
+  retrodatar una imputación real.
 - Eventuales: cliente y chofer se varían ±20% por separado → puede quedar
   pago al chofer mayor que el cobro al cliente. Inofensivo para pruebas; si
   molesta, derivar el valor del chofer del cliente con un margen.

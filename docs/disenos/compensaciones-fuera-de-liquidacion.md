@@ -273,8 +273,23 @@ ejercitaría nunca. El generador tiene que reproducir el flujo real, que es su r
 `GeneradorCobrosService` (modo Anticipos, antes del circuito) no cambia: sigue creando los
 anticipos sin imputar.
 
+**Corrección aplicada en B6a: la reproducción va en `GeneradorCobrosService`, modo `'cobros'`,
+no en el circuito.** El circuito hace operaciones → liquidaciones → facturas y **no paga**; el
+que paga es el generador de cobros. El retiro sí era del circuito, porque el circuito era el que
+compensaba. Cómo quedó: antes de cobrar o pagar una factura, imputa los anticipos de esa entidad
+por el menor entre lo disponible y el saldo, y cobra o paga el resto. Tres reglas, decididas al
+aplicar: sólo anticipos con fecha ≤ la del cobro o pago (aplicar uno posterior sería plata que no
+existía todavía), sólo concepto anticipo o préstamo (el saldo a favor de concepto `'normal'` no
+se toca), y sólo sobre una factura que se salda en esa corrida. **Limitación conocida del dato
+generado:** la imputación queda fechada hoy, porque `imputarSaldo` fecha con `new Date()` y no
+por parámetro. No se le agregó un parámetro de fecha a propósito — es un camino de escritura de
+producción y ese parámetro, llegado a la UI, dejaría retrodatar una imputación real. En una
+corrida sobre historia vieja eso se ve fuerte: el pago del resto queda fechado meses antes que la
+imputación que lógicamente lo precede. Los acumulados quedan correctos; lo que lee al revés es el
+orden del Mayor.
+
 **Esta decisión se parte en dos bloques, y el orden no es opcional.** El retiro va en **B2** y
-la reproducción en **B6**. El motivo: el generador no consume las compensaciones, las
+la reproducción en **B6a**. El motivo: el generador no consume las compensaciones, las
 **planifica** —`pctCompensar`, `pctFacturaNeto`, `LiquidacionPlaneada.compensaciones`,
 `elegirCompensaciones`, el resumen "N con compensaciones (M facturadas por el neto)" y los dos
 parámetros de su panel en `/migracion`—, así que es un **escritor del gesto**, igual que la UI.
@@ -484,6 +499,17 @@ importa. Es un caso real y frecuente —una liquidación emitida y un cobro el m
 la laguna sobrevive al frente. Se tapa agregando un caso al fixture, y **no se hizo en B4b a
 propósito**: habría sumado líneas nuevas al diff de la foto que ese bloque tenía que justificar
 contra cinco categorías. Queda como deuda.
+
+**Y una quinta, de la mutación de B5, que es la más de fondo:** con el signo de `totalAjustado`
+invertido en `saldoDe` **no fallaba nada**. Ningún spec llamaba a `saldoDe` ni a
+`normalizarValoresFinancieros` sobre un informe con ajustes —el helper del fixture los fija en
+0— y, el dato que importa, **`aplicarImporte` calcula el saldo con su propia fórmula sin pasar
+por `saldoDe`**. O sea que el invariante sobre el que descansa todo Finanzas está **escrito dos
+veces en el mismo archivo**, y hasta B5 ninguna de las dos copias tenía cobertura con ajustes.
+
+La cobertura se cerró en el cierre de B5 con cuatro tests, y las dos mutaciones ahora fallan por
+separado: cada test cubre su copia. **La duplicación queda**, y consolidarla es trabajo propio:
+`aplicarImporte` lo usan todos los caminos de escritura de Finanzas y recién ahora tiene red.
 
 **Consecuencia práctica, acotada a lo que corresponde: es en B5 donde "los tests en verde" no
 verifica el bloque**, porque es el que toca `InformeLiqService`. B2 ya se cerró con una pasada
@@ -719,6 +745,23 @@ fila de la compensación en "Contrato con Finanzas"), `modulo-finanzas` (FC1 / F
 `comprobantes-y-pagos-a-proveedores-externos.md`, y la entrada nueva en `migracion-vantruck`
 (§10 de este documento).
 
+**Se hace en dos pasadas, por quién escribe qué.** B6a es código: el paso nuevo del generador,
+F23 y los comentarios. B6b es la documentación: las skills, que viven en `.claude/` y van por
+Claude Code. En paralelo, del lado del diseño: las tres entradas de deuda en `CLAUDE.md`, la
+entrada del CHANGELOG, el cierre de §10.4 de la spec de comprobantes externos y el estado final
+de este documento. **`CLAUDE.md` no nombra las compensaciones en ninguna parte** (verificado al
+cerrar B5), así que ahí no hay barrido: sólo se agregan las entradas.
+
+**Las tres deudas que este frente descubrió y que B6 registra**, con cómo se descubrió cada una
+(todas por mutación, y las tres son anteriores al frente):
+
+1. La cadena de fórmulas de `ExcelTabularService` no tiene red automática, y la usa todo
+   informe tabular de la app (B4a, §7).
+2. El orden intradía del Mayor tampoco, porque ninguna entidad del fixture tiene un documento y
+   un movimiento el mismo día (B4b, §7).
+3. El invariante del saldo está escrito dos veces en `finanzas.util.ts` (B5, §7). La cobertura
+   ya se cerró; la duplicación queda.
+
 El barrido incluye los comentarios de código que quedaron describiendo el camino viejo y que B4b
 dejó a propósito para acá: `generador-cobros.service.ts`, `movimiento-fin.service.ts` y
 `movimiento-fin.ts`. **Los textos de pantalla no esperaron a B6**: los tres que habían quedado
@@ -734,6 +777,18 @@ pagos), que es lo que retira de los datos la única liquidación compensada.
 
 - **Factura A o C y razones sociales por entidad** (devoluciones 2 y 3 del cliente). Frente
   propio. Este frente sólo le libera el nombre `neto` (CF-4), que es el único acoplamiento.
+
+  **Lo primero que ese frente tiene que resolver, encontrado al barrer las skills en B6b y
+  verificado en el código:** `validarFacturaContraInforme` hace
+  `Math.abs(qr.importe - liq.valores.total) < 0.01`, y `qr.importe` del QR de AFIP es el
+  **importe total del comprobante**. En una factura A ese importe trae el IVA y el `total` del
+  informe es la base (CF-3), así que **toda factura A se vincula con `importeOk` en falso**. Por
+  D8 vincular con discrepancia está permitido, con confirmación, y queda registrado, así que no
+  bloquea: lo que rompe es la utilidad de la señal, que queda en falso siempre justo para el
+  caso que debería detectar. No es una regresión de este frente —antes la validación aceptaba
+  `total` o `neto`, y ninguno de los dos era base + IVA—, pero CF-3 lo vuelve explícito. La skill
+  `modulo-facturacion` tenía una línea que afirmaba que el total ya incluía IVA: era falsa y se
+  retiró en B6b.
 - **Más de una factura por liquidación** (devolución 5). Frente propio. CF-3 lo deja posible.
 - **El atraso contado a la fecha de la factura real** (devolución 4). Frente propio.
 - **Arreglar `reversionesDe` para que discrimine por origen.** No hace falta: el retiro la
@@ -789,5 +844,7 @@ Las dos van a la skill `migracion-vantruck`.
 | B3 — Retiro de la cara Finanzas | **commiteado** (2026-12-01) | — | Nada propone ni registra una compensación. `compensacion.util.ts` queda con cuatro supervivientes de lectura (`totalCompensacionesDe` tampoco tenía consumidores); fuera `obtenerCompensables` y `CompensableFin`; fuera la rama de compensación de `validarAnulable` (CF-9) y reescrito el mensaje de CF-13. **CF-7 se movió a B4**: el tipo no podía salir antes que sus cinco lectores. Tests nuevos: tres puros de CF-9 más uno de punta a punta en `movimiento-fin.service.spec.ts`. 738/738, build con las mismas 9 advertencias, foto sin movimiento |
 | B4a — El documento de la liquidación | **commiteado** (2026-12-01) | — | El pie termina en el Total; `LineaPieDoc['tipo']` sin `'compensacion'` ni `'neto'`; los dos renderers sin la fórmula del neto, con la del Total intacta. 738/738, foto sin movimiento, descarga manual de Excel y PDF correcta. Los puntos de la factura se movieron a B4b: `validacion.base` tenía dos lectores fuera del marco |
 | B4b — La factura y Finanzas | **commiteado** (2026-12-01) | — | Nada en la app lee una compensación. Tres tramos: `validacion.base` y sus cuatro lectores, después el campo; cuenta, Mayor, exports y alerta (CF-11, umbral en 60); CF-7 completo. `compensacion.util.ts` queda con `errorNeto` sola. Hallazgo: la fila de totales del export suma por índice de columna y hubo que reajustarlos. Foto recapturada: +7 / −99 líneas, todas en las cinco categorías. Dos specs actualizados (los 11 de no regresión y la fila de prueba de `exportacion-finanzas`, con sus 200 de `compensado` a `cobrado` para conservar el caso parcialmente pagado). Cierre: el fallback de la columna de origen del detalle y los tres textos de pantalla que habían quedado falsos |
-| B5 — Retiro del modelo (con el fixture) | pendiente | — | |
-| B6 — Generadores, F23 y documentación | pendiente | — | + regenerar demo |
+| B5 — Retiro del modelo (con el fixture) | **commiteado** (2026-12-01) | — | El modelo salió entero y `compensacion.util.ts` está borrado. Invariante en `total − totalCobrado − totalAjustado`. Bloque ciego: ningún spec recorre los orquestadores ni el factory, así que lo verificaron el diff y la pasada manual, **incluido un ajuste negativo mayor que el total en los cuatro caminos** — lo único que distingue cuatro llamadas a `errorTotalLiq` bien puestas de cuatro mal puestas. Quinta laguna encontrada y su cobertura cerrada con cuatro tests. 742/742, foto sin movimiento como estaba previsto |
+| B6a — Generador, F23 y comentarios | **commiteado** (2026-12-01) | — | El paso de imputación en `GeneradorCobrosService` modo `'cobros'` (no en el circuito: ver CF-12), F23 con el destino reescrito, los comentarios del camino viejo y el puntero a esta spec repuesto en el JSDoc de `errorTotalLiq`. 742/742, y ningún test recorre el generador: lo verificó la corrida sobre demo — 13 imputaciones por $ 2.456.000, la columna Anticipos bajó exactamente ese importe |
+| B6b — Skills (Claude Code) | **aplicado** (2026-12-01) | — | Seis skills: `modulo-finanzas`, `modulo-liquidacion`, `modulo-facturacion`, `herramientas-demo`, `exportacion-excel-pdf` y `subsistema-log` (su tabla de cobertura listaba una escritura a `movimientosFin` desde `InformeLiqService` que ya no ocurre, y esa tabla es el inventario que tiene que estar completo antes del corte). Se retiró de `modulo-facturacion` una línea falsa que afirmaba que el `total` ya incluía IVA, de donde salió la precondición del frente de factura A/C anotada en §9 |
+| B6b — Documentación (diseño) | **hecho** (2026-12-01) | — | Las tres entradas de deuda en `CLAUDE.md`, la entrada del CHANGELOG (una por frente), el cierre de §10.4 de la spec de comprobantes externos y este registro |

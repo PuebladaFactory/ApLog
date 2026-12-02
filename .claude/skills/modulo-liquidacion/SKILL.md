@@ -25,11 +25,30 @@ decisiones: doc de proyecto `claude/diseno-informe-liq-nuevo.md`.
   hacer queries: es la lista de refs a releer dentro de la tx. En la UI el
   detalle lee con `where('idInfLiq','==',id)` sobre `informesOp`. La
   composición de un borrador no se edita (para cambiarla: eliminar y rearmar).
-- `valores`: totales de este lado + `totalContraParte` (informativo).
-  `descuentos` (ajustes, +/-), `columnas: string[]` (nombres persistidos; ver
-  "Columnas"), `observaciones`.
+- `valores` (`ValoresLiq`): los cuatro totales base de este lado,
+  `descuentoTotal`, `total` (= los cuatro + `descuentoTotal`,
+  `InformeLiqFactoryService.recalcularTotal`) y `totalContraParte`
+  (informativo, no entra en el total). `descuentos` (ajustes, +/-),
+  `columnas: string[]` (nombres persistidos; ver "Columnas"),
+  `observaciones`.
+- **El `total` es el único importe de la liquidación, y es la base
+  imponible.** Los InformeLiq son todos sin IVA: el IVA lo resuelve la factura,
+  del lado de la razón social. También es lo que se cobra o se paga: un
+  anticipo no se descuenta en la liquidación, se imputa en Finanzas sobre la
+  liquidación facturada (skill `modulo-finanzas`, "Anticipos y préstamos").
+  **No hay gesto de compensación en Liquidación** (lo retiró el frente
+  compensaciones fuera de las liquidaciones, 2026-12): no existen el modal
+  de compensaciones, `InformeLiqNuevo.compensaciones`,
+  `DatosLiquidacion.compensaciones` ni `CambiosDatosLiq.compensaciones`.
+- **`ValoresLiq` no tiene `neto` ni `totalCompensaciones`, y el nombre `neto`
+  está reservado.** El frente futuro de factura A/C y razones sociales va a
+  necesitar un `neto` (base imponible), un `iva` y un total facturado; un
+  `neto` que significara otra cosa (antes: total − compensaciones) se habría
+  reusado por el nombre. Hoy no hace falta: el `total` ya *es* la base
+  imponible. Un campo nuevo llamado `neto` sólo con ese significado (CF-3 y
+  CF-4 de `docs/disenos/compensaciones-fuera-de-liquidacion.md`).
 - `valoresFinancieros` / `estadoFinanciero`: los mantiene Finanzas (cobros,
-  pagos, ajustes, compensaciones) — ver la skill `modulo-finanzas`.
+  pagos, imputación de saldos y ajustes) — ver la skill `modulo-finanzas`.
 - Tope: `MAX_INFORMES_OP = 150` por liquidación (presupuesto de 500
   escrituras por commit, sin chunking).
 
@@ -64,6 +83,22 @@ Ediciones:
   (`InformeOpService.conContraparteReleida`), y un EDITAR sin diff con el delta
   en el texto. No es transaccional: la ventana de carrera es la del editor
   abierto. La operación se escribe parcial (`CAMPOS_DE_LA_EDICION_DE_INFORME_OP`).
+- **Total negativo: `errorTotalLiq`** (`shared/utils/finanzas.util.ts`) es
+  el **único** rechazo de una liquidación con `total` negativo (un ajuste
+  negativo mayor que el servicio). La llaman los cuatro orquestadores que
+  fijan o cambian el total —`crearNuevo` (los dos modos), `emitirBorrador`,
+  `editarDatos` y `editarInformeOp`— y las dos réplicas de UI llaman a la
+  misma función (getter `errorTotal` de `LiquidacionNuevaComponent`, que
+  muestra el mensaje e impide confirmar, y el de
+  `InformeLiqNuevoDetalleComponent`, que lo muestra e impide guardar). Ni `validarDatos` ni `recalcularTotal`
+  rechazan un total negativo por otra vía. **Ningún test recorre esos cuatro
+  orquestadores**: `finanzas.util.spec.ts` prueba la función, pero si una de
+  las cuatro llamadas se borra o queda mal puesta no falla nada.
+  `InformeLiqService` y su factory no tienen ningún spec (armarle un arnés es
+  trabajo propio: escriben con `commitEnTransaccion`). Al tocar un
+  orquestador, contar que `errorTotalLiq` siga apareciendo cuatro veces en
+  `informe-liq.service.ts` y probar a mano en demo un ajuste negativo mayor
+  que el total por cada camino.
 - Ruteo de UI: un InformeOp 'activo' se edita en InformeOpListado
   (`InformeOpService.editar`: transaccional, relee la operación y los dos
   InformeOp, rechaza una edición concurrente —"La operación N cambió desde que la
@@ -125,7 +160,9 @@ Helpers síncronos en el servicio dueño, divididos por mecanismo:
   confirmación, ajustes (verde ≥0 / rojo <0), observaciones, columnas (la
   tabla se arma con las seleccionadas). Devuelve `{accion: 'emitir'|'borrador',
   datos}`. "Vista previa" (PDF en pestaña, marca VISTA PREVIA): ver
-  la skill `exportacion-excel-pdf`.
+  la skill `exportacion-excel-pdf`. El pie del documento (`pie`, en
+  `documento-liq.util.ts`) termina en el Total: Subtotal y una línea por
+  ajuste (sólo si hay ajustes) y Total, sin ninguna línea posterior.
 - `BorradoresLiqComponent`: listado en vivo (`observarBorradores`), filtro por
   tipo, búsqueda, orden por encabezado. Acciones Ver/Emitir/Eliminar.
 - `InformeLiqNuevoDetalleComponent` (modal): columnas guardadas, edición de

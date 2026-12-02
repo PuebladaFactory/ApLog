@@ -2900,3 +2900,69 @@ diseño y registro por bloque: `docs/disenos/vigencia-de-tarifas-y-recalculo.md`
 `admin` y `user`. Quedan en demo versiones de prueba que cambian números (las de Gemez SA, la de
 TASA-GBA y la General del 1 % desde el 21/11) y 209 operaciones del generador del 21/11 al 24/11;
 detalle en el punto 8 de la spec.
+
+## Frente compensaciones fuera de las liquidaciones (Diciembre 2026)
+
+Una sola entrada para todo el frente, no una por commit (ver la deuda "CHANGELOG con huecos" en
+CLAUDE.md). Relevamiento: `docs/auditorias/compensaciones-fuera-de-liquidacion.md`; diseño,
+decisiones CF-1 a CF-13 y registro por bloque:
+`docs/disenos/compensaciones-fuera-de-liquidacion.md`. Siete commits sobre seis bloques (B4 se
+desdobló).
+
+Revierte FC1 / FC1b / FC2 del frente Finanzas, por devolución del cliente: el `InformeLiq` tiene
+que ser un registro inalterable de lo que factura la app y coincidir con las facturas reales.
+Los ajustes de la operación logística siguen; las compensaciones salen.
+
+- **La compensación deja de ser un gesto de Liquidación.** El anticipo se aplica desde Finanzas
+  con *Imputar saldo* (`origen: 'saldo'`) sobre un informe `'facturado'`, que es el camino que ya
+  existía. **`validarDocumentoImputable` no se tocó**: el usuario confirmó que el anticipo se
+  descuenta al pagar la factura, así que no hubo que abrir la imputación sobre un `'emitido'` —
+  que era el único escenario en que el frente se volvía una revisión del contrato con Finanzas.
+- **La liquidación impresa muestra el total.** Salen del pie las líneas de compensación y el
+  "Neto a cobrar / a pagar", y de `LineaPieDoc` los dos tipos que sólo ese pie emitía.
+- **La factura valida contra el total como única base.** Muere la validación de FC2 contra el
+  total *o* el neto. El `InformeLiq` queda **pre-fiscal, con un solo importe**: su `total` es la
+  base imponible, porque los informes son todos sin IVA. Eso es lo que hace posible el frente
+  futuro de más de una factura por liquidación con razones sociales distintas.
+- **El modelo sale entero:** `InformeLiqNuevo.compensaciones`, `CompensacionLiq`,
+  `ValoresLiq.totalCompensaciones`, `ValoresLiq.neto`, `ValoresFinancierosLiq.totalCompensado`,
+  `'compensacion'` de `OrigenImputacionFin`, y `compensacion.util.ts` borrado. El invariante del
+  saldo queda en `total − totalCobrado − totalAjustado`.
+- **`neto` se borra en vez de quedar en cero.** El frente de factura A/C va a necesitar un `neto`
+  que signifique base imponible; dejar un campo con ese nombre significando "total −
+  compensaciones" era una trampa para ese frente.
+- **Se preservó una guarda que estaba escondida.** `errorNeto` (F30) era, de hecho, el único
+  rechazo de un total de liquidación negativo —con `totalCompensaciones` en cero su condición
+  degenera en `total < 0`, y un ajuste negativo mayor que el valor de las operaciones produce ese
+  caso—. Se reemplazó por `errorTotalLiq` en `finanzas.util.ts` **antes** de retirar nada, y las
+  dos réplicas de UI que copiaban la condición en línea pasaron a llamarla.
+- **La rama de compensación de `validarAnulable` se retiró junto con el bug latente que tapaba.**
+  `reversionesDe` agrupa por documento sin distinguir el origen, y la compensación era el único
+  caso en que una imputación de un cobro o un pago sobre un `informeLiq` alimentaba un acumulado
+  distinto de `totalCobrado`. Sin ella queda correcta por construcción; no se le agregó
+  discriminación por origen a propósito.
+- **F23 se conserva.** El aviso del modal de ajustes sigue avisando sin bloquear, con el destino
+  reescrito. En `main` el anticipo entraba exactamente por ese renglón —y bajaba el total—, así
+  que sin el aviso el camino viejo queda disponible, ahora con un riesgo peor: doble descuento.
+- **Los generadores de demo:** el retiro salió del Generador de circuito (que era el que
+  compensaba) y la reproducción entró en el **Generador de cobros**, modo Cobros y pagos, que es
+  el que paga. Antes de cobrar o pagar una factura imputa los anticipos de esa entidad y cobra o
+  paga el resto. Tres reglas: sólo anticipos con fecha ≤ la del cobro, sólo concepto anticipo o
+  préstamo, y sólo sobre una factura que se salda en esa corrida. **Limitación conocida:** la
+  imputación queda fechada hoy, porque `imputarSaldo` fecha con `new Date()`; no se le agregó un
+  parámetro de fecha a propósito, para no habilitar una imputación retrodatada en producción.
+- **Restricción nueva para la migración**, registrada en la skill `migracion-vantruck`: en
+  Vantruck los anticipos se cargan como renglón de ajuste, que **baja el total**, así que las
+  liquidaciones históricas ya los tienen neteados adentro y la apertura de saldos no puede
+  volver a cargarlos como movimientos con `sinImputar`.
+
+**Verificación.** El procedimiento de la foto de no regresión de las cuentas (leer el diff línea
+por línea y justificar cada una contra cinco categorías) en el único bloque que la mueve; cinco
+mutaciones; y dos pasadas manuales en demo, incluida la prueba de un ajuste negativo mayor que el
+total en los cuatro orquestadores, que es lo único que distingue cuatro guardas bien puestas de
+cuatro mal puestas. Al cierre: 742 tests en verde y la regeneración del paso de imputación sobre
+demo (13 imputaciones por $ 2.456.000).
+
+**Tres lagunas de cobertura anteriores al frente** que dejaron a la vista las mutaciones, ahora
+en la deuda abierta de CLAUDE.md: la cadena de fórmulas de `ExcelTabularService`, el orden
+intradía del Mayor y el invariante del saldo escrito dos veces.
