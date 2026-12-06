@@ -1,9 +1,103 @@
-import { avisoAlicuotaIva, cuadreTotales, llevaDetalle, modoAlicuota, valoresDelFormulario } from './valores-fiscales.util';
+import { LineaImpuesto, TipoImpuesto } from 'src/app/interfaces/valores-fiscales';
+import {
+  avisoAlicuotaIva, cuadreTotales, llevaDetalle, modoAlicuota, rechazoTotales, sumaDeValores, valoresDelFormulario,
+} from './valores-fiscales.util';
 
-/* Casos movidos sin cambios desde comprobante-externo-form.util.spec.ts
- * (frente tipos de factura, B2), junto con sus funciones. */
+/* Los casos de modoAlicuota, llevaDetalle, el cuadre y el aviso de alícuota se
+ * movieron sin cambios desde comprobante-externo-form.util.spec.ts (frente
+ * tipos de factura, B2). Los del invariante (sumaDeValores, rechazoTotales) son
+ * de B2b: hasta ahí sólo los cubrían los consumidores del comprobante externo. */
 
 describe('valores-fiscales.util', () => {
+
+  const linea = (tipo: TipoImpuesto, importe: number, alicuota: number | null = null, detalle = ''): LineaImpuesto =>
+    ({ tipo, detalle, alicuota, importe });
+
+  // Facturas reales, copiadas de
+  // docs/disenos/comprobantes-y-pagos-a-proveedores-externos.md §5.1.
+  // YPF, A 1420-00395653: neto 22.628,85; IVA 21 % 4.752,05; percepción IVA
+  // 3 % 678,87; percepción IIBB 3 % CABA 678,87; total 28.738,64.
+  const ypf = {
+    neto: 22628.85,
+    impuestos: [
+      linea('iva', 4752.05, 21),
+      linea('percepcionIva', 678.87, 3),
+      linea('percepcionIibb', 678.87, 3, 'Capital Federal'),
+    ],
+    total: 28738.64,
+  };
+  // Pan American, A 8813-00012233: neto 237.891,45; IVA 49.957,20 (21 %,
+  // derivado: no lo imprime); percepción IVA 7.136,74 (sin alícuota impresa);
+  // percepción IIBB 1 % Mendoza 2.378,91; ITC 38.966,86; CO2 4.441,25; tasas
+  // municipales y sellos presentes en 0; total 340.772,41.
+  const panAmerican = {
+    neto: 237891.45,
+    impuestos: [
+      linea('iva', 49957.20, 21),
+      linea('percepcionIva', 7136.74),
+      linea('percepcionIibb', 2378.91, 1, 'Mendoza'),
+      linea('itc', 38966.86),
+      linea('co2', 4441.25),
+      linea('tasaMunicipal', 0),
+      linea('sellos', 0),
+    ],
+    total: 340772.41,
+  };
+
+  describe('sumaDeValores', () => {
+
+    it('sin impuestos: el neto', () => {
+      expect(sumaDeValores({ neto: 468000, impuestos: [] })).toBe(468000);
+    });
+
+    it('neto más varias líneas', () => {
+      expect(sumaDeValores({ neto: 1000, impuestos: [linea('iva', 210, 21), linea('itc', 50), linea('co2', 15)] }))
+        .toBe(1275);
+    });
+
+    it('NO redondea: el redondeo lo absorbe la tolerancia de la comparación, no la suma', () => {
+      // Con redondear2, 100 + 0,004 daría 100.
+      const suma = sumaDeValores({ neto: 100, impuestos: [linea('otro', 0.004)] });
+      expect(suma).not.toBe(100);
+      expect(suma).toBeCloseTo(100.004, 10);
+    });
+  });
+
+  describe('rechazoTotales', () => {
+
+    it('cierra exacto → null', () => {
+      expect(rechazoTotales({ neto: 1000, impuestos: [linea('iva', 210, 21)], total: 1210 })).toBeNull();
+    });
+
+    it('cierra dentro de la tolerancia (medio centavo), por arriba y por abajo → null', () => {
+      expect(rechazoTotales({ neto: 100, impuestos: [], total: 100.004 })).toBeNull();
+      expect(rechazoTotales({ neto: 100, impuestos: [], total: 99.996 })).toBeNull();
+    });
+
+    it('no cierra, justo fuera de la tolerancia, por arriba y por abajo → mensaje', () => {
+      expect(rechazoTotales({ neto: 100, impuestos: [], total: 100.006 })).not.toBeNull();
+      expect(rechazoTotales({ neto: 100, impuestos: [], total: 99.994 })).not.toBeNull();
+    });
+
+    it('no cierra por un dígito mal tipeado, por arriba y por abajo → mensaje', () => {
+      expect(rechazoTotales({ ...ypf, total: 28783.64 })).toMatch(/revisá los importes/);
+      expect(rechazoTotales({ ...ypf, total: 28378.64 })).toMatch(/revisá los importes/);
+    });
+
+    it('el mensaje lleva los dos importes con el formato del locale argentino', () => {
+      // YPF con dos dígitos del total invertidos.
+      expect(rechazoTotales({ ...ypf, total: 28783.64 })).toBe(
+        'Neto más impuestos da $ 28.738,64 y el total cargado es $ 28.783,64: revisá los importes.');
+    });
+
+    it('YPF (tres líneas de impuesto) cierra', () => {
+      expect(rechazoTotales(ypf)).toBeNull();
+    });
+
+    it('Pan American (siete conceptos además del neto, sin redondeo intermedio) cierra', () => {
+      expect(rechazoTotales(panAmerican)).toBeNull();
+    });
+  });
 
   describe('líneas de impuesto: qué pide cada tipo', () => {
 

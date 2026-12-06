@@ -20,15 +20,17 @@ export function sumaDeValores(v: Pick<ValoresFiscales, 'neto' | 'impuestos'>): n
   return v.impuestos.reduce((acc, l) => acc + l.importe, v.neto);
 }
 
-/** El invariante del comprobante: neto + Σ impuestos = total, comparado con
- *  la tolerancia de finanzas.util (nunca con ===). El total lo tipea una
- *  persona: es la única defensa contra un dígito mal tipeado que desvíe la
- *  cuenta corriente. null si cierra; si no, el mensaje para el usuario. */
+/** El invariante de un bloque fiscal: neto + Σ impuestos = total, comparado
+ *  con la tolerancia de finanzas.util (nunca con ===). El total es el del
+ *  documento, no la suma: es la defensa contra un dígito mal tipeado o un
+ *  impuesto olvidado que desvíe la cuenta corriente. null si cierra; si no,
+ *  el mensaje para el usuario, con los importes en el formato del locale
+ *  argentino (el mismo helper que `cuadreTotales`). */
 export function rechazoTotales(v: ValoresFiscales): string | null {
   const suma = sumaDeValores(v);
   if (importesIguales(suma, v.total)) return null;
-  return `Neto más impuestos da $ ${redondear2(suma).toFixed(2)} y el total cargado es ` +
-    `$ ${redondear2(v.total).toFixed(2)}: revisá los importes.`;
+  return `Neto más impuestos da ${pesos(redondear2(suma))} y el total cargado es ` +
+    `${pesos(redondear2(v.total))}: revisá los importes.`;
 }
 
 // ---------------------------------------------------------------------------
