@@ -1,7 +1,8 @@
 import {
-  ComprobanteExterno, EstadoFinancieroComprobante, LineaImpuesto, TipoComprobanteExterno, ValoresComprobante,
+  ComprobanteExterno, EstadoFinancieroComprobante, TipoComprobanteExterno, ValoresComprobante,
   ValoresFinancierosComprobante,
 } from 'src/app/interfaces/comprobante-externo';
+import { LineaImpuesto } from 'src/app/interfaces/valores-fiscales';
 import { esCero, importesIguales, redondear2, TOLERANCIA_IMPORTE } from 'src/app/shared/utils/finanzas.util';
 
 /** Utils PUROS del comprobante externo (sin Firestore ni Angular). Frente
@@ -16,25 +17,9 @@ import { esCero, importesIguales, redondear2, TOLERANCIA_IMPORTE } from 'src/app
 export const TIPOS_COMPROBANTE_FISCALES: readonly TipoComprobanteExterno[] = ['factura', 'notaCredito', 'notaDebito'];
 
 // ---------------------------------------------------------------------------
-// Invariante de totales
+// Invariante de totales (sumaDeValores y rechazoTotales viven en
+// valores-fiscales.util, compartidas con Facturación)
 // ---------------------------------------------------------------------------
-
-/** neto + Σ impuestos.importe, SIN redondear: el redondeo lo absorbe la
- *  tolerancia de la comparación, no la suma. */
-export function sumaDeValores(v: Pick<ValoresComprobante, 'neto' | 'impuestos'>): number {
-  return v.impuestos.reduce((acc, l) => acc + l.importe, v.neto);
-}
-
-/** El invariante del comprobante: neto + Σ impuestos = total, comparado con
- *  la tolerancia de finanzas.util (nunca con ===). El total lo tipea una
- *  persona: es la única defensa contra un dígito mal tipeado que desvíe la
- *  cuenta corriente. null si cierra; si no, el mensaje para el usuario. */
-export function rechazoTotales(v: ValoresComprobante): string | null {
-  const suma = sumaDeValores(v);
-  if (importesIguales(suma, v.total)) return null;
-  return `Neto más impuestos da $ ${redondear2(suma).toFixed(2)} y el total cargado es ` +
-    `$ ${redondear2(v.total).toFixed(2)}: revisá los importes.`;
-}
 
 /** Mismos valores (con tolerancia, línea por línea y en el mismo orden). Lo
  *  usa la guarda de edición con importes aplicados. */

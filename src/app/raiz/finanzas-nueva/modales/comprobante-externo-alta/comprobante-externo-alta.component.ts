@@ -7,12 +7,12 @@ import { Subject, takeUntil } from 'rxjs';
 import Swal from 'sweetalert2';
 import { CategoriaComprobante } from 'src/app/interfaces/categoria-comprobante';
 import {
-  ALICUOTAS_IVA, ComprobanteExterno, ETIQUETA_NATURALEZA_COMPROBANTE, ETIQUETA_TIPO_COMPROBANTE_EXTERNO,
-  ETIQUETA_TIPO_IMPUESTO, LETRAS_COMPROBANTE, LineaImpuesto, NaturalezaComprobante, TipoComprobanteExterno,
-  TipoImpuesto,
+  ComprobanteExterno, ETIQUETA_NATURALEZA_COMPROBANTE, ETIQUETA_TIPO_COMPROBANTE_EXTERNO, LETRAS_COMPROBANTE,
+  NaturalezaComprobante, TipoComprobanteExterno,
 } from 'src/app/interfaces/comprobante-externo';
 import { ConId, ConIdType } from 'src/app/interfaces/conId';
 import { SentidoFin } from 'src/app/interfaces/movimiento-fin';
+import { ALICUOTAS_IVA, ETIQUETA_TIPO_IMPUESTO, LineaImpuesto, TipoImpuesto } from 'src/app/interfaces/valores-fiscales';
 import { CategoriaComprobanteService } from 'src/app/servicios/categoria-comprobante/categoria-comprobante.service';
 import { ChoferService } from 'src/app/servicios/choferes/chofer.service';
 import { ComprobanteExternoFormData } from 'src/app/servicios/comprobantes-externos/comprobante-externo-factory.service';
@@ -22,12 +22,13 @@ import { ProveedorExternoService } from 'src/app/servicios/proveedores-externos/
 import { ValidarService } from 'src/app/servicios/validar/validar.service';
 import { LARGO_NUMERO_COMPROBANTE, LARGO_PUNTO_VENTA } from 'src/app/shared/utils/comprobante-externo.util';
 import {
-  CuadreTotales, MOTIVO_BLOQUEO_POR_IMPORTES, ModoAlicuota, avisoAlicuotaIva, controlesBloqueados, cuadreTotales,
-  defaultsDeEntidad,
-  llevaDetalle, modoAlicuota, periodoDeFecha, periodoPropuesto, reglasIdentificacion, sentidoPropuesto,
-  valoresDelFormulario,
+  MOTIVO_BLOQUEO_POR_IMPORTES, controlesBloqueados, defaultsDeEntidad, periodoDeFecha, periodoPropuesto,
+  reglasIdentificacion, sentidoPropuesto,
 } from 'src/app/shared/utils/comprobante-externo-form.util';
 import { formatearCuit } from 'src/app/shared/utils/datos-empresa.util';
+import {
+  CuadreTotales, ModoAlicuota, avisoAlicuotaIva, cuadreTotales, llevaDetalle, modoAlicuota, valoresDelFormulario,
+} from 'src/app/shared/utils/valores-fiscales.util';
 
 export type ModoComprobanteExterno = 'alta' | 'edicion' | 'vista';
 

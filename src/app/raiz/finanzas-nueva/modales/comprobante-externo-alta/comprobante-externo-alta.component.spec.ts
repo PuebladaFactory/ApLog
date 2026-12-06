@@ -1,7 +1,8 @@
 import { FormBuilder } from '@angular/forms';
 import { NgbActiveModal } from '@ng-bootstrap/ng-bootstrap';
 import { BehaviorSubject } from 'rxjs';
-import { ComprobanteExterno, LineaImpuesto } from 'src/app/interfaces/comprobante-externo';
+import { ComprobanteExterno } from 'src/app/interfaces/comprobante-externo';
+import { LineaImpuesto } from 'src/app/interfaces/valores-fiscales';
 import { ConId } from 'src/app/interfaces/conId';
 import { CategoriaComprobanteService } from 'src/app/servicios/categoria-comprobante/categoria-comprobante.service';
 import { ChoferService } from 'src/app/servicios/choferes/chofer.service';

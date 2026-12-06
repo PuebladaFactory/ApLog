@@ -1,8 +1,9 @@
-import { ComprobanteExterno, LineaImpuesto, ValoresComprobante } from 'src/app/interfaces/comprobante-externo';
+import { ComprobanteExterno, ValoresComprobante } from 'src/app/interfaces/comprobante-externo';
+import { LineaImpuesto } from 'src/app/interfaces/valores-fiscales';
 import {
   ComprobanteExternoFactoryService, ComprobanteExternoFormData, ResueltosComprobante,
 } from './comprobante-externo-factory.service';
-import { rechazoTotales, sumaDeValores } from 'src/app/shared/utils/comprobante-externo.util';
+import { rechazoTotales, sumaDeValores } from 'src/app/shared/utils/valores-fiscales.util';
 
 describe('ComprobanteExternoFactoryService', () => {
   let factory: ComprobanteExternoFactoryService;

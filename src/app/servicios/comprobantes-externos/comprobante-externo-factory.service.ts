@@ -1,19 +1,20 @@
 import { Injectable } from '@angular/core';
 import {
-  ALICUOTAS_IVA, ComprobanteExterno, ETIQUETA_NATURALEZA_COMPROBANTE, ETIQUETA_TIPO_COMPROBANTE_EXTERNO,
-  ETIQUETA_TIPO_IMPUESTO, LETRAS_COMPROBANTE, LetraComprobante, LineaImpuesto, NaturalezaComprobante,
-  TipoComprobanteExterno, ValoresComprobante,
+  ComprobanteExterno, ETIQUETA_NATURALEZA_COMPROBANTE, ETIQUETA_TIPO_COMPROBANTE_EXTERNO, LETRAS_COMPROBANTE,
+  LetraComprobante, NaturalezaComprobante, TipoComprobanteExterno, ValoresComprobante,
 } from 'src/app/interfaces/comprobante-externo';
 import { SentidoFin } from 'src/app/interfaces/movimiento-fin';
+import { ALICUOTAS_IVA, ETIQUETA_TIPO_IMPUESTO, LineaImpuesto } from 'src/app/interfaces/valores-fiscales';
 import { ProveedorExterno } from 'src/app/interfaces/proveedor-externo';
 import { CategoriaResuelta } from 'src/app/servicios/proveedores-externos/proveedor-externo-factory.service';
 import {
-  LARGO_NUMERO_COMPROBANTE, LARGO_PUNTO_VENTA, TIPOS_COMPROBANTE_FISCALES, rechazoTotales, tieneImportesAplicados,
+  LARGO_NUMERO_COMPROBANTE, LARGO_PUNTO_VENTA, TIPOS_COMPROBANTE_FISCALES, tieneImportesAplicados,
   valoresFinancierosIniciales, valoresIguales,
 } from 'src/app/shared/utils/comprobante-externo.util';
 import { cuitValido } from 'src/app/shared/utils/datos-empresa.util';
 import { esFechaNegocio } from 'src/app/shared/utils/fecha.util';
 import { redondear2 } from 'src/app/shared/utils/finanzas.util';
+import { rechazoTotales } from 'src/app/shared/utils/valores-fiscales.util';
 
 /** Lo que manda el formulario (B4b). `idEntidad` elige el proveedor externo;
  *  `razonSocial` y `cuit` son los del comprobante (PE-11), que la UI precarga
