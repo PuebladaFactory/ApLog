@@ -10,6 +10,7 @@ import { DomicilioService } from 'src/app/servicios/domicilio/domicilio.service'
 import { ClienteFormData } from 'src/app/servicios/clientes/cliente-factory.service';
 import { ClienteService } from 'src/app/servicios/clientes/cliente.service';
 import { RefTarifaHabilitada, nivelesHabilitados } from 'src/app/interfaces/tarifa-habilitada';
+import { PerfilesFacturacionArray, PerfilesFacturacionComponent } from 'src/app/shared/perfiles-facturacion/perfiles-facturacion.component';
 
 @Component({
     selector: 'app-cliente-alta',
@@ -62,6 +63,7 @@ export class ClienteAltaComponent implements OnInit {
       ],
       direccionFiscal: [""],
       direccionOperativa: [""],
+      perfilesFacturacion: PerfilesFacturacionComponent.crearArray(),
     });
 
     // Alta: nada tildado por defecto — el usuario elige explícitamente.
@@ -74,6 +76,12 @@ export class ClienteAltaComponent implements OnInit {
 
 
 
+   }
+
+   /** Frente tipos de factura (B3): el FormArray vive dentro de `form`, así
+    *  `form.disable()` en modo vista también lo deshabilita. */
+   get perfilesFacturacion(): PerfilesFacturacionArray {
+     return this.form.get('perfilesFacturacion') as PerfilesFacturacionArray;
    }
 
    ngOnInit(): void {
@@ -134,6 +142,7 @@ export class ClienteAltaComponent implements OnInit {
       }
       this.addItem();
     } else {
+      this.perfilesFacturacion.markAllAsTouched();
       this.mensajesError('El formulario contiene errores');
     }
   }
@@ -216,6 +225,7 @@ export class ClienteAltaComponent implements OnInit {
           domicilioOperativa: this.form.value.direccionOperativa,
           tarifasHabilitadas: this.getTarifasHabilitadas(),
           contactos: this.contactos,
+          perfilesFacturacion: PerfilesFacturacionComponent.valores(this.perfilesFacturacion),
         };
 
         if (this.fromParent.modo === 'edicion') {
@@ -333,6 +343,7 @@ export class ClienteAltaComponent implements OnInit {
       direccionOperativa: this.clienteEditar.direccionOperativa.domicilio,
       cuit: this.formatCuit(this.clienteEditar.cuit),
     });
+    PerfilesFacturacionComponent.cargar(this.perfilesFacturacion, this.clienteEditar.perfilesFacturacion);
     const nivelesCliente = nivelesHabilitados(this.clienteEditar.tarifasHabilitadas);
     this.formTipoTarifa.patchValue({
         general: nivelesCliente.includes('general'),

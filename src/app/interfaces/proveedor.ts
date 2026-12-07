@@ -1,4 +1,5 @@
 import { Direccion } from "./chofer";
+import { PerfilFacturacion } from "./perfil-facturacion";
 import { RefTarifaHabilitada } from "./tarifa-habilitada";
 
 export interface Proveedor {
@@ -10,6 +11,10 @@ export interface Proveedor {
     direccionOperativa: Direccion;
     contactos: Contacto[];
     tarifasHabilitadas: RefTarifaHabilitada[];
+    // Frente tipos de factura (TF-12): razones sociales con las que factura,
+    // cada una con su CUIT y su condición de IVA. Opcional: los docs actuales
+    // no lo tienen; los factories escriben siempre un array ([] sin perfiles).
+    perfilesFacturacion?: PerfilFacturacion[];
     activo: boolean;
     visible?: boolean;
 }

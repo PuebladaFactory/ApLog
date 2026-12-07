@@ -1,3 +1,4 @@
+import { PerfilFacturacion } from './perfil-facturacion';
 import { RefTarifaHabilitada } from './tarifa-habilitada';
 
 export interface Chofer {
@@ -8,6 +9,10 @@ export interface Chofer {
     // null = no aplica (chofer de proveedor): hereda la tarifa del proveedor,
     // se resuelve siempre por ID vía ProveedorService.resolverTarifasHabilitadasChofer.
     tarifasHabilitadas: RefTarifaHabilitada[] | null;
+    // Frente tipos de factura (TF-12): razones sociales con las que factura,
+    // cada una con su CUIT y su condición de IVA. Opcional: los docs actuales
+    // no lo tienen; los factories escriben siempre un array ([] sin perfiles).
+    perfilesFacturacion?: PerfilFacturacion[];
     activo: boolean;
     visible?: boolean;
 }

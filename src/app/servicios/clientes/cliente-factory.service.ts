@@ -3,6 +3,7 @@ import { Cliente, Contacto } from 'src/app/interfaces/cliente';
 import { Direccion } from 'src/app/interfaces/chofer';
 import { ConIdType } from 'src/app/interfaces/conId';
 import { RefTarifaHabilitada, validarTarifasHabilitadas } from 'src/app/interfaces/tarifa-habilitada';
+import { PerfilFacturacionForm, perfilesFacturacionDe } from 'src/app/shared/utils/perfil-facturacion.util';
 
 export interface ClienteFormData {
   razonSocial: string;
@@ -18,6 +19,7 @@ export interface ClienteFormData {
   domicilioOperativa: string;
   tarifasHabilitadas: RefTarifaHabilitada[];
   contactos: Contacto[];
+  perfilesFacturacion: PerfilFacturacionForm[];
 }
 
 @Injectable({ providedIn: 'root' })
@@ -26,6 +28,7 @@ export class ClienteFactoryService {
   crearCliente(data: ClienteFormData): Cliente {
     const tarifasHabilitadas = data.tarifasHabilitadas;
     validarTarifasHabilitadas(tarifasHabilitadas);
+    const perfilesFacturacion = perfilesFacturacionDe(data.perfilesFacturacion);
     return {
       idCliente: '',
       razonSocial: data.razonSocial,
@@ -41,6 +44,7 @@ export class ClienteFactoryService {
       ),
       contactos: data.contactos,
       tarifasHabilitadas,
+      perfilesFacturacion,
       // TODO: asignar vendedores cuando se refactorice ese módulo
       vendedor: [],
       activo: true,
@@ -51,6 +55,7 @@ export class ClienteFactoryService {
   editarCliente(original: ConIdType<Cliente>, data: ClienteFormData): Cliente {
     const tarifasHabilitadas = data.tarifasHabilitadas;
     validarTarifasHabilitadas(tarifasHabilitadas);
+    const perfilesFacturacion = perfilesFacturacionDe(data.perfilesFacturacion);
     return {
       ...original,
       razonSocial: data.razonSocial,
@@ -66,6 +71,7 @@ export class ClienteFactoryService {
       ),
       contactos: data.contactos,
       tarifasHabilitadas,
+      perfilesFacturacion,
     };
   }
 

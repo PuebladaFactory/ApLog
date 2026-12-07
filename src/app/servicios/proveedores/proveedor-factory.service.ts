@@ -3,6 +3,7 @@ import { Proveedor, Contacto } from 'src/app/interfaces/proveedor';
 import { Direccion } from 'src/app/interfaces/chofer';
 import { ConIdType } from 'src/app/interfaces/conId';
 import { RefTarifaHabilitada, validarTarifasHabilitadas } from 'src/app/interfaces/tarifa-habilitada';
+import { PerfilFacturacionForm, perfilesFacturacionDe } from 'src/app/shared/utils/perfil-facturacion.util';
 
 export interface ProveedorFormData {
   razonSocial: string;
@@ -18,6 +19,7 @@ export interface ProveedorFormData {
   domicilioOperativa: string;
   tarifasHabilitadas: RefTarifaHabilitada[];
   contactos: Contacto[];
+  perfilesFacturacion: PerfilFacturacionForm[];
 }
 
 @Injectable({ providedIn: 'root' })
@@ -26,6 +28,7 @@ export class ProveedorFactoryService {
   crearProveedor(data: ProveedorFormData): Proveedor {
     const tarifasHabilitadas = data.tarifasHabilitadas;
     validarTarifasHabilitadas(tarifasHabilitadas);
+    const perfilesFacturacion = perfilesFacturacionDe(data.perfilesFacturacion);
     return {
       idProveedor: '',
       razonSocial: data.razonSocial,
@@ -41,6 +44,7 @@ export class ProveedorFactoryService {
       ),
       contactos: data.contactos,
       tarifasHabilitadas,
+      perfilesFacturacion,
       activo: true,
       visible: true,
     };
@@ -49,6 +53,7 @@ export class ProveedorFactoryService {
   editarProveedor(original: ConIdType<Proveedor>, data: ProveedorFormData): Proveedor {
     const tarifasHabilitadas = data.tarifasHabilitadas;
     validarTarifasHabilitadas(tarifasHabilitadas);
+    const perfilesFacturacion = perfilesFacturacionDe(data.perfilesFacturacion);
     return {
       ...original,
       razonSocial: data.razonSocial,
@@ -64,6 +69,7 @@ export class ProveedorFactoryService {
       ),
       contactos: data.contactos,
       tarifasHabilitadas,
+      perfilesFacturacion,
     };
   }
 

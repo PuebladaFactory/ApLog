@@ -1,4 +1,5 @@
 import { Direccion } from "./chofer";
+import { PerfilFacturacion } from "./perfil-facturacion";
 import { RefTarifaHabilitada } from "./tarifa-habilitada";
 import { AsignacionVenta } from "./vendedor-nuevo";
 
@@ -18,6 +19,10 @@ export interface Cliente {
     // asignación vive acá). Opcional: los docs actuales no lo tienen. Lo
     // escribe VendedorService; se copia al snapshot de la op al alta.
     comisionesVenta?: AsignacionVenta[];
+    // Frente tipos de factura (TF-12): razones sociales con las que factura,
+    // cada una con su CUIT y su condición de IVA. Opcional: los docs actuales
+    // no lo tienen; los factories escriben siempre un array ([] sin perfiles).
+    perfilesFacturacion?: PerfilFacturacion[];
     activo: boolean;
     visible?: boolean;
 }

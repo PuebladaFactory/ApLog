@@ -58,6 +58,7 @@ import { FichaContactosComponent } from './ficha-entidad/ficha-contactos/ficha-c
 import { FichaChoferesComponent } from './ficha-entidad/ficha-choferes/ficha-choferes.component';
 import { FichaTarifasComponent } from './ficha-entidad/ficha-tarifas/ficha-tarifas.component';
 import { FichaTarifaDetalleComponent } from './ficha-entidad/ficha-tarifa-detalle/ficha-tarifa-detalle.component';
+import { PerfilesFacturacionComponent } from './perfiles-facturacion/perfiles-facturacion.component';
 
 
 
@@ -110,6 +111,7 @@ import { FichaTarifaDetalleComponent } from './ficha-entidad/ficha-tarifa-detall
     FichaChoferesComponent,
     FichaTarifasComponent,
     FichaTarifaDetalleComponent,
+    PerfilesFacturacionComponent,  // editor de los formularios de Cliente, Chofer y Proveedor
 
   ],
   imports: [
@@ -158,6 +160,7 @@ import { FichaTarifaDetalleComponent } from './ficha-entidad/ficha-tarifa-detall
     TablaListadoComponent,
     IconoArchivoPipe,
     AcortarNombreArchivoPipe,
+    PerfilesFacturacionComponent,
   ]
 })
 export class SharedModule { }

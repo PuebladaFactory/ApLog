@@ -22,6 +22,7 @@ import { ProveedorService } from "src/app/servicios/proveedores/proveedor.servic
 import { RefTarifaHabilitada, nivelesHabilitados } from "src/app/interfaces/tarifa-habilitada";
 import { FECHA_NAC_MINIMA, normalizarFechaNacimiento } from "src/app/shared/utils/fecha-nacimiento.util";
 import { hoyNegocio } from "src/app/shared/utils/fecha.util";
+import { PerfilesFacturacionArray, PerfilesFacturacionComponent } from "src/app/shared/perfiles-facturacion/perfiles-facturacion.component";
 
 @Component({
   selector: "app-choferes-alta",
@@ -112,6 +113,7 @@ export class ChoferesAltaComponent implements OnInit {
       ],
       contactoEmergencia: ["", [Validators.maxLength(60)]],
       direccion: ["", [Validators.required, Validators.maxLength(50)]],
+      perfilesFacturacion: PerfilesFacturacionComponent.crearArray(),
     });
 
     this.vehiculoForm = this.fb.group({
@@ -137,6 +139,12 @@ export class ChoferesAltaComponent implements OnInit {
       especial: [false],
       eventual: [false],
     });
+  }
+
+  /** Frente tipos de factura (B3): el FormArray vive dentro de `form`, así
+   *  `form.disable()` en modo vista también lo deshabilita. */
+  get perfilesFacturacion(): PerfilesFacturacionArray {
+    return this.form.get("perfilesFacturacion") as PerfilesFacturacionArray;
   }
 
   ngOnInit(): void {
@@ -252,6 +260,7 @@ export class ChoferesAltaComponent implements OnInit {
       contactoEmergencia: this.chofer.datosPersonales.contactoEmergencia,
       direccion: this.chofer.datosPersonales.direccion.domicilio,
     });
+    PerfilesFacturacionComponent.cargar(this.perfilesFacturacion, this.chofer.perfilesFacturacion);
     if (this.chofer.contratacion.tipo === "directo") {
       const nivelesChofer = nivelesHabilitados(this.chofer.tarifasHabilitadas);
       this.formTipoTarifa.patchValue({
@@ -327,6 +336,7 @@ export class ChoferesAltaComponent implements OnInit {
       this.cargando = true;
       this.addItem();
     } else {
+      this.perfilesFacturacion.markAllAsTouched();
       this.mensajesError("Error en el formulario");
     }
   }
@@ -352,6 +362,7 @@ export class ChoferesAltaComponent implements OnInit {
       condFiscal: this.condFiscal,
       contratacion: this.contratacion,
       tarifasHabilitadas,
+      perfilesFacturacion: PerfilesFacturacionComponent.valores(this.perfilesFacturacion),
     };
   }
 

@@ -6,6 +6,7 @@ import {
 import { ConIdType } from 'src/app/interfaces/conId';
 import { RefTarifaHabilitada, validarTarifasHabilitadas } from 'src/app/interfaces/tarifa-habilitada';
 import { errorFechaNacimiento, normalizarFechaNacimiento } from 'src/app/shared/utils/fecha-nacimiento.util';
+import { PerfilFacturacionForm, perfilesFacturacionDe } from 'src/app/shared/utils/perfil-facturacion.util';
 
 export interface ChoferFormData {
   nombre: string;
@@ -23,6 +24,7 @@ export interface ChoferFormData {
   condFiscal: string;
   contratacion: ContratacionChofer;
   tarifasHabilitadas: RefTarifaHabilitada[] | null;
+  perfilesFacturacion: PerfilFacturacionForm[];
 }
 
 @Injectable({ providedIn: 'root' })
@@ -33,12 +35,14 @@ export class ChoferFactoryService {
     if (tarifasHabilitadas !== null) {
       validarTarifasHabilitadas(tarifasHabilitadas);
     }
+    const perfilesFacturacion = perfilesFacturacionDe(data.perfilesFacturacion);
     return {
       idChofer: '',
       datosPersonales: this.buildDatosPersonales(data),
       condFiscal: data.condFiscal,
       contratacion: data.contratacion,
       tarifasHabilitadas,
+      perfilesFacturacion,
       activo: true,
       visible: true,
     };
@@ -49,12 +53,14 @@ export class ChoferFactoryService {
     if (tarifasHabilitadas !== null) {
       validarTarifasHabilitadas(tarifasHabilitadas);
     }
+    const perfilesFacturacion = perfilesFacturacionDe(data.perfilesFacturacion);
     return {
       ...original,
       datosPersonales: this.buildDatosPersonales(data),
       condFiscal: data.condFiscal,
       contratacion: data.contratacion,
       tarifasHabilitadas,
+      perfilesFacturacion,
     };
   }
 

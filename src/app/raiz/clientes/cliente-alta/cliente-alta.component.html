@@ -64,6 +64,9 @@
                     <option value="Autónomo - Factura B">Autónomo - Factura B</option> -->
                   </select>
                 </div>
+                <div class="form-group mb-2">
+                  <app-perfiles-facturacion [perfiles]="perfilesFacturacion"></app-perfiles-facturacion>
+                </div>
                 <div class="form-group mb-2"  [ngClass]="{'isDisabled': soloVista}">
                   <h3 class="">Tipo de Tarifa</h3>
                   <form [formGroup]="formTipoTarifa" (ngSubmit)="onSubmit()" class="d-flex mt-2">

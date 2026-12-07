@@ -10,6 +10,7 @@ import { DomicilioService } from 'src/app/servicios/domicilio/domicilio.service'
 import { ProveedorFormData } from 'src/app/servicios/proveedores/proveedor-factory.service';
 import { ProveedorService } from 'src/app/servicios/proveedores/proveedor.service';
 import { RefTarifaHabilitada, nivelesHabilitados } from 'src/app/interfaces/tarifa-habilitada';
+import { PerfilesFacturacionArray, PerfilesFacturacionComponent } from 'src/app/shared/perfiles-facturacion/perfiles-facturacion.component';
 
 @Component({
     selector: 'app-proveedores-alta',
@@ -59,6 +60,7 @@ export class ProveedoresAltaComponent implements OnInit {
             ],
       direccionFiscal: [""],
       direccionOperativa: [""],
+      perfilesFacturacion: PerfilesFacturacionComponent.crearArray(),
     });
 
     // Alta: nada tildado por defecto — el usuario elige explícitamente.
@@ -67,6 +69,12 @@ export class ProveedoresAltaComponent implements OnInit {
       especial: [false],
       eventual: [false],
     })
+   }
+
+   /** Frente tipos de factura (B3): el FormArray vive dentro de `form`, así
+    *  `form.disable()` en modo vista también lo deshabilita. */
+   get perfilesFacturacion(): PerfilesFacturacionArray {
+     return this.form.get('perfilesFacturacion') as PerfilesFacturacionArray;
    }
 
    ngOnInit(): void {
@@ -125,6 +133,7 @@ export class ProveedoresAltaComponent implements OnInit {
       }
       this.addItem();
     } else {
+      this.perfilesFacturacion.markAllAsTouched();
       this.mensajesError('El formulario contiene errores');
     }
   }
@@ -136,6 +145,7 @@ export class ProveedoresAltaComponent implements OnInit {
         direccionOperativa: this.proveedorEditar.direccionOperativa.domicilio,
         cuit: this.formatCuit(this.proveedorEditar.cuit),
       });
+      PerfilesFacturacionComponent.cargar(this.perfilesFacturacion, this.proveedorEditar.perfilesFacturacion);
       const nivelesProveedor = nivelesHabilitados(this.proveedorEditar.tarifasHabilitadas);
       this.formTipoTarifa.patchValue({
           general: nivelesProveedor.includes('general'),
@@ -229,6 +239,7 @@ export class ProveedoresAltaComponent implements OnInit {
           domicilioOperativa: this.form.value.direccionOperativa,
           tarifasHabilitadas: this.getTarifasHabilitadas(),
           contactos: this.contactos,
+          perfilesFacturacion: PerfilesFacturacionComponent.valores(this.perfilesFacturacion),
         };
 
         if (this.fromParent.modo === 'edicion') {

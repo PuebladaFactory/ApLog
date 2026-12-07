@@ -1,0 +1,61 @@
+<div class="perfiles-facturacion">
+  <div class="d-flex align-items-center gap-3 mb-2">
+    <h5 class="mb-0">Perfiles de facturación</h5>
+    @if (!perfiles.disabled) {
+      <button type="button" class="btn btn-sm btn-outline-primary" (click)="agregar()">
+        <i class="bi bi-plus-lg"></i> Agregar perfil
+      </button>
+    }
+  </div>
+  <p class="text-muted small mb-2">
+    Razones sociales con las que factura, cada una con su CUIT y su condición de IVA. Opcional.
+  </p>
+
+  @if (perfiles.length === 0) {
+    <div class="text-muted">Sin perfiles de facturación.</div>
+  }
+
+  @for (fila of perfiles.controls; track fila; let i = $index) {
+    <div class="row g-2 align-items-start mb-2" [formGroup]="fila">
+      <div class="col-md-3">
+        <input type="text" class="form-control" formControlName="cuit" appCuitFormat placeholder="CUIT"
+          maxlength="13" [attr.aria-label]="'CUIT del perfil ' + (i + 1)"
+          [ngClass]="{ 'is-invalid': errorCuit(fila) }">
+        @if (errorCuit(fila); as error) { <div class="text-danger small">{{ error }}</div> }
+      </div>
+      <div class="col-md-4">
+        <input type="text" class="form-control" formControlName="razonSocial" placeholder="Razón social"
+          [attr.aria-label]="'Razón social del perfil ' + (i + 1)"
+          [ngClass]="{ 'is-invalid': fila.controls.razonSocial.invalid && fila.controls.razonSocial.touched }">
+        @if (fila.controls.razonSocial.invalid && fila.controls.razonSocial.touched) {
+          <div class="text-danger small">Falta la razón social.</div>
+        }
+      </div>
+      <div class="col-md-4">
+        <select class="form-select" formControlName="condicionIva"
+          [attr.aria-label]="'Condición de IVA del perfil ' + (i + 1)"
+          [ngClass]="{ 'is-invalid': fila.controls.condicionIva.invalid && fila.controls.condicionIva.touched }">
+          <option value="" disabled>Condición de IVA</option>
+          @for (c of condicionesIva; track c[0]) {
+            <option [value]="c[0]">{{ c[1] }}</option>
+          }
+        </select>
+        @if (fila.controls.condicionIva.invalid && fila.controls.condicionIva.touched) {
+          <div class="text-danger small">Elegí la condición de IVA.</div>
+        }
+      </div>
+      @if (!perfiles.disabled) {
+        <div class="col-md-1">
+          <button type="button" class="btn btn-sm btn-outline-danger" (click)="quitar(i)"
+            [attr.aria-label]="'Quitar el perfil ' + (i + 1)" title="Quitar">
+            <i class="bi bi-trash"></i>
+          </button>
+        </div>
+      }
+    </div>
+  }
+
+  @if (perfiles.hasError('cuitRepetido')) {
+    <div class="text-danger small">Hay dos perfiles con el mismo CUIT: el CUIT identifica al perfil.</div>
+  }
+</div>
