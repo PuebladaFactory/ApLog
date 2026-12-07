@@ -176,16 +176,22 @@ export function etiquetaComprobante(f: FacturaLiq): string {
  *  FacturaLiq, no esta función. */
 export type TratamientoIva = 'conIva' | 'sinIva';
 
-/** Códigos del catálogo sin letra (exportación, operaciones con el exterior,
- *  compra de bienes usados): 'sinIva' por decisión explícita. Están fuera del
- *  juego realista del usuario; si apareciera uno, el formulario no ofrece
- *  bloque fiscal y la vinculación con discrepancia sigue permitida (D8 nunca
- *  bloquea). */
-export const CODIGOS_COMPROBANTE_SIN_LETRA: readonly number[] = [19, 20, 21, 22];
+/** Códigos del catálogo sin letra: 'sinIva' por decisión explícita.
+ *  - 19, 20, 21 (operaciones con el exterior) y 22 (permiso de exportación
+ *    simplificado): la exportación no lleva IVA.
+ *  - 30 (comprobante de compra de bienes usados): régimen especial. Lo emite el
+ *    comprador por la compra a un vendedor que no factura (consumidor final), así
+ *    que no trae IVA que tomar; si en un caso hubiera IVA, la decisión es la misma
+ *    que en el resto de esta lista: el formulario no ofrece bloque fiscal.
+ *  Están fuera del juego realista del usuario; si apareciera uno, la vinculación
+ *  con discrepancia sigue permitida (D8 nunca bloquea). */
+export const CODIGOS_COMPROBANTE_SIN_LETRA: readonly number[] = [19, 20, 21, 22, 30];
 
 /** La letra que trae la descripción del catálogo ("Factura A", "Nota de
- *  Crédito B", "Otros comprobantes C", "Factura A - MIPE"…): una A, B, C o M
- *  suelta. null si no tiene (o si el código no está en el catálogo). */
+ *  Crédito B", "Otros comprobantes C que…", "… MiPyMEs (FCE) A"): la primera
+ *  A, B, C o M suelta. Una letra entre comillas no cuenta: en 51 a 54
+ *  (`Factura "M" / A con leyenda…`) se lee la A. null si no tiene (o si el
+ *  código no está en el catálogo). */
 export function letraComprobante(codigo: number): 'A' | 'B' | 'C' | 'M' | null {
   const descripcion = TIPOS_COMPROBANTE.find(t => t.codigo === codigo)?.descripcion;
   const m = descripcion ? /(?:^|\s)([ABCM])(?=\s|$)/.exec(descripcion) : null;

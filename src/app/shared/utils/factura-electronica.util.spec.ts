@@ -402,14 +402,35 @@ describe('factura-electronica.util', () => {
       expect(tratamientoIva(1)).toBe('conIva');     // Factura A
       expect(tratamientoIva(3)).toBe('conIva');     // Nota de Crédito A
       expect(tratamientoIva(6)).toBe('conIva');     // Factura B
-      expect(tratamientoIva(49)).toBe('conIva');    // Factura de crédito electrónica MiPyME B
+      expect(tratamientoIva(206)).toBe('conIva');   // Factura de Crédito electrónica MiPyMEs (FCE) B
       expect(tratamientoIva(11)).toBe('sinIva');    // Factura C
       expect(tratamientoIva(41)).toBe('sinIva');    // Otros comprobantes C
-      expect(tratamientoIva(29)).toBe('sinIva');    // Factura C - MIPE
+      expect(tratamientoIva(211)).toBe('sinIva');   // Factura de Crédito electrónica MiPyMEs (FCE) C
+    });
+
+    it('Factura M (51): con IVA y discriminado', () => {
+      expect(tratamientoIva(51)).toBe('conIva');
+      expect(ivaDiscriminado(51)).toBeTrue();
+      expect(descripcionTipoComprobante(51)).toContain('"M"');
+    });
+
+    it('FCE A (201): con IVA y discriminado, como su letra', () => {
+      expect(tratamientoIva(201)).toBe('conIva');
+      expect(ivaDiscriminado(201)).toBeTrue();
+      expect(descripcionTipoComprobante(201)).toBe('Factura de Crédito electrónica MiPyMEs (FCE) A');
+    });
+
+    // 23 a 29, 31 y 43 a 50 tenían etiquetas que no son las de la tabla de ARCA
+    // ("MIPE", "Liquidación A", FCE en 46 a 51): se sacaron del catálogo.
+    it('los códigos retirados quedan sin decisión, no con una etiqueta inventada', () => {
+      for (const codigo of [23, 29, 31, 43, 45, 46, 49, 50]) {
+        expect(tratamientoIva(codigo)).withContext(String(codigo)).toBeNull();
+        expect(descripcionTipoComprobante(codigo)).toBe(`Comprobante tipo ${codigo}`);
+      }
     });
 
     it('los sin letra (exportación, exterior, bienes usados) → sinIva, por decisión explícita', () => {
-      expect([...CODIGOS_COMPROBANTE_SIN_LETRA].sort((a, b) => a - b)).toEqual([19, 20, 21, 22]);
+      expect([...CODIGOS_COMPROBANTE_SIN_LETRA].sort((a, b) => a - b)).toEqual([19, 20, 21, 22, 30]);
       for (const codigo of CODIGOS_COMPROBANTE_SIN_LETRA) expect(tratamientoIva(codigo)).toBe('sinIva');
     });
 
@@ -427,7 +448,9 @@ describe('factura-electronica.util', () => {
 
     it('ivaDiscriminado: sólo la familia A (la B trae IVA pero no lo discrimina)', () => {
       expect(ivaDiscriminado(1)).toBeTrue();
-      expect(ivaDiscriminado(23)).toBeTrue();       // Factura A - MIPE
+      expect(ivaDiscriminado(39)).toBeTrue();       // Otros comprobantes A que cumplan con la R.G. 1415
+      expect(ivaDiscriminado(207)).toBeFalse();     // Nota de Débito electrónica MiPyMEs (FCE) B
+      expect(ivaDiscriminado(30)).toBeFalse();      // Comprobante de compra de bienes usados
       expect(ivaDiscriminado(6)).toBeFalse();
       expect(ivaDiscriminado(11)).toBeFalse();
       expect(ivaDiscriminado(19)).toBeFalse();

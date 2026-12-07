@@ -91,8 +91,7 @@ declaración **no** hace es calcular el importe esperado (TF-4).
 
 ### TF-3 — El tratamiento del IVA es propiedad del tipo, no de la entidad
 
-Función pura `tratamientoIva(codigoAfip)` sobre `TIPOS_COMPROBANTE`, que ya tiene los 51
-códigos:
+Función pura `tratamientoIva(codigoAfip)` sobre `TIPOS_COMPROBANTE`:
 
 | Tratamiento | Tipos | Qué significa | Bloque fiscal |
 |---|---|---|---|
@@ -116,6 +115,50 @@ entidad— pero no se prueba.
 
 El tratamiento decide si hay bloque fiscal que declarar. **No** cambia el invariante (TF-4): es
 el mismo para los tres.
+
+**El catálogo del proyecto estaba desviado de la tabla oficial, y B4b lo reconcilió** antes de que
+B5 compare contra él. El problema lo destapó B4 al notar que no había familia M, que no es un caso
+exótico: ese comprobante lo emite un responsable inscripto con observaciones fiscales en
+operaciones con otros responsables inscriptos, así que un proveedor en esa situación no factura A.
+`TIPOS_COMPROBANTE` tenía 42 entradas —no 51, que era el último código y no la cantidad— y varias
+con la descripción equivocada, entre ellas el 51, que rotulaba una nota de crédito MiPyME sobre lo
+que puede ser una factura real.
+
+**La fuente es la tabla vigente de ARCA** (`TABLACOMPROBANTES.xls`, enlazada desde su página de
+tablas de factura electrónica), 98 códigos, cotejada con el texto vigente de la RG 100/1998 ya
+modificada por la RG 5764/2025, y con la constatación de comprobantes para la familia 51-54. Quedó
+en 41 entradas. Lo corregido: el 22 es permiso de exportación simplificado y no compra de bienes
+usados, que es el 30; la factura de crédito electrónica MiPyME vive en 201-203 (A), 206-208 (B) y
+211-213 (C), no en 46-51; se retiraron los rangos 23-29, 31, 43-50, cuyas descripciones no
+correspondían a esos códigos; y se completaron las etiquetas oficiales de 34-36 y 39-41.
+
+**La familia 51-55 lleva una descripción doble a propósito**: desde la RG 5764/2025 la tabla
+vigente ya no la llama "Factura M" sino "Factura A con leyenda «Operación sujeta a retención»",
+con los mismos códigos, y la constatación de AFIP conserva las dos formas. Guardarlas juntas hace
+que la etiqueta sea cierta tanto para un comprobante viejo como para uno nuevo. El tratamiento no
+cambia —con IVA y discriminado— y `letraComprobante` lee la A porque la M va entre comillas, lo
+que está comentado en el código.
+
+Nota de método que este bloque dejó: las correcciones que se habían preparado en el chat salieron
+de PDF de AFIP de varios años, y dos de ellas (la familia 51-55 y el código 50) quedaron
+desactualizadas frente a la tabla vigente. Para una tabla de referencia externa, la fuente es el
+documento actual del organismo, no una cita derivada.
+
+**Un código que no está en el catálogo devuelve "sin decisión", no una clasificación** (B4). Una
+etiqueta equivocada es peor que ninguna, porque el frente le muestra el tipo al usuario y compara
+contra él.
+
+**Y "sin decisión" ofrece el bloque fiscal igual, no lo esconde.** El catálogo quedó en 41 de los
+98 códigos oficiales, así que hay comprobantes reales que caen en "sin decisión" — una
+"Liquidación A" (63), por ejemplo, lleva IVA discriminado y no está. Si ese caso no ofreciera el
+bloque fiscal, el usuario no podría declarar el IVA, `valoresFinancieros.total` quedaría en la
+base y **la cuenta corriente quedaría corta por el IVA, en silencio**: exactamente lo que TF-6
+viene a evitar. No saber las reglas de un comprobante no es lo mismo que saber que no lleva IVA.
+Así que un código sin decisión ofrece el bloque, con el aviso de que el tipo no se reconoce, deja
+`tipoOk` en verdadero por TF-21 y no bloquea la vinculación (D8).
+
+Esto es preferible a completar el catálogo con los 98: el default correcto sobrevive a que ARCA
+agregue códigos, y un catálogo completo no.
 
 ### TF-4 — `importeOk` deja de ser una igualdad y pasa a ser el invariante del precedente, con los términos invertidos
 
