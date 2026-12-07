@@ -17,7 +17,7 @@ import { AjustesLiqComponent } from '../ajustes-liq/ajustes-liq.component';
 import { errorTotalLiq } from 'src/app/shared/utils/finanzas.util';
 import { PermisosService } from 'src/app/servicios/permisos/permisos.service';
 import {
-  descripcionTipoComprobante, fechaComprobanteLegible, listarDiscrepancias, numeroComprobante,
+  etiquetaComprobante, fechaComprobanteLegible, listarDiscrepancias,
 } from 'src/app/shared/utils/factura-electronica.util';
 import { abrirUrlEnPestana } from 'src/app/shared/utils/abrir-url.util';
 import { LiquidacionExportService } from 'src/app/servicios/informes-liq/liquidacion-export.service';
@@ -98,10 +98,11 @@ export class InformeLiqNuevoDetalleComponent implements OnInit {
     return this.liq ? this.factory.textoPeriodo(this.liq.periodo) : '';
   }
 
-  /** Factura vinculada ('facturado'): "Factura A 0003-00001234". */
+  /** Factura vinculada ('facturado'): "Factura A 0003-00001234", o "Sin
+   *  comprobante" (TF-8). */
   get textoComprobante(): string {
     const f = this.liq?.factura;
-    return f ? `${descripcionTipoComprobante(f.tipoComprobante)} ${numeroComprobante(f)}` : '';
+    return f ? etiquetaComprobante(f) : '';
   }
 
   get fechaFactura(): string {

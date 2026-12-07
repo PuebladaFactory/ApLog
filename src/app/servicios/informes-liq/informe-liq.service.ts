@@ -11,7 +11,7 @@ import {
 import { StorageArchivosService } from 'src/app/servicios/storage-archivos/storage-archivos.service';
 import {
   DatosQrAfip, claveComprobante, claveComprobanteQr, decodificarQrAfip, descripcionTipoComprobante,
-  facturaDesdeQr, numeroComprobante, validarFacturaContraInforme,
+  etiquetaComprobante, facturaDesdeQr, numeroComprobante, validarFacturaContraInforme,
 } from 'src/app/shared/utils/factura-electronica.util';
 import { UsuarioSesionService } from 'src/app/servicios/usuario-sesion/usuario-sesion.service';
 import { DbFirestoreService, EscrituraBatch } from 'src/app/servicios/database/db-firestore.service';
@@ -615,7 +615,7 @@ export class InformeLiqService {
         // — fin de lecturas —
 
         const validacion = validarFacturaContraInforme(qr, liq);
-        const factura = facturaDesdeQr(qr, textoQr, validacion, vinculadaPor, fechaVinculacion);
+        const factura = facturaDesdeQr(qr, textoQr, validacion, liq.valores.total, vinculadaPor, fechaVinculacion);
 
         this.agregarEscrituraInformeLiqParcial(escrituras, idInfLiq, {
           estado: 'facturado',
@@ -687,8 +687,11 @@ export class InformeLiqService {
         }
         // — fin de lecturas —
 
-        const clave = claveComprobante(liq.factura);
-        const comprobante = `${descripcionTipoComprobante(liq.factura.tipoComprobante)} ${numeroComprobante(liq.factura)}`;
+        // TF-8: un 'sinComprobante' no tiene clave ni documento de unicidad,
+        // así que no hay índice que borrar. Código muerto hasta B6, que le da
+        // escritor a ese miembro.
+        const clave = liq.factura.origen === 'sinComprobante' ? null : claveComprobante(liq.factura);
+        const comprobante = etiquetaComprobante(liq.factura);
 
         this.agregarEscrituraInformeLiqParcial(escrituras, idInfLiq, {
           estado: 'emitido',
@@ -696,7 +699,9 @@ export class InformeLiqService {
           facturaUrl: null,
         });
         // Borrar un doc que no existe no falla: no hace falta leerlo antes.
-        escrituras.push({ coleccion: this.COL_FACTURAS, id: clave, data: null, modo: 'eliminar' });
+        if (clave !== null) {
+          escrituras.push({ coleccion: this.COL_FACTURAS, id: clave, data: null, modo: 'eliminar' });
+        }
 
         const { id: _i, idInfLiq: _l, ...anterior } = liq as any;
         await this.logRegistro.agregarAlBatch(

@@ -1,6 +1,8 @@
 import { RefCliente, RefChofer, RefProveedor } from './operacion';
 import { Anulacion } from './anulacion';
 import { InformeOpNuevo } from './informe-op-nuevo';
+import { RefPerfilFacturacion } from './perfil-facturacion';
+import { LineaImpuesto } from './valores-fiscales';
 
 /** Las tres entidades que pueden ser parte de un InformeLiq. NO incluye las
  *  contrapartes que sólo existen en Finanzas: un proveedor externo no se
@@ -69,7 +71,7 @@ export interface InformeLiqNuevo {
   // Firebase Storage (no una URL pública): la URL de descarga se resuelve
   // al abrir.
   facturaUrl: string | null;
-  factura: FacturaElectronicaLiq | null;
+  factura: FacturaLiq | null;
 
   // La escribe Facturación al revertir un emitido. Un borrador no se
   // revierte: se elimina.
@@ -129,30 +131,67 @@ export interface ValoresFinancierosLiq {
  *  con ese motivo. */
 export type EstadoFinancieroLiq = 'pendiente' | 'parcial' | 'cobrado' | 'incobrable';
 
-/** Factura electrónica vinculada a un InformeLiq — datos normalizados desde
- *  el QR AFIP del PDF (el QR trae cuit, nroDocRec, ptoVta, tipoCmp, nroCmp,
- *  codAut, fecha, importe). Cliente: la emite Vantruck (se valida
- *  cuitReceptor contra la entidad). Chofer/proveedor: la emiten ellos a
+/** De dónde sale la factura de un InformeLiq (TF-8). Hoy sólo se escribe
+ *  'qr'; 'manual' (D9) y 'sinComprobante' (TF-9) ganan escritor en B6. */
+export type OrigenFactura = 'qr' | 'manual' | 'sinComprobante';
+
+/** Lo común a los tres miembros de FacturaLiq. */
+interface FacturaLiqBase {
+  fecha: string;               // ISO YYYY-MM-DD — la del comprobante; = fechaEmision en sinComprobante (TF-11)
+  importe: number;             // total del comprobante
+  fiscal: BloqueFiscalFactura;
+  perfil: RefPerfilFacturacion | null;   // null si la entidad no tiene perfiles (TF-15)
+  // Resultado de la validación contra el informe al vincular. Se permite
+  // vincular con discrepancias (con confirmación, D8): queda registrado acá.
+  // Las facturas vinculadas antes de CF-3 pueden traer además un campo `base`
+  // que ya nadie lee; las anteriores a TF-8 no traen `fiscal`, `perfil` ni
+  // `validacion.tipoOk` (los lectores no las tratan como discrepancia).
+  validacion: ValidacionFactura;
+  vinculadaPor: string;        // email
+  fechaVinculacion: string;    // ISO 8601 completo, con hora
+}
+
+/** Con comprobante: QR leído, o cargado a mano cuando el QR no se puede leer
+ *  (D9). Datos normalizados desde el QR AFIP del PDF (cuit, nroDocRec, ptoVta,
+ *  tipoCmp, nroCmp, codAut, fecha, importe). Cliente: la emite Vantruck (se
+ *  valida cuitReceptor contra la entidad). Chofer/proveedor: la emiten ellos a
  *  Vantruck (se valida cuitEmisor contra la entidad). */
-export interface FacturaElectronicaLiq {
+export interface FacturaConComprobante extends FacturaLiqBase {
+  origen: 'qr' | 'manual';
   cuitEmisor: string;          // 11 dígitos, sin guiones (QR: cuit)
   cuitReceptor: string;        // 11 dígitos, sin guiones (QR: nroDocRec)
   puntoVenta: number;          // QR: ptoVta
   tipoComprobante: number;     // código AFIP (QR: tipoCmp) — ver constantes/tipos-comprobante
   numero: number;              // QR: nroCmp
   cae: string;                 // 14 dígitos (QR: codAut)
-  fecha: string;               // ISO YYYY-MM-DD — fecha del comprobante
-  importe: number;
-  qrData: string;              // texto completo del QR (traza/auditoría)
-  origen: 'qr' | 'manual';     // hoy solo 'qr'; 'manual' = carga manual futura (D9)
-  // Resultado de la validación contra el informe al vincular. Se permite
-  // vincular con discrepancias (con confirmación): queda registrado acá. El
-  // importe se valida contra valores.total, la única base (CF-3). Las
-  // facturas vinculadas antes de CF-3 pueden traer además un campo `base`
-  // que ya nadie lee.
-  validacion: { importeOk: boolean; cuitOk: boolean };
-  vinculadaPor: string;        // email
-  fechaVinculacion: string;    // ISO 8601 completo, con hora
+  qrData: string;              // texto completo del QR (traza/auditoría); '' en 'manual'
+}
+
+/** Sin comprobante: no hay QR, CUIT, CAE, punto de venta ni número. Es un
+ *  'facturado' igual (TF-9, TF-10): cerrado para Finanzas. No genera documento
+ *  en `facturasVinculadas` (no hay clave que indexar). */
+export interface FacturaSinComprobante extends FacturaLiqBase {
+  origen: 'sinComprobante';
+}
+
+/** La factura de un InformeLiq, discriminada por `origen` (TF-8). Ex
+ *  FacturaElectronicaLiq. */
+export type FacturaLiq = FacturaConComprobante | FacturaSinComprobante;
+
+/** Invariante: base + Σ impuestos.importe = factura.importe, con la tolerancia
+ *  de finanzas.util (nunca con ===). `impuestos` es [] cuando el tipo no lleva
+ *  IVA (TF-3). `base` se congela al vincular: es el valores.total del informe
+ *  en ese momento. (El invariante lo aplica B5; hasta ahí `importeOk` sigue
+ *  siendo la comparación contra valores.total.) */
+export interface BloqueFiscalFactura {
+  base: number;
+  impuestos: LineaImpuesto[];
+}
+
+export interface ValidacionFactura {
+  importeOk: boolean;          // el importe coincide con la base (TF-4 lo pasa al invariante en B5)
+  cuitOk: boolean;             // el CUIT del comprobante es el de la entidad (TF-13, TF-21)
+  tipoOk: boolean;             // el tipo es el esperado (TF-2); sin expectativa declarada, true (TF-21)
 }
 
 /** Alias del tipo compartido (ver interfaces/anulacion.ts). RESERVADO. */

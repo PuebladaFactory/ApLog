@@ -515,3 +515,17 @@ Diseño y registro: `docs/disenos/compensaciones-fuera-de-liquidacion.md`. Relev
 4. **La apertura de saldos tiene su propia restricción por esto:** ver "Restricción — los
    anticipos ya neteados en las liquidaciones históricas", arriba.
 
+## Checklist — migración a Vantruck: frente tipos de factura
+
+Diseño y registro: `docs/disenos/tipos-de-factura-y-validacion.md`. Relevamiento:
+`docs/auditorias/tipos-de-factura-y-validacion.md`. Las restricciones de §9 de la spec se
+agregan acá cuando se cierre el frente.
+
+1. **Contar cuántas entidades tienen hoy un CUIT que no pasa el módulo 11.** Es el dato que
+   falta para la deuda "Dos validadores de CUIT con el mismo nombre" (CLAUDE.md): clientes,
+   choferes y proveedores de `pf-logistics` cuyo `cuit` (y `datosPersonales.cuit` en
+   choferes) falla `cuitValido` de `shared/utils/datos-empresa.util.ts`. Lo cuenta quien tenga
+   acceso a producción, no una sesión de Claude (producción: nada, ni lecturas). Con el conteo
+   se decide si los datos se corrigen **antes del corte**; el arreglo del validador (módulo 11
+   sólo con el control `dirty`) no los bloquea, pero un CUIT inválido no matchea nunca contra
+   un comprobante.

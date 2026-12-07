@@ -12,7 +12,7 @@ import { InformeLiqFactoryService } from 'src/app/servicios/informes-liq/informe
 import { LiquidacionExportService } from 'src/app/servicios/informes-liq/liquidacion-export.service';
 import { nombreEntidadRef } from 'src/app/shared/utils/entidad-informe.util';
 import {
-  descripcionTipoComprobante, fechaComprobanteLegible, listarDiscrepancias, numeroComprobante,
+  etiquetaComprobante, fechaComprobanteLegible, listarDiscrepancias,
 } from 'src/app/shared/utils/factura-electronica.util';
 import { abrirUrlEnPestana } from 'src/app/shared/utils/abrir-url.util';
 import { InformeLiqNuevoDetalleComponent } from 'src/app/shared/modales/informe-liq-nuevo-detalle/informe-liq-nuevo-detalle.component';
@@ -152,7 +152,7 @@ export class FacturacionFacturadosComponent implements OnInit {
 
   private comprobante(b: InformeLiqNuevo): string {
     const f = b.factura;
-    return f ? `${descripcionTipoComprobante(f.tipoComprobante)} ${numeroComprobante(f)}` : '';
+    return f ? etiquetaComprobante(f) : '';
   }
 
   private textoValidacion(b: InformeLiqNuevo): string {

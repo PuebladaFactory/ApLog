@@ -117,8 +117,11 @@ function subtitulos(liq: InformeLiqNuevo): string[] {
   // E6: comprobante vinculado (a prueba; si no cierra, se quita esta línea).
   if (liq.estado === 'facturado' && liq.factura) {
     const f = liq.factura;
-    lineas.push(
-      `Factura: ${descripcionTipoComprobante(f.tipoComprobante)} N° ${numeroComprobante(f)} del ${fechaComprobanteLegible(f.fecha)}`,
+    // TF-8: sin comprobante no hay tipo ni número (escritor en B6; la
+    // exhibición completa es de B7).
+    lineas.push(f.origen === 'sinComprobante'
+      ? `Factura: Sin comprobante del ${fechaComprobanteLegible(f.fecha)}`
+      : `Factura: ${descripcionTipoComprobante(f.tipoComprobante)} N° ${numeroComprobante(f)} del ${fechaComprobanteLegible(f.fecha)}`,
     );
   }
   return lineas;

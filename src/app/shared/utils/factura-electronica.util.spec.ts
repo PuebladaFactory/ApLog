@@ -1,8 +1,9 @@
-import { FacturaElectronicaLiq, InformeLiqNuevo } from 'src/app/interfaces/informe-liq-nuevo';
+import { TIPOS_COMPROBANTE } from 'src/app/constantes/tipos-comprobante';
+import { FacturaConComprobante, FacturaSinComprobante, InformeLiqNuevo } from 'src/app/interfaces/informe-liq-nuevo';
 import {
-  DatosQrAfip, ValidacionFactura, claveComprobante, claveComprobanteQr, decodificarQrAfip,
-  descripcionTipoComprobante, facturaDesdeQr, fechaComprobanteLegible, listarDiscrepancias,
-  numeroComprobante, validarFacturaContraInforme,
+  CODIGOS_COMPROBANTE_SIN_LETRA, DatosQrAfip, ValidacionFactura, claveComprobante, claveComprobanteQr,
+  decodificarQrAfip, descripcionTipoComprobante, etiquetaComprobante, facturaDesdeQr, fechaComprobanteLegible,
+  ivaDiscriminado, listarDiscrepancias, numeroComprobante, tratamientoIva, validarFacturaContraInforme,
 } from './factura-electronica.util';
 
 /* Red del frente tipos de factura (B1). Documenta lo que el util hace HOY, sin
@@ -146,6 +147,13 @@ describe('factura-electronica.util', () => {
 
   describe('validarFacturaContraInforme', () => {
 
+    // B4 (TF-21): todavía no hay expectativa declarada de tipo, y la ausencia
+    // de expectativa no es una discrepancia. B5 le da la comparación.
+    it('tipoOk es true siempre: sin expectativa declarada no hay discrepancia de tipo', () => {
+      expect(validarFacturaContraInforme(qr(), liq('proveedor', CUIT_EMISOR, 491400)).tipoOk).toBeTrue();
+      expect(validarFacturaContraInforme(qr({ tipoCmp: 11 }), liq('cliente', 0, 1)).tipoOk).toBeTrue();
+    });
+
     it('cliente: compara el CUIT RECEPTOR (nroDocRec), no el emisor', () => {
       expect(validarFacturaContraInforme(qr(), liq('cliente', CUIT_RECEPTOR, 491400)).cuitOk).toBeTrue();
       expect(validarFacturaContraInforme(qr(), liq('cliente', CUIT_EMISOR, 491400)).cuitOk).toBeFalse();
@@ -243,11 +251,11 @@ describe('factura-electronica.util', () => {
 
   describe('facturaDesdeQr', () => {
     const texto = textoQr();
-    const validacion: ValidacionFactura = { importeOk: false, cuitOk: true };
+    const validacion: ValidacionFactura = { importeOk: false, cuitOk: true, tipoOk: true };
 
     it('ningún campo queda undefined (Firestore no los acepta), con y sin nroDocRec', () => {
       for (const q of [qr(), qr({ nroDocRec: undefined })]) {
-        const f = facturaDesdeQr(q, texto, validacion, 'usuario@demo', '2026-11-05T12:00:00.000Z');
+        const f = facturaDesdeQr(q, texto, validacion, 468000, 'usuario@demo', '2026-11-05T12:00:00.000Z');
         const indefinidos = Object.entries(f).filter(([, v]) => v === undefined).map(([k]) => k);
         expect(indefinidos).toEqual([]);
         expect(Object.values(f.validacion).every(v => v !== undefined)).toBeTrue();
@@ -255,29 +263,36 @@ describe('factura-electronica.util', () => {
     });
 
     it('arma la factura normalizada', () => {
-      const f = facturaDesdeQr(qr(), texto, validacion, 'usuario@demo', '2026-11-05T12:00:00.000Z');
-      const esperada: FacturaElectronicaLiq = {
+      const f = facturaDesdeQr(qr(), texto, validacion, 468000, 'usuario@demo', '2026-11-05T12:00:00.000Z');
+      const esperada: FacturaConComprobante = {
         cuitEmisor: String(CUIT_EMISOR), cuitReceptor: String(CUIT_RECEPTOR), puntoVenta: 3, tipoComprobante: 1,
         numero: 10167, cae: String(CAE), fecha: '2026-11-02', importe: 491400, qrData: texto, origen: 'qr',
-        validacion: { importeOk: false, cuitOk: true }, vinculadaPor: 'usuario@demo',
+        fiscal: { base: 468000, impuestos: [] }, perfil: null,
+        validacion: { importeOk: false, cuitOk: true, tipoOk: true }, vinculadaPor: 'usuario@demo',
         fechaVinculacion: '2026-11-05T12:00:00.000Z',
       };
       expect(f).toEqual(esperada);
     });
 
     it("cuitReceptor es '' cuando el QR no trae nroDocRec", () => {
-      expect(facturaDesdeQr(qr({ nroDocRec: undefined }), texto, validacion, 'u', 'i').cuitReceptor).toBe('');
+      expect(facturaDesdeQr(qr({ nroDocRec: undefined }), texto, validacion, 1, 'u', 'i').cuitReceptor).toBe('');
     });
 
     it("origen es 'qr'", () => {
-      expect(facturaDesdeQr(qr(), texto, validacion, 'u', 'i').origen).toBe('qr');
+      expect(facturaDesdeQr(qr(), texto, validacion, 1, 'u', 'i').origen).toBe('qr');
+    });
+
+    it('la base va a fiscal.base tal cual, sin impuestos declarados y sin perfil (B4: relleno neutro)', () => {
+      const f = facturaDesdeQr(qr(), texto, validacion, 22628.85, 'u', 'i');
+      expect(f.fiscal).toEqual({ base: 22628.85, impuestos: [] });
+      expect(f.perfil).toBeNull();
     });
 
     it('validacion se copia tal cual la recibida, sin recalcular', () => {
       // El QR coincide en todo con lo que validaría; la validación recibida dice lo contrario.
-      const recibida: ValidacionFactura = { importeOk: false, cuitOk: false };
-      const f = facturaDesdeQr(qr(), texto, recibida, 'u', 'i');
-      expect(f.validacion).toEqual({ importeOk: false, cuitOk: false });
+      const recibida: ValidacionFactura = { importeOk: false, cuitOk: false, tipoOk: false };
+      const f = facturaDesdeQr(qr(), texto, recibida, 1, 'u', 'i');
+      expect(f.validacion).toEqual({ importeOk: false, cuitOk: false, tipoOk: false });
       expect(f.validacion).not.toBe(recibida);
     });
   });
@@ -286,7 +301,7 @@ describe('factura-electronica.util', () => {
 
     it('dan la MISMA clave para los mismos datos', () => {
       const q = qr();
-      const f = facturaDesdeQr(q, textoQr(), { importeOk: true, cuitOk: true }, 'u', 'i');
+      const f = facturaDesdeQr(q, textoQr(), { importeOk: true, cuitOk: true, tipoOk: true }, 1, 'u', 'i');
       expect(claveComprobanteQr(q)).toBe(claveComprobante(f));
     });
 
@@ -328,11 +343,94 @@ describe('factura-electronica.util', () => {
 
   describe('listarDiscrepancias', () => {
 
-    it('las cuatro combinaciones, con importe antes que CUIT', () => {
+    // Factura vinculada antes de TF-8: el documento no trae tipoOk. Sin el
+    // campo no hay discrepancia de tipo (TF-21).
+    it('factura anterior a TF-8 (sin tipoOk): las cuatro combinaciones, con importe antes que CUIT', () => {
       expect(listarDiscrepancias({ importeOk: true, cuitOk: true })).toEqual([]);
       expect(listarDiscrepancias({ importeOk: false, cuitOk: true })).toEqual(['importe']);
       expect(listarDiscrepancias({ importeOk: true, cuitOk: false })).toEqual(['CUIT']);
       expect(listarDiscrepancias({ importeOk: false, cuitOk: false })).toEqual(['importe', 'CUIT']);
+    });
+
+    it('con tipoOk: las ocho combinaciones, en el orden importe, CUIT, tipo', () => {
+      for (const importeOk of [true, false]) {
+        for (const cuitOk of [true, false]) {
+          for (const tipoOk of [true, false]) {
+            const esperado = [importeOk ? null : 'importe', cuitOk ? null : 'CUIT', tipoOk ? null : 'tipo']
+              .filter(x => x !== null);
+            expect(listarDiscrepancias({ importeOk, cuitOk, tipoOk }))
+              .withContext(JSON.stringify({ importeOk, cuitOk, tipoOk })).toEqual(esperado as string[]);
+          }
+        }
+      }
+    });
+
+    it('una factura que coincide en importe y CUIT no lista discrepancias: la de tipo no aparece sin expectativa (TF-21)', () => {
+      expect(listarDiscrepancias(validarFacturaContraInforme(qr(), liq('proveedor', CUIT_EMISOR, 491400)))).toEqual([]);
+    });
+  });
+
+  describe('etiquetaComprobante', () => {
+    const base = {
+      fecha: '2026-11-02', importe: 491400, fiscal: { base: 491400, impuestos: [] }, perfil: null,
+      validacion: { importeOk: true, cuitOk: true, tipoOk: true }, vinculadaPor: 'u', fechaVinculacion: 'i',
+    };
+
+    it('con comprobante: tipo y número, lo mismo que mostraban los lectores', () => {
+      const f = facturaDesdeQr(qr(), textoQr(), base.validacion, 491400, 'u', 'i');
+      expect(etiquetaComprobante(f)).toBe('Factura A 0003-00010167');
+      expect(etiquetaComprobante(f)).toBe(`${descripcionTipoComprobante(f.tipoComprobante)} ${numeroComprobante(f)}`);
+    });
+
+    it("sin comprobante: 'Sin comprobante'", () => {
+      const f: FacturaSinComprobante = { ...base, origen: 'sinComprobante' };
+      expect(etiquetaComprobante(f)).toBe('Sin comprobante');
+    });
+  });
+
+  describe('tratamientoIva e ivaDiscriminado (TF-3)', () => {
+
+    // Como los Record exhaustivos por estado: un código nuevo en el catálogo
+    // sin decisión hace fallar este caso.
+    it('todo código de TIPOS_COMPROBANTE queda clasificado', () => {
+      for (const t of TIPOS_COMPROBANTE) {
+        expect(tratamientoIva(t.codigo)).withContext(`${t.codigo} ${t.descripcion}`).not.toBeNull();
+      }
+    });
+
+    it('familias A y B → conIva; familia C → sinIva', () => {
+      expect(tratamientoIva(1)).toBe('conIva');     // Factura A
+      expect(tratamientoIva(3)).toBe('conIva');     // Nota de Crédito A
+      expect(tratamientoIva(6)).toBe('conIva');     // Factura B
+      expect(tratamientoIva(49)).toBe('conIva');    // Factura de crédito electrónica MiPyME B
+      expect(tratamientoIva(11)).toBe('sinIva');    // Factura C
+      expect(tratamientoIva(41)).toBe('sinIva');    // Otros comprobantes C
+      expect(tratamientoIva(29)).toBe('sinIva');    // Factura C - MIPE
+    });
+
+    it('los sin letra (exportación, exterior, bienes usados) → sinIva, por decisión explícita', () => {
+      expect([...CODIGOS_COMPROBANTE_SIN_LETRA].sort((a, b) => a - b)).toEqual([19, 20, 21, 22]);
+      for (const codigo of CODIGOS_COMPROBANTE_SIN_LETRA) expect(tratamientoIva(codigo)).toBe('sinIva');
+    });
+
+    it('la lista de sin letra es exactamente la de los códigos del catálogo cuya descripción no trae letra', () => {
+      const sinLetra = TIPOS_COMPROBANTE
+        .filter(t => !/(?:^|\s)[ABCM](?=\s|$)/.test(t.descripcion))
+        .map(t => t.codigo);
+      expect(sinLetra).toEqual([...CODIGOS_COMPROBANTE_SIN_LETRA]);
+    });
+
+    it('un código fuera del catálogo queda sin decisión (null)', () => {
+      expect(tratamientoIva(14)).toBeNull();
+      expect(tratamientoIva(999)).toBeNull();
+    });
+
+    it('ivaDiscriminado: sólo la familia A (la B trae IVA pero no lo discrimina)', () => {
+      expect(ivaDiscriminado(1)).toBeTrue();
+      expect(ivaDiscriminado(23)).toBeTrue();       // Factura A - MIPE
+      expect(ivaDiscriminado(6)).toBeFalse();
+      expect(ivaDiscriminado(11)).toBeFalse();
+      expect(ivaDiscriminado(19)).toBeFalse();
     });
   });
 
