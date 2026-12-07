@@ -6,12 +6,13 @@ import { Resultado } from 'src/app/interfaces/resultado';
 import { InformeOpNuevo } from 'src/app/interfaces/informe-op-nuevo';
 import { EstadoOp, Operacion } from 'src/app/interfaces/operacion';
 import {
-  DescuentoLiq, FacturaVinculada, InformeLiqNuevo, InformeLiqSnapshot, PeriodoLiq, ReversionLiq,
+  DeclaracionFactura, DescuentoLiq, FacturaVinculada, InformeLiqNuevo, InformeLiqSnapshot, PeriodoLiq, ReversionLiq,
 } from 'src/app/interfaces/informe-liq-nuevo';
 import { StorageArchivosService } from 'src/app/servicios/storage-archivos/storage-archivos.service';
 import {
   DatosQrAfip, claveComprobante, claveComprobanteQr, decodificarQrAfip, descripcionTipoComprobante,
-  etiquetaComprobante, facturaDesdeQr, numeroComprobante, validarFacturaContraInforme,
+  etiquetaComprobante, facturaDesdeQr, listarDiscrepancias, numeroComprobante, totalFacturado,
+  validarFacturaContraInforme,
 } from 'src/app/shared/utils/factura-electronica.util';
 import { UsuarioSesionService } from 'src/app/servicios/usuario-sesion/usuario-sesion.service';
 import { DbFirestoreService, EscrituraBatch } from 'src/app/servicios/database/db-firestore.service';
@@ -557,13 +558,21 @@ export class InformeLiqService {
    *  3. Sube el PDF a Storage (facturas/{idInfLiq}/…) — reversible primero.
    *  4. Transacción: relee el informe (sigue 'emitido') y
    *     facturasVinculadas/{clave} (unicidad atómica); escribe informe
-   *     (estado, factura, facturaUrl = PATH), crea el doc de unicidad y un
-   *     log FACTURAR con diff. La validación (importe, CUIT) se recalcula
-   *     con el informe fresco y queda en factura.validacion; confirmar
-   *     discrepancias es responsabilidad de la UI, antes de llamar (D8).
+   *     (estado, factura, facturaUrl = PATH, y el total facturado en
+   *     valoresFinancieros — TF-6), crea el doc de unicidad y un log FACTURAR
+   *     con diff. La validación (importe, CUIT, tipo) se recalcula con el
+   *     informe fresco y la `declaracion` del usuario, y queda en
+   *     factura.validacion; confirmar discrepancias es responsabilidad de la
+   *     UI, antes de llamar (D8). La declaración es obligatoria
+   *     (DeclaracionFactura).
    *  5. Si la transacción falla, borra el PDF subido (best-effort).
    *  TODO Finanzas: 'facturado' es el estado que habilita cobros/pagos. */
-  async vincularFactura(idInfLiq: string, archivo: File, textoQr: string): Promise<Resultado<void>> {
+  async vincularFactura(
+    idInfLiq: string,
+    archivo: File,
+    textoQr: string,
+    declaracion: DeclaracionFactura,
+  ): Promise<Resultado<void>> {
     // 1. QR
     let qr: DatosQrAfip;
     try {
@@ -614,21 +623,27 @@ export class InformeLiqService {
         }
         // — fin de lecturas —
 
-        const validacion = validarFacturaContraInforme(qr, liq);
-        const factura = facturaDesdeQr(qr, textoQr, validacion, liq.valores.total, vinculadaPor, fechaVinculacion);
+        const validacion = validarFacturaContraInforme(qr, liq, declaracion);
+        const factura = facturaDesdeQr(
+          qr, textoQr, declaracion, validacion, liq.valores.total, vinculadaPor, fechaVinculacion,
+        );
+        // TF-6: valoresFinancieros.total pasa a ser el total facturado (base +
+        // Σ impuestos), sin pisar lo imputado; valores.total sigue siendo la base.
+        // estadoFinanciero no se escribe: este gesto no lo administra (con el
+        // bloque vacío el vf es el de la emisión; su desincronización conocida
+        // viene de editarInformeOp y se arregla ahí — deuda en CLAUDE.md).
+        const vf = this.factory.recalcularValoresFinancieros(liq.valoresFinancieros, totalFacturado(factura.fiscal));
 
         this.agregarEscrituraInformeLiqParcial(escrituras, idInfLiq, {
           estado: 'facturado',
           factura,
           facturaUrl: path,
+          valoresFinancieros: vf,
         });
         const indice: FacturaVinculada = { idInfLiq, numeroInterno: liq.numeroInterno, fechaVinculacion };
         escrituras.push({ coleccion: this.COL_FACTURAS, id: clave, data: indice, modo: 'crear' });
 
-        const discrepancias = [
-          validacion.importeOk ? null : 'importe',
-          validacion.cuitOk ? null : 'CUIT',
-        ].filter(Boolean);
+        const discrepancias = listarDiscrepancias(validacion);
         const { id: _i, idInfLiq: _l, ...anterior } = liq as any;
         await this.logRegistro.agregarAlBatch(
           escrituras, 'FACTURAR', this.COLECCION, idInfLiq,
@@ -657,9 +672,9 @@ export class InformeLiqService {
 
   /** Desvincula la factura de un InformeLiq FACTURADO → vuelve a 'emitido'
    *  (gesto de Facturación). Transacción: relee el informe (sigue
-   *  'facturado', sin nada cobrado — D3); limpia factura y facturaUrl y
-   *  borra el doc de unicidad (el comprobante queda libre para vincularse
-   *  bien). El PDF se CONSERVA en Storage (D18): su path queda en el diff
+   *  'facturado', sin nada cobrado — D3); limpia factura y facturaUrl,
+   *  devuelve valoresFinancieros.total a la base (revierte TF-6) y borra el
+   *  doc de unicidad (el comprobante queda libre para vincularse bien). El PDF se CONSERVA en Storage (D18): su path queda en el diff
    *  del log DESVINCULAR. Motivo obligatorio (va en el detalle del log). */
   async desvincularFactura(idInfLiq: string, motivo: string): Promise<Resultado<void>> {
     const motivoLimpio = (motivo ?? '').trim();
@@ -693,10 +708,15 @@ export class InformeLiqService {
         const clave = liq.factura.origen === 'sinComprobante' ? null : claveComprobante(liq.factura);
         const comprobante = etiquetaComprobante(liq.factura);
 
+        // Revierte TF-6: sin factura, lo que se debe es la base. Igual que al
+        // vincular, estadoFinanciero no se escribe.
+        const vf = this.factory.recalcularValoresFinancieros(liq.valoresFinancieros, liq.valores.total);
+
         this.agregarEscrituraInformeLiqParcial(escrituras, idInfLiq, {
           estado: 'emitido',
           factura: null,
           facturaUrl: null,
+          valoresFinancieros: vf,
         });
         // Borrar un doc que no existe no falla: no hace falta leerlo antes.
         if (clave !== null) {

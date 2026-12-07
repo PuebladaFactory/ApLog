@@ -1,8 +1,10 @@
 import {
-  FacturaConComprobante, FacturaLiq, InformeLiqNuevo, ValidacionFactura,
+  BloqueFiscalFactura, DeclaracionFactura, FacturaConComprobante, FacturaLiq, InformeLiqNuevo, ValidacionFactura,
 } from 'src/app/interfaces/informe-liq-nuevo';
 import { TIPOS_COMPROBANTE } from 'src/app/constantes/tipos-comprobante';
 import { fechaLegible } from './fecha.util';
+import { redondear2 } from './finanzas.util';
+import { rechazoTotales, sumaDeValores } from './valores-fiscales.util';
 
 /** Contenido del QR de AFIP (RG 4291): JSON en base64 dentro del parámetro
  *  `p` de https://www.afip.gob.ar/fe/qr/?p=… — `cuit` es el EMISOR y
@@ -23,10 +25,6 @@ export interface DatosQrAfip {
   codAut: number;
 }
 
-/** Vive en interfaces/informe-liq-nuevo (TF-8); se re-exporta por sus
- *  importadores de siempre. */
-export type { ValidacionFactura };
-
 /** Decodifica el texto leído del QR (la URL de AFIP). Tira Error con un
  *  mensaje legible si no es un QR de AFIP válido o le faltan datos. Pura. */
 export function decodificarQrAfip(textoQr: string): DatosQrAfip {
@@ -40,60 +38,126 @@ export function decodificarQrAfip(textoQr: string): DatosQrAfip {
 
   let json: any;
   try {
-    // Admite base64 estándar y base64url, con o sin relleno.
-    const b64 = p.replace(/-/g, '+').replace(/_/g, '/');
+    // Admite base64 estándar y base64url, con o sin relleno. Un '+' sin
+    // escapar en la URL llega como espacio (URLSearchParams lo convierte) y
+    // atob fallaría: el alfabeto base64 no tiene espacios, así que volverlo
+    // '+' no puede romper un payload válido (TF-22).
+    const b64 = p.replace(/ /g, '+').replace(/-/g, '+').replace(/_/g, '/');
     const conRelleno = b64 + '='.repeat((4 - (b64.length % 4)) % 4);
     json = JSON.parse(atob(conRelleno));
   } catch {
     throw new Error('No se pudieron decodificar los datos del QR.');
   }
 
+  // Un string de puros espacios cuenta como faltante: Number(' ') es 0.
+  const vacio = (v: unknown) => v === undefined || v === null || (typeof v === 'string' && v.trim() === '');
   const requeridos = ['fecha', 'cuit', 'ptoVta', 'tipoCmp', 'nroCmp', 'importe', 'codAut'];
-  const faltan = requeridos.filter(k => json?.[k] === undefined || json?.[k] === null || json?.[k] === '');
+  const faltan = requeridos.filter(k => vacio(json?.[k]));
   if (faltan.length > 0) throw new Error(`Al QR le faltan datos: ${faltan.join(', ')}.`);
+
+  // TF-22: un número que no es finito se rechaza con mensaje, no se propaga
+  // como NaN (mismo criterio que cerrarOperacion con km y multiplicadores).
+  const numericos = ['cuit', 'ptoVta', 'tipoCmp', 'nroCmp', 'importe', 'codAut'];
+  if (!vacio(json.nroDocRec)) numericos.push('nroDocRec');
+  const noNumericos = numericos.filter(k => numeroDelQr(json[k]) === null);
+  if (noNumericos.length > 0) throw new Error(`El QR trae datos que no son números: ${noNumericos.join(', ')}.`);
 
   return {
     ...json,
-    cuit: Number(json.cuit),
-    ptoVta: Number(json.ptoVta),
-    tipoCmp: Number(json.tipoCmp),
-    nroCmp: Number(json.nroCmp),
-    importe: Number(json.importe),
-    nroDocRec: json.nroDocRec !== undefined && json.nroDocRec !== null ? Number(json.nroDocRec) : undefined,
-    codAut: Number(json.codAut),
+    cuit: numeroDelQr(json.cuit)!,
+    ptoVta: numeroDelQr(json.ptoVta)!,
+    tipoCmp: numeroDelQr(json.tipoCmp)!,
+    nroCmp: numeroDelQr(json.nroCmp)!,
+    importe: numeroDelQr(json.importe)!,
+    nroDocRec: vacio(json.nroDocRec) ? undefined : numeroDelQr(json.nroDocRec)!,
+    codAut: numeroDelQr(json.codAut)!,
   };
 }
 
-/** Valida la factura contra el informe (D8: se permite vincular con
- *  discrepancias, con confirmación; el resultado queda registrado).
- *  - Importe: igual a valores.total (tolerancia 1 centavo). Es la única
- *    base: la liquidación no tiene neto (CF-3). B5 lo pasa al invariante
- *    base + impuestos = importe (TF-4).
+/** Un número del JSON del QR: number finito, o string no vacío que convierte
+ *  a un finito. Cualquier otra cosa (NaN, Infinity, booleanos, objetos) da
+ *  null. */
+function numeroDelQr(v: unknown): number | null {
+  if (typeof v === 'number') return Number.isFinite(v) ? v : null;
+  if (typeof v === 'string' && v.trim() !== '') {
+    const n = Number(v);
+    return Number.isFinite(n) ? n : null;
+  }
+  return null;
+}
+
+/** Valida la factura contra el informe y la declaración del usuario (D8: se
+ *  permite vincular con discrepancias, con confirmación; el resultado queda
+ *  registrado). Tres ejes:
+ *  - Importe (TF-4): el invariante base + Σ impuestos declarados = importe del
+ *    comprobante, con la base del informe (valores.total: la liquidación no
+ *    tiene neto, CF-3). Lo decide `rechazoTotales`, con la tolerancia única
+ *    del proyecto (`importesIguales`). Con `impuestos: []` es la comparación
+ *    de la base contra el importe.
  *  - CUIT: cliente → la factura la emite Vantruck, se compara el RECEPTOR
- *    (nroDocRec) con la entidad; chofer/proveedor → la emiten ellos, se
- *    compara el EMISOR (cuit).
- *  - Tipo: siempre true. Todavía no hay expectativa declarada contra la que
- *    comparar, y la ausencia de expectativa no es una discrepancia (TF-21).
- *    Pura. */
+ *    (nroDocRec); chofer/proveedor → la emiten ellos, se compara el EMISOR
+ *    (cuit). Contra el CUIT del perfil declarado si lo hay (un perfil de la
+ *    entidad del informe, nunca una búsqueda global: TF-13); si no, contra
+ *    `entidad.cuit`. Sin perfil y sin un `entidad.cuit` usable (0, ausente o
+ *    null) da true: la ausencia de expectativa no es una discrepancia (TF-21).
+ *  - Tipo (TF-2): el tipo declarado contra el `tipoCmp` del comprobante.
+ *  Pura. */
 export function validarFacturaContraInforme(
   qr: DatosQrAfip,
   liq: Pick<InformeLiqNuevo, 'tipo' | 'entidad' | 'valores'>,
+  declaracion: DeclaracionFactura,
 ): ValidacionFactura {
-  const importeOk = Math.abs(qr.importe - liq.valores.total) < 0.01;
-  const cuitEntidad = liq.entidad?.cuit !== undefined && liq.entidad?.cuit !== null ? String(liq.entidad.cuit) : '';
+  const importeOk = rechazoTotales({
+    neto: liq.valores.total,
+    impuestos: declaracion.impuestos,
+    total: qr.importe,
+  }) === null;
+
   const cuitFactura = liq.tipo === 'cliente' ? String(qr.nroDocRec ?? '') : String(qr.cuit);
-  return { importeOk, cuitOk: cuitEntidad !== '' && cuitEntidad === cuitFactura, tipoOk: true };
+  const esperado = cuitEsperado(liq, declaracion);
+  const cuitOk = esperado === null || esperado === cuitFactura;
+
+  return { importeOk, cuitOk, tipoOk: declaracion.tipoComprobante === qr.tipoCmp };
+}
+
+/** El CUIT contra el que se compara el comprobante: el del perfil declarado,
+ *  o el de la entidad si es usable. null = no hay expectativa (TF-21). */
+function cuitEsperado(
+  liq: Pick<InformeLiqNuevo, 'entidad'>,
+  declaracion: DeclaracionFactura,
+): string | null {
+  if (declaracion.perfil) return String(declaracion.perfil.cuit);
+  const cuit = liq.entidad?.cuit;
+  if (cuit === undefined || cuit === null) return null;
+  const n = Number(cuit);
+  return Number.isFinite(n) && n !== 0 ? String(cuit) : null;
+}
+
+/** La declaración neutra (B5a): el tipo del propio comprobante, sin perfil y
+ *  sin bloque fiscal. Con ella la validación es la de antes del frente, salvo
+ *  la tolerancia única (TF-4) y TF-21. La reemplaza la elección del usuario en
+ *  el modal (B5b). */
+export function declaracionNeutra(qr: Pick<DatosQrAfip, 'tipoCmp'>): DeclaracionFactura {
+  return { tipoComprobante: qr.tipoCmp, perfil: null, impuestos: [] };
+}
+
+/** El total facturado (TF-6): base + Σ impuestos del bloque fiscal, a
+ *  centavos. Es lo que la contraparte debe, y lo que `vincularFactura` escribe
+ *  en `valoresFinancieros.total`; `valores.total` sigue siendo la base. */
+export function totalFacturado(fiscal: BloqueFiscalFactura): number {
+  return redondear2(sumaDeValores({ neto: fiscal.base, impuestos: fiscal.impuestos }));
 }
 
 /** Arma la factura normalizada que se persiste en InformeLiqNuevo.factura
  *  (miembro 'qr' de FacturaLiq). `base` es el valores.total del informe al
- *  vincular, congelado en `fiscal.base`. Sin impuestos declarados (los
- *  declara el modal en B5) y sin perfil: con `impuestos: []` el invariante de
- *  TF-4 es la misma comparación de hoy. Sin campos undefined (Firestore no los
- *  acepta). Pura. */
+ *  vincular, congelado en `fiscal.base`; los impuestos y el perfil son los de
+ *  la declaración (TF-15: la factura congela el perfil). El tipo y el CUIT son
+ *  los del comprobante: la declaración que no coincide queda en `validacion`.
+ *  Sin campos undefined (Firestore no los acepta). Pura. */
 export function facturaDesdeQr(
   qr: DatosQrAfip,
   textoQr: string,
+  declaracion: DeclaracionFactura,
   validacion: ValidacionFactura,
   base: number,
   vinculadaPor: string,
@@ -110,8 +174,8 @@ export function facturaDesdeQr(
     importe: qr.importe,
     qrData: textoQr,
     origen: 'qr',
-    fiscal: { base, impuestos: [] },
-    perfil: null,
+    fiscal: { base, impuestos: declaracion.impuestos.map(l => ({ ...l })) },
+    perfil: declaracion.perfil ? { ...declaracion.perfil } : null,
     validacion: { importeOk: validacion.importeOk, cuitOk: validacion.cuitOk, tipoOk: validacion.tipoOk },
     vinculadaPor,
     fechaVinculacion,

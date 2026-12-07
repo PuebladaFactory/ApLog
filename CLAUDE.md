@@ -43,6 +43,19 @@ Angular 20: ERESOLVE preexistente). `deploy:*` regeneran `src/environments/versi
 (`set-version.js`): commitearlo después de deployar. `build:*` no lo regeneran a propósito
 (cada build de verificación dejaría el archivo modificado).
 
+**Verificación por mutación: restaurar con `cp` (o reescribiendo el contenido), nunca con
+`mv`.** Al mutar un archivo, correr `test:ci` y restaurarlo, `mv archivo.bak archivo` le
+devuelve el mtime de la copia, que es **más viejo** que el de la versión mutada. La
+explicación probable es que la caché del build lo da por no cambiado y sigue sirviendo la
+compilación mutada, así que **la mutación siguiente muestra las fallas de la anterior**. El
+resultado falso no se nota: la tanda parece correcta. **Síntoma para reconocerlo:** dos
+mutaciones distintas, sobre archivos o reglas distintas, devuelven la misma lista de casos
+fallidos (en B5a del frente tipos de factura, "`valoresFinancieros.total` sigue siendo la
+base" devolvió las cuatro fallas de "invertir el signo del invariante", incluidas dos del
+util que esa mutación no toca). `cp archivo.bak archivo` deja un mtime nuevo. Red de fondo:
+correr la suite **restaurada** después de cada mutación y confirmar que vuelve a verde
+antes de aplicar la siguiente; si ya pasó, `rm -rf .angular/cache` y repetir la tanda.
+
 ## Arquitectura
 
 ### Estructura de módulos
@@ -1060,6 +1073,7 @@ Deuda técnica activa. Actualizar cuando se salda.
 - **Cancelar una versión programada** (0.8) — no existe: la baja de una cabeza programada se rechaza. **Devolverle `activo: true` a la anterior no alcanza:** `finConSucesoras` la sigue terminando en la `vigenciaDesde` de la programada, porque la sucesora manda. Es un cambio de modelo, no un gesto. Detalle: skill `modulo-tarifas`.
 - **Editar la documentación de una cerrada desincroniza** (contradicción 4 del frente vigencia de tarifas) — el modal de detalle en modo `editar` sobre una cerrada pasa por `editarOperacion`, que reescribe `valoresNuevos` (la documentación entra en el cálculo) **sin tocar InformeOp, `resumenesOp` ni `comisionesVenta`**. El único detector es el aviso `'otroLadoDesfasado'` del recálculo por vigencia, que lo informa y no lo corrige. Detalle: `docs/auditorias/cierre-de-operacion.md`, B1 (nota "Superada").
 - **El editor de InformeOp pisa un cambio concurrente de `observacionInforme`** — `InformeOpService.editar` reemplaza entero el InformeOp editado, y la contraparte cuando está `'activo'`, desde la copia que leyó el editor. Si en el medio alguien cambió **sólo** la `observacionInforme` de uno de los dos, la operación no cambia, ninguna guarda lo nota y la nota se pierde. Vive **sólo en el gesto manual**: el recálculo por vigencia arma el InformeOp desde la relectura dentro de su transacción, así que el frente no se apoya en el agujero. Salida, si molesta: escritura parcial del InformeOp, o comparar la observación contra la base.
+- **`editarInformeOp` no actualiza `estadoFinanciero`** — `InformeLiqService.editarInformeOp` (editar un InformeOp dentro de una liquidación en `'borrador'` o `'emitido'`) reescribe `valoresFinancieros.total` y `.saldo` pero no `estadoFinanciero`, a diferencia de `editarDatos`, que reescribe los dos. Las dos direcciones: un total que pasa de 0 a algo queda `'cobrado'` con saldo positivo, así que el informe **no entra en `FinanzasConsultaService.observarInformesAbiertos`** (la única consulta del índice `informesLiq (estado, estadoFinanciero)`, que pide `'pendiente'` o `'parcial'`) y no se puede cobrar; un total que pasa de algo a 0 queda `'pendiente'` con saldo 0 y aparece como fantasma en esa lista. **El arreglo va en `editarInformeOp`, no en vincular:** ahí cubre también las liquidaciones que nunca reciben factura, y no deja el estado de los datos dependiendo de si alguien vinculó un comprobante (B5a del frente tipos de factura llegó a escribirlo al vincular y se sacó por eso; `vincularFactura` y `desvincularFactura` escriben `valoresFinancieros` y no `estadoFinanciero`). Además puede haber documentos anteriores al frente Finanzas sin `estadoFinanciero`, no verificado en datos: se mide con una lectura de demo cuando se encare el arreglo.
 - **Baja y restauración de operaciones — pendientes chicos** — la guarda "el tablero no tiene el item" de `restaurarOperacion` quedó sin probar (falla cerrada; probablemente aparezca en la migración); ops cerradas con `resumenProcesado` falsy (legado) no restan en la baja pero suman al recerrar (verificar si existen, se corrige con el Recálculo de `/migracion`); dos títulos distintos para el éxito de la baja y el tacho de `informe-op-listado` sin deshabilitar mientras `guardando`. Detalle: skill `modulo-operaciones`.
 - **`timestamp` del tablero al anular o reactivar un item** — el camino nuevo no lo actualiza (el legado, `AsignacionService.reactivarItem`, ya eliminado, sí lo hacía). **Antes de arreglarlo, verificar qué lee ese `timestamp`:** si algo lo usa para invalidar caché, una baja o una restauración son invisibles para ese mecanismo. Detalle: skill `modulo-operaciones`.
 - **Preguntas abiertas de baja y restauración** — coherencia en datos entre `op.estado` y los InformeOp; items del tablero sin `idOperacion` coincidente. (Dos preguntas que figuraban acá las contestó la auditoría `docs/auditorias/cierre-de-operacion.md`: `firestore.rules` no impone nada según el estado de la op —no referencia `resource.data` ni `request.resource.data` en ninguna regla—, y `lockLiquidacion` es campo muerto, ver la entrada siguiente.) Detalle: skill `modulo-operaciones`.

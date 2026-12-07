@@ -23,6 +23,12 @@ Relevá el estado actual de **$ARGUMENTS** en el proyecto y dejá el resultado c
    template —nunca por número de línea. Es la convención de CLAUDE.md: los números se rompen
    con cada edición y una cita falsa manda a leer el código equivocado. Si algo no lo pudiste
    confirmar, decilo como pregunta abierta en vez de afirmarlo.
+   Un resultado de **mutación** citado como evidencia (de un bloque anterior, de la deuda, de
+   una spec) vale sólo si cada mutación se restauró con `cp` y no con `mv`, y la suite
+   restaurada volvió a verde antes de la siguiente. Con `mv`, la caché del build puede servir
+   la compilación mutada y la mutación siguiente hereda las fallas de la anterior. Síntoma:
+   dos mutaciones distintas con la misma lista de casos fallidos. Si una cita trae ese
+   síntoma, va como pregunta abierta, no como hecho. Detalle: CLAUDE.md, "Comandos".
 5. Si el tema resulta más grande de lo que parecía, no lo recortes en silencio: relevá todo y
    marcá en "Alcance" qué quedó fuera y por qué.
 6. **Si el código contradice la documentación o la premisa, eso va primero.** CLAUDE.md, las

@@ -2,7 +2,9 @@ import { Component, Input } from '@angular/core';
 import { NgbActiveModal } from '@ng-bootstrap/ng-bootstrap';
 import Swal from 'sweetalert2';
 import { ConId } from 'src/app/interfaces/conId';
-import { FacturaVinculada, InformeLiqNuevo } from 'src/app/interfaces/informe-liq-nuevo';
+import {
+  DeclaracionFactura, FacturaVinculada, InformeLiqNuevo, ValidacionFactura,
+} from 'src/app/interfaces/informe-liq-nuevo';
 import { FacturaQrService } from 'src/app/servicios/factura-qr/factura-qr.service';
 import { InformeLiqConsultaService } from 'src/app/servicios/informes-liq/informe-liq-consulta.service';
 import { InformeLiqService } from 'src/app/servicios/informes-liq/informe-liq.service';
@@ -10,7 +12,7 @@ import { InformeLiqFactoryService } from 'src/app/servicios/informes-liq/informe
 import { nombreEntidadRef } from 'src/app/shared/utils/entidad-informe.util';
 import { FormatearValorPipe } from 'src/app/shared/pipes/formatear-valor.pipe';
 import {
-  DatosQrAfip, ValidacionFactura, claveComprobanteQr, decodificarQrAfip, descripcionTipoComprobante,
+  DatosQrAfip, claveComprobanteQr, declaracionNeutra, decodificarQrAfip, descripcionTipoComprobante,
   fechaComprobanteLegible, listarDiscrepancias, numeroComprobante, validarFacturaContraInforme,
 } from 'src/app/shared/utils/factura-electronica.util';
 
@@ -33,6 +35,9 @@ export class VincularFacturaLiqComponent {
   textoQr: string | null = null;
   qr: DatosQrAfip | null = null;
   validacion: ValidacionFactura | null = null;
+  /** Lo que se declara al vincular. B5a: la neutra (el tipo del QR, sin
+   *  perfil ni bloque fiscal); la elige el usuario desde B5b. */
+  declaracion: DeclaracionFactura | null = null;
   /** Si el comprobante ya está vinculado a otra liquidación (pre-chequeo). */
   vinculadaA: FacturaVinculada | null = null;
   error = '';
@@ -114,7 +119,8 @@ export class VincularFacturaLiqComponent {
       const vinculadaA = await this.consulta.obtenerFacturaVinculada(claveComprobanteQr(qr));
       this.textoQr = texto;
       this.qr = qr;
-      this.validacion = validarFacturaContraInforme(qr, this.liq);
+      this.declaracion = declaracionNeutra(qr);
+      this.validacion = validarFacturaContraInforme(qr, this.liq, this.declaracion);
       this.vinculadaA = vinculadaA;
     } catch (e: any) {
       this.error = `No se pudo leer la factura: ${e?.message ?? e}`;
@@ -124,7 +130,7 @@ export class VincularFacturaLiqComponent {
   }
 
   async vincular(): Promise<void> {
-    if (!this.puedeVincular || !this.archivo || !this.textoQr || !this.qr || !this.validacion) return;
+    if (!this.puedeVincular || !this.archivo || !this.textoQr || !this.qr || !this.validacion || !this.declaracion) return;
 
     if (this.discrepancias.length > 0) {
       const detalle: string[] = [];
@@ -154,7 +160,9 @@ export class VincularFacturaLiqComponent {
 
     this.guardando = true;
     try {
-      const res = await this.informeLiqServ.vincularFactura(this.liq.idInfLiq, this.archivo, this.textoQr);
+      const res = await this.informeLiqServ.vincularFactura(
+        this.liq.idInfLiq, this.archivo, this.textoQr, this.declaracion,
+      );
       if (res.exito) {
         Swal.fire({ icon: 'success', text: res.mensaje });
         this.activeModal.close(true);
@@ -178,6 +186,7 @@ export class VincularFacturaLiqComponent {
     this.textoQr = null;
     this.qr = null;
     this.validacion = null;
+    this.declaracion = null;
     this.vinculadaA = null;
     this.error = '';
   }

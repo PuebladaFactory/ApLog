@@ -15,7 +15,7 @@ import { Azar } from 'src/app/shared/utils/azar.util';
 import { columnasPorTipo } from 'src/app/shared/utils/columnas-liquidacion.util';
 import { cuitValido } from 'src/app/shared/utils/datos-empresa.util';
 import { nombreEntidadRef } from 'src/app/shared/utils/entidad-informe.util';
-import { DatosQrAfip } from 'src/app/shared/utils/factura-electronica.util';
+import { DatosQrAfip, declaracionNeutra } from 'src/app/shared/utils/factura-electronica.util';
 
 export type TipoLiqCircuito = 'cliente' | 'chofer' | 'proveedor';
 
@@ -381,7 +381,8 @@ export class GeneradorCircuitoService {
     const datosQr = this.datosQr(liq, fecha, cuitEmpresa);
     const textoQr = `https://www.afip.gob.ar/fe/qr/?p=${btoa(JSON.stringify(datosQr))}`;
     const archivo = await this.pdfFactura(liq, datosQr);
-    const res = await this.informeLiqServ.vincularFactura(idInfLiq, archivo, textoQr);
+    // Declaración neutra hasta B5b (TF-17 corrige el generador en el frente).
+    const res = await this.informeLiqServ.vincularFactura(idInfLiq, archivo, textoQr, declaracionNeutra(datosQr));
     return res.exito ? null : res.mensaje;
   }
 

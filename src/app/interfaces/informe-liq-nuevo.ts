@@ -181,17 +181,33 @@ export type FacturaLiq = FacturaConComprobante | FacturaSinComprobante;
 /** Invariante: base + Σ impuestos.importe = factura.importe, con la tolerancia
  *  de finanzas.util (nunca con ===). `impuestos` es [] cuando el tipo no lleva
  *  IVA (TF-3). `base` se congela al vincular: es el valores.total del informe
- *  en ese momento. (El invariante lo aplica B5; hasta ahí `importeOk` sigue
- *  siendo la comparación contra valores.total.) */
+ *  en ese momento. Lo aplica `validarFacturaContraInforme` en `importeOk`
+ *  (TF-4), y base + Σ impuestos es el total facturado que va a
+ *  `valoresFinancieros.total` (TF-6, `totalFacturado`). */
 export interface BloqueFiscalFactura {
   base: number;
   impuestos: LineaImpuesto[];
 }
 
 export interface ValidacionFactura {
-  importeOk: boolean;          // el importe coincide con la base (TF-4 lo pasa al invariante en B5)
-  cuitOk: boolean;             // el CUIT del comprobante es el de la entidad (TF-13, TF-21)
-  tipoOk: boolean;             // el tipo es el esperado (TF-2); sin expectativa declarada, true (TF-21)
+  importeOk: boolean;          // base + Σ impuestos declarados = importe del comprobante (TF-4)
+  cuitOk: boolean;             // el CUIT del comprobante es el del perfil declarado o el de la entidad (TF-13, TF-21)
+  tipoOk: boolean;             // el tipo declarado es el del comprobante (TF-2)
+}
+
+/** Lo que el usuario declara al vincular un comprobante (frente tipos de
+ *  factura, B5a). La valida `validarFacturaContraInforme` y la congela
+ *  `facturaDesdeQr`. Obligatoria en los dos y en `vincularFactura`: un
+ *  parámetro opcional sería una renuncia silenciosa a la validación para un
+ *  caller futuro (la lección de la `base` de `cerrarOperacion`).
+ *  - `perfil`: uno de los perfiles de la ENTIDAD DEL INFORME, resuelto por el
+ *    modal (TF-14); nunca el resultado de una búsqueda global (TF-13). null si
+ *    la entidad no tiene perfiles.
+ *  - `impuestos`: [] cuando no se declara bloque fiscal. */
+export interface DeclaracionFactura {
+  tipoComprobante: number;
+  perfil: RefPerfilFacturacion | null;
+  impuestos: LineaImpuesto[];
 }
 
 /** Alias del tipo compartido (ver interfaces/anulacion.ts). RESERVADO. */
