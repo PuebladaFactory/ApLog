@@ -59,6 +59,7 @@ import { FichaChoferesComponent } from './ficha-entidad/ficha-choferes/ficha-cho
 import { FichaTarifasComponent } from './ficha-entidad/ficha-tarifas/ficha-tarifas.component';
 import { FichaTarifaDetalleComponent } from './ficha-entidad/ficha-tarifa-detalle/ficha-tarifa-detalle.component';
 import { PerfilesFacturacionComponent } from './perfiles-facturacion/perfiles-facturacion.component';
+import { ImpuestosFacturaComponent } from './impuestos-factura/impuestos-factura.component';
 
 
 
@@ -112,6 +113,7 @@ import { PerfilesFacturacionComponent } from './perfiles-facturacion/perfiles-fa
     FichaTarifasComponent,
     FichaTarifaDetalleComponent,
     PerfilesFacturacionComponent,  // editor de los formularios de Cliente, Chofer y Proveedor
+    ImpuestosFacturaComponent,     // líneas de impuesto de una factura vinculada (Facturación)
 
   ],
   imports: [
@@ -161,6 +163,7 @@ import { PerfilesFacturacionComponent } from './perfiles-facturacion/perfiles-fa
     IconoArchivoPipe,
     AcortarNombreArchivoPipe,
     PerfilesFacturacionComponent,
+    ImpuestosFacturaComponent,
   ]
 })
 export class SharedModule { }

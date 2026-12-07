@@ -46,3 +46,23 @@ export function validarPerfilesFacturacion(perfiles: readonly PerfilFacturacion[
     if (!CONDICIONES_IVA_CONTRAPARTE.includes(p.condicionIva)) throw new Error(`${n}: condición de IVA inválida.`);
   });
 }
+
+/** Los perfiles de una entidad con uno más, el que se crea desde la
+ *  vinculación de una factura (TF-13). Tira Error con un mensaje para el
+ *  usuario si la entidad ya tiene un perfil con ese CUIT (es la identidad) o si
+ *  el nuevo no es válido. No muta `actuales`. */
+export function perfilesConAgregado(
+  actuales: readonly PerfilFacturacion[] | null | undefined,
+  nuevo: PerfilFacturacion,
+): PerfilFacturacion[] {
+  const lista = actuales ?? [];
+  if (lista.some(p => p.cuit === nuevo.cuit)) {
+    throw new Error(`Ya hay un perfil de facturación con el CUIT ${formatearCuit(nuevo.cuit)}.`);
+  }
+  const perfiles = [
+    ...lista.map(p => ({ ...p })),
+    { cuit: nuevo.cuit, razonSocial: (nuevo.razonSocial ?? '').trim(), condicionIva: nuevo.condicionIva },
+  ];
+  validarPerfilesFacturacion(perfiles);
+  return perfiles;
+}

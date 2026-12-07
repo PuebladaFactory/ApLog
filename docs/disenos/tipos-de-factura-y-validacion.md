@@ -89,6 +89,18 @@ Y la declaración se gana el lugar por un segundo motivo, que es el del preceden
 decide qué pide el formulario** (`reglasIdentificacion(tipo)`, `modoAlicuota(tipo)`). Lo que la
 declaración **no** hace es calcular el importe esperado (TF-4).
 
+**La expectativa es sobre la letra, no sobre la clase de documento** (decidido en B5b). El tipo
+esperado toma la **clase** del propio comprobante y sólo la **letra** del perfil: contra una nota
+de crédito A de un monotributista, el esperado es nota de crédito C y no factura C. El perfil no
+dice nada sobre si el papel es una factura o una nota, así que avisar una diferencia de clase que
+nadie declaró sería ruido. Eso aísla el eje que `tipoOk` realmente valida, y la letra sigue sin
+salir del QR.
+
+El tipo esperado se deriva en este orden: la condición de IVA del perfil elegido; si la entidad no
+tiene perfiles, su `condFiscal`; y si no hay ninguno de los dos, el del comprobante — y entonces
+`tipoOk` da verdadero trivialmente, que es lo correcto por TF-21. **Es una preselección, no una
+regla**: el usuario puede cambiarla.
+
 ### TF-3 — El tratamiento del IVA es propiedad del tipo, no de la entidad
 
 Función pura `tratamientoIva(codigoAfip)` sobre `TIPOS_COMPROBANTE`:
@@ -185,6 +197,15 @@ validación actual pasa a ser el caso C de una regla general**, no una regla dis
 Cuando no cierra no dice "no coincide": dice cuánto falta o cuánto sobra, con `cuadreTotales`,
 para que el usuario encuentre el renglón. Sigue sin bloquear (D8).
 
+**Consecuencia medida en B5a: la comparación queda más estricta.** El literal `< 0.01` se
+reemplaza por `importesIguales` de `finanzas.util`, cuya tolerancia es de medio centavo. Una
+diferencia de 0,009 que antes pasaba ahora se informa, y un centavo exacto falla en cualquier
+monto —B1 había medido que el literal daba resultados distintos según el monto, por punto
+flotante. Es visible para el usuario: vinculaciones que antes salían limpias pueden mostrar una
+discrepancia. Se acepta, porque una diferencia de un centavo entre el comprobante y la base es una
+discrepancia real que conviene ver, y porque el frente no gana precisión sino una sola
+implementación de la tolerancia en todo el proyecto.
+
 ### TF-5 — No hay alícuota configurada en ninguna parte
 
 La alícuota vive **por línea de impuesto**, porque una factura puede tener varias líneas de IVA
@@ -215,6 +236,22 @@ arregla por el mismo camino la mezcla que la auditoría encontró en `documentos
 financiero pasa por `valoresFinancieros` + `normalizarValoresFinancieros`: `saldoDe`,
 `aplicarImporte`, `estadoFinancieroDe`, `documentoDeInforme`, `filaDeInforme`, `armarCuentas`,
 `armarEvolucion`. Son una escritura y su reversión; **ningún lector cambia**.
+
+**Lo que vincular y desvincular NO administran es `estadoFinanciero`** (decidido en B5a). Con el
+bloque fiscal declarado, el saldo sigue siendo igual al total y el estado sigue siendo
+`'pendiente'`, así que recalcularlo no cambia nada para un documento sano: haría falta base 0 con
+un impuesto declarado, que no existe. Lo único que esa escritura producía era **reparar, de paso,
+documentos con el estado viejo que deja `InformeLiqService.editarInformeOp`**, que reescribe
+`valoresFinancieros.total` y `.saldo` sin tocar `estadoFinanciero`.
+
+Esa reparación se saca a propósito, y es una decisión de responsabilidad, no una omisión: una
+reparación escondida en un gesto ajeno deja el estado de los datos dependiendo de si alguien
+vinculó una factura, no arregla ninguna de las liquidaciones que nunca reciben comprobante, y
+enmascara la incidencia justo cuando conviene medirla. El hueco quedó registrado como deuda sobre
+`editarInformeOp`, con sus dos direcciones y su consecuencia: un total que pasa de 0 a algo queda
+`'cobrado'` con saldo y **no se puede cobrar**, porque no entra en
+`FinanzasConsultaService.observarInformesAbiertos`. Un spec afirma la no-escritura, partiendo de un
+informe con el estado viejo a propósito.
 
 ### TF-7 — El bloque fiscal se declara; el total no se tipea
 
@@ -366,6 +403,15 @@ puente: quien llama resuelve las entidades y las pasa resueltas), porque
 en la entidad viva. Así `InformeLiqService` no gana ninguna dependencia nueva: recibe la
 declaración ya resuelta y la revalida en su transacción con el informe fresco, como hace hoy con
 la validación del QR.
+
+**Nota de permisos, verificada en B5b y sin efecto hoy.** La oferta de crear el perfil se gatea por
+el permiso de la entidad, que es correcto en sustancia porque la escritura va a la entidad. Pero ese
+`ModuloPermiso` mapea a `entidades` mientras el modal que lo contiene se gatea por `facturacion`,
+que mapea a `finanzas`: dos módulos de reglas con juegos de roles distintos. Hoy no hay efecto
+visible porque a vincular una factura sólo llegan `dev` y `admin` —`user` no tiene `crear` ni
+`editar` en `finanzas`— y los dos tienen `entidades.editar`. Es un caso más de la familia que el
+comentario de `PermisosService` ya advierte: coinciden en valor para las acciones que se consultan,
+pero por coincidencia y no por diseño.
 
 ### TF-15 — La factura congela el perfil con el que se facturó (PE-11)
 

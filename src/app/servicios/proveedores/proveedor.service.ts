@@ -13,6 +13,10 @@ import { ChoferService } from 'src/app/servicios/choferes/chofer.service';
 import { LegajoService } from 'src/app/servicios/legajos/legajo.service';
 import { ProveedorFactoryService, ProveedorFormData } from 'src/app/servicios/proveedores/proveedor-factory.service';
 import { SesionInvalidaService } from 'src/app/servicios/usuario-sesion/sesion-invalida.service';
+import { PerfilFacturacion } from 'src/app/interfaces/perfil-facturacion';
+import { Resultado } from 'src/app/interfaces/resultado';
+import { formatearCuit } from 'src/app/shared/utils/datos-empresa.util';
+import { perfilesConAgregado } from 'src/app/shared/utils/perfil-facturacion.util';
 
 @Injectable({ providedIn: 'root' })
 export class ProveedorService implements OnDestroy {
@@ -393,5 +397,36 @@ export class ProveedorService implements OnDestroy {
   ngOnDestroy(): void {
     this.destroy$.next();
     this.destroy$.complete();
+  }
+
+  /** Agrega un perfil de facturación desde la vinculación de una factura
+   *  (frente tipos de factura, B5b; TF-13, TF-14). Gesto propio, aparte y
+   *  previo a la vinculación: no entra en la transacción de Facturación. Relee
+   *  la entidad en una transacción para no pisar un perfil agregado en el medio,
+   *  y escribe sólo `perfilesFacturacion` (escritura parcial) con su EDITAR. */
+  async agregarPerfilFacturacion(id: string, perfil: PerfilFacturacion): Promise<Resultado<void>> {
+    try {
+      await this.db.commitEnTransaccion<void>(async (tx) => {
+        const actual = await this.db.leerEnTransaccion<Proveedor>(tx, 'proveedores', id);
+        if (!actual) throw new Error('No existe el registro: puede haber sido dado de baja.');
+        const perfilesFacturacion = perfilesConAgregado(actual.perfilesFacturacion, perfil);
+        const escrituras: EscrituraBatch[] = [
+          { coleccion: 'proveedores', id, data: { perfilesFacturacion }, modo: 'actualizar' },
+        ];
+        await this.logRegistro.agregarAlBatch(
+          escrituras, 'EDITAR', 'proveedores', id,
+          `Perfil de facturación agregado a Proveedor ${actual.razonSocial} desde Facturación: ` +
+          `${perfil.razonSocial.trim()} (CUIT ${formatearCuit(perfil.cuit)})`,
+          actual,
+        );
+        return { escrituras, resultado: undefined };
+      });
+      return { exito: true, mensaje: `Perfil ${perfil.razonSocial.trim()} agregado.` };
+    } catch (e: any) {
+      await this.logRegistro.registrarError(
+        'EDITAR', 'proveedores', id, `Error al agregar perfil de facturación: ${e?.message ?? e}`,
+      );
+      return { exito: false, mensaje: `No se pudo agregar el perfil de facturación: ${e?.message ?? e}` };
+    }
   }
 }

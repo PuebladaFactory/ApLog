@@ -56,6 +56,16 @@
           <td></td>
         </tr>
         <tr>
+          <th>Tipo</th>
+          <td>{{ descripcionTipo(qr.tipoCmp) }}</td>
+          <td>{{ tipoDeclarado !== null ? descripcionTipo(tipoDeclarado) + ' (declarado)' : '' }}</td>
+          <td class="text-center">
+            <span class="badge" [ngClass]="validacion.tipoOk ? 'bg-success' : 'bg-danger'">
+              {{ validacion.tipoOk ? 'Sí' : 'No' }}
+            </span>
+          </td>
+        </tr>
+        <tr>
           <th>Fecha</th>
           <td>{{ fechaFactura }}</td>
           <td>Emitida {{ liq.fechaEmision }}</td>
@@ -70,7 +80,7 @@
         <tr>
           <th>CUIT emisor</th>
           <td>{{ qr.cuit }}</td>
-          <td>{{ liq.tipo === 'cliente' ? '' : cuitEntidad }}</td>
+          <td>{{ liq.tipo === 'cliente' ? '' : cuitEsperadoTexto }}</td>
           <td class="text-center">
             @if (liq.tipo !== 'cliente') {
               <span class="badge" [ngClass]="validacion.cuitOk ? 'bg-success' : 'bg-danger'">
@@ -82,7 +92,7 @@
         <tr>
           <th>CUIT receptor</th>
           <td>{{ qr.nroDocRec ?? '—' }}</td>
-          <td>{{ liq.tipo === 'cliente' ? cuitEntidad : '' }}</td>
+          <td>{{ liq.tipo === 'cliente' ? cuitEsperadoTexto : '' }}</td>
           <td class="text-center">
             @if (liq.tipo === 'cliente') {
               <span class="badge" [ngClass]="validacion.cuitOk ? 'bg-success' : 'bg-danger'">
@@ -95,7 +105,8 @@
           <th>Importe</th>
           <td class="text-end">{{ qr.importe | formatearValor: "$" }}</td>
           <td class="text-end">
-            {{ liq.valores.total | formatearValor: "$" }}
+            {{ totalDeclarado | formatearValor: "$" }}
+            <div class="text-muted small">base {{ liq.valores.total | formatearValor: "$" }} + impuestos</div>
           </td>
           <td class="text-center">
             <span class="badge" [ngClass]="validacion.importeOk ? 'bg-success' : 'bg-danger'">
@@ -106,8 +117,61 @@
       </tbody>
     </table>
 
+    <!-- La declaración (frente tipos de factura, B5b) -->
+    <h6 class="mt-3">Lo que declarás</h6>
+    <div class="row g-2 mb-2">
+      @if (perfiles.length > 0) {
+        <div class="col-md-6">
+          <label class="form-label" for="vfPerfil">Perfil de facturación</label>
+          <select id="vfPerfil" class="form-select" [(ngModel)]="cuitPerfil" (ngModelChange)="alCambiarPerfil()"
+            [disabled]="guardando">
+            <option [ngValue]="null">Sin perfil (se compara contra el CUIT de la entidad)</option>
+            @for (p of perfiles; track p.cuit) {
+              <option [ngValue]="p.cuit">{{ p.razonSocial }} — {{ p.cuit }}</option>
+            }
+          </select>
+        </div>
+      }
+      <div class="col-md-6">
+        <label class="form-label" for="vfTipo">Tipo de comprobante</label>
+        <select id="vfTipo" class="form-select" [(ngModel)]="tipoDeclarado" [disabled]="guardando">
+          @for (t of opcionesTipo; track t.codigo) {
+            <option [ngValue]="t.codigo">{{ t.descripcion }}</option>
+          }
+        </select>
+        <div class="form-text">{{ textoOrigenTipo }}. Podés cambiarlo.</div>
+      </div>
+    </div>
+
+    @if (!validacion.tipoOk && tipoDeclarado !== null) {
+      <div class="alert alert-warning py-2">
+        Declaraste <b>{{ descripcionTipo(tipoDeclarado) }}</b> y el comprobante es
+        <b>{{ descripcionTipo(qr.tipoCmp) }}</b>. Se puede vincular igual; queda registrado.
+      </div>
+    }
+
+    @if (sinCuitRegistrado) {
+      <div class="alert alert-info py-2">
+        {{ nombreEntidad }} no tiene CUIT registrado ni perfiles de facturación: no hay contra qué comparar el CUIT
+        del comprobante. No es una discrepancia.
+        @if (puedeOfrecerPerfil) { Al vincular podés crear el perfil con el CUIT del comprobante. }
+      </div>
+    } @else if (cuitSinPerfil && puedeOfrecerPerfil) {
+      <div class="alert alert-light border py-2">
+        El CUIT {{ cuitComprobante }} no está en los perfiles de {{ nombreEntidad }}: al vincular podés agregarlo.
+      </div>
+    }
+
+    @if (ofreceBloque) {
+      <h6 class="mt-2">Impuestos de la factura</h6>
+      <app-impuestos-factura [lineas]="lineas" [base]="liq.valores.total" [total]="qr.importe"
+        [ivaDiscriminado]="ivaDiscriminadoDeclarado"></app-impuestos-factura>
+    } @else {
+      <div class="text-muted mb-2">El tipo declarado no lleva IVA: sin bloque fiscal, la base es el total.</div>
+    }
+
     @if (discrepancias.length > 0) {
-      <div class="alert alert-warning py-2 mb-0">
+      <div class="alert alert-warning py-2 mb-0 mt-2">
         La factura no coincide con la liquidación en: <b>{{ discrepancias.join(', ') }}</b>.
         Se puede vincular igual (con confirmación); queda registrado.
       </div>

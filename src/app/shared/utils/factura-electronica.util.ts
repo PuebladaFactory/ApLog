@@ -113,11 +113,27 @@ export function validarFacturaContraInforme(
     total: qr.importe,
   }) === null;
 
-  const cuitFactura = liq.tipo === 'cliente' ? String(qr.nroDocRec ?? '') : String(qr.cuit);
+  const cuitFactura = cuitDelComprobante(liq.tipo, qr);
   const esperado = cuitEsperado(liq, declaracion);
   const cuitOk = esperado === null || esperado === cuitFactura;
 
   return { importeOk, cuitOk, tipoOk: declaracion.tipoComprobante === qr.tipoCmp };
+}
+
+/** El CUIT del comprobante que identifica a la entidad del informe: el
+ *  RECEPTOR (nroDocRec) si es de cliente, porque la factura la emite Vantruck;
+ *  el EMISOR (cuit) si es de chofer o proveedor. '' si el QR no lo trae. Es el
+ *  criterio de `cuitOk` y el de la preselección del perfil en el modal. */
+export function cuitDelComprobante(tipo: InformeLiqNuevo['tipo'], qr: Pick<DatosQrAfip, 'cuit' | 'nroDocRec'>): string {
+  return tipo === 'cliente' ? String(qr.nroDocRec ?? '') : String(qr.cuit);
+}
+
+/** Un CUIT de entidad con el que se puede comparar: null si es 0, ausente,
+ *  null o no numérico ("no sé", TF-21). */
+export function cuitConocido(cuit: unknown): string | null {
+  if (cuit === undefined || cuit === null) return null;
+  const n = Number(cuit);
+  return Number.isFinite(n) && n !== 0 ? String(cuit) : null;
 }
 
 /** El CUIT contra el que se compara el comprobante: el del perfil declarado,
@@ -127,16 +143,14 @@ function cuitEsperado(
   declaracion: DeclaracionFactura,
 ): string | null {
   if (declaracion.perfil) return String(declaracion.perfil.cuit);
-  const cuit = liq.entidad?.cuit;
-  if (cuit === undefined || cuit === null) return null;
-  const n = Number(cuit);
-  return Number.isFinite(n) && n !== 0 ? String(cuit) : null;
+  return cuitConocido(liq.entidad?.cuit);
 }
 
-/** La declaración neutra (B5a): el tipo del propio comprobante, sin perfil y
- *  sin bloque fiscal. Con ella la validación es la de antes del frente, salvo
- *  la tolerancia única (TF-4) y TF-21. La reemplaza la elección del usuario en
- *  el modal (B5b). */
+/** La declaración neutra: el tipo del propio comprobante, sin perfil y sin
+ *  bloque fiscal. Con ella la validación es la de antes del frente, salvo la
+ *  tolerancia única (TF-4) y TF-21. Desde B5b el modal arma la declaración del
+ *  usuario (declaracion-factura.util); la neutra queda para el generador de
+ *  circuito de demo hasta B8 (TF-17). */
 export function declaracionNeutra(qr: Pick<DatosQrAfip, 'tipoCmp'>): DeclaracionFactura {
   return { tipoComprobante: qr.tipoCmp, perfil: null, impuestos: [] };
 }

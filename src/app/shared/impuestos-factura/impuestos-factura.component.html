@@ -1,0 +1,83 @@
+<div class="impuestos-factura">
+  <table class="table table-sm align-middle mb-2">
+    <thead>
+      <tr>
+        <th>Impuesto</th>
+        <th>Detalle</th>
+        <th>Alícuota</th>
+        <th class="text-end">Importe</th>
+        <th></th>
+      </tr>
+    </thead>
+    <tbody>
+      @for (linea of lineas.controls; track linea; let i = $index) {
+        <tr [formGroup]="linea">
+          <td>
+            <select class="form-select form-select-sm" formControlName="tipo" (change)="alCambiarTipo(i)"
+              [attr.aria-label]="'Impuesto de la línea ' + (i + 1)">
+              @for (t of tiposImpuesto; track t[0]) {
+                <option [value]="t[0]">{{ t[1] }}</option>
+              }
+            </select>
+          </td>
+          <td>
+            @if (llevaDetalle(linea.controls.tipo.value)) {
+              <input class="form-control form-control-sm" formControlName="detalle" type="text" placeholder="Jurisdicción">
+            } @else {
+              <span class="text-muted">—</span>
+            }
+          </td>
+          <td class="col-alicuota">
+            @switch (modoAlicuotaDe(i)) {
+              @case ('select') {
+                <select class="form-select form-select-sm" formControlName="alicuota"
+                  [ngClass]="{ 'is-invalid': lineaConError(i, 'alicuota') }">
+                  <option [ngValue]="null">Elegí</option>
+                  @for (a of alicuotasIva; track a) {
+                    <option [ngValue]="a">{{ a | number: '1.0-1' }} %</option>
+                  }
+                </select>
+              }
+              @case ('opcional') {
+                <input class="form-control form-control-sm col-importe" formControlName="alicuota" type="text"
+                  inputmode="decimal" appMonto modo="porcentaje" placeholder="opcional">
+              }
+              @default {
+                <span class="text-muted">monto fijo</span>
+              }
+            }
+          </td>
+          <td>
+            <input class="form-control form-control-sm col-importe" formControlName="importe" type="text" inputmode="decimal"
+              appMonto [attr.aria-label]="'Importe de la línea ' + (i + 1)"
+              [ngClass]="{ 'is-invalid': lineaConError(i, 'importe') }">
+          </td>
+          <td class="text-end">
+            <button type="button" class="btn btn-sm btn-outline-danger" (click)="quitarLinea(i)"
+              [attr.aria-label]="'Quitar la línea ' + (i + 1)" title="Quitar impuesto">✕</button>
+          </td>
+        </tr>
+      } @empty {
+        <tr>
+          <td colspan="5" class="text-muted">Sin impuestos declarados: la base es el total.</td>
+        </tr>
+      }
+    </tbody>
+  </table>
+  <button type="button" class="btn btn-sm btn-outline-primary mb-2" (click)="agregarLinea()">+ Agregar impuesto</button>
+
+  @if (avisoIva; as aviso) {
+    <div class="alert alert-warning py-2">{{ aviso }}</div>
+  }
+
+  <div class="cuadre p-2" [class.cuadre-ok]="cuadre.cierra" [class.cuadre-error]="!cuadre.cierra">
+    <div>
+      Base de la liquidación {{ base | formatearValor: '$' }} + impuestos = <b>{{ cuadre.suma | formatearValor: '$' }}</b>
+      — total del comprobante <b>{{ total | formatearValor: '$' }}</b>
+      @if (cuadre.cierra) { <span class="ms-2">✓ cierra</span> }
+    </div>
+    @if (!cuadre.cierra) {
+      <div>{{ cuadre.mensaje }}</div>
+    }
+  </div>
+</div>

@@ -1,0 +1,36 @@
+// Mismos valores que el editor de líneas del comprobante externo
+// (comprobante-externo-alta.component.scss): el modal que lo inserta está
+// encapsulado y no alcanza este template (deuda "Tamaños de letra", CLAUDE.md).
+input, select, th, td {
+  font-size: 1.3rem;
+}
+
+button {
+  font-size: 1.2rem;
+}
+
+.col-importe {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.col-alicuota {
+  min-width: 9rem;
+}
+
+.cuadre {
+  border: 1px solid #dee2e6;
+  border-radius: 0.25rem;
+  font-size: 1.2rem;
+}
+
+.cuadre-ok {
+  background-color: #e8f5e9;
+  border-color: #a5d6a7;
+}
+
+.cuadre-error {
+  background-color: #fdecea;
+  border-color: #f5c2c7;
+  color: #842029;
+}
