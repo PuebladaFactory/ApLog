@@ -1,0 +1,13 @@
+// Los SCSS de los altas que insertan este editor (cliente, chofer, proveedor)
+// están encapsulados y no alcanzan su template: sin esto, los inputs heredan el
+// default de Bootstrap encogido por `html { font-size: 60% }` (styles.scss).
+// Mismos valores que esos formularios (deuda "Tamaños de letra", CLAUDE.md).
+input, select {
+  font-size: 1.3rem;
+}
+
+// Sólo el tamaño: los botones son btn-outline-* a propósito, sin el fondo azul
+// de la regla general de botones de los altas.
+button {
+  font-size: 1.2rem;
+}

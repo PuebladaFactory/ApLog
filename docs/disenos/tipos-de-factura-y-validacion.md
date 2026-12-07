@@ -267,6 +267,17 @@ social**: `DatosQrAfip` tiene `cuit`, `nroDocRec`, `ptoVta`, `tipoCmp`, `nroCmp`
 `fecha` y `codAut`, y ningún nombre. La razón social es la etiqueta humana que el usuario tipea
 una vez.
 
+**El chofer de proveedor lleva el array igual, y sin `| null`** (decidido en B3). El lado chofer
+de una operación se liquida al chofer o al proveedor según la operación, no según el chofer
+(`InformeOpFactoryService.resolverEntidad`), y la `contratacion` del chofer se resuelve viva por
+id y cambia: un chofer de proveedor puede pasar a directo. Ocultar el editor esconde un campo que
+después puede hacer falta, y un `| null` al estilo de `tarifasHabilitadas` obliga a manejar tres
+estados para un caso que no produce comportamiento. La diferencia con `tarifasHabilitadas` es que
+ahí el `null` es portante —la resolución pasa por
+`ProveedorService.resolverTarifasHabilitadasChofer`—, y acá un array que nadie lee para ese
+chofer no cuesta ni una rama. El modal de B5 lee los perfiles de la entidad a la que apunta el
+informe, sin caso especial.
+
 ### TF-13 — El perfil no bloquea nunca, y se llena desde la vinculación
 
 La factura es el documento autorizado: el QR trae el CUIT y el tipo. Así que **el perfil no es
@@ -284,6 +295,15 @@ comportamiento de hoy (contra `entidad.cuit`), con la excepción de TF-21.
 
 El camino manual queda abierto: el perfil también se crea y se edita desde la entidad. Es el
 principio del proyecto de que automatizar no cierra el camino manual.
+
+**La unicidad del CUIT es por entidad, no global** (planteado en B3). Dos entidades distintas
+pueden tener un perfil con el mismo CUIT, y es un caso legítimo: una misma persona jurídica puede
+ser cliente y proveedor a la vez. Una unicidad global lo rompería y no compraría nada, porque
+`cuitOk` compara contra los perfiles de la entidad del informe y el informe ya dice cuál es.
+**Restricción para B5: la comparación mira los perfiles de la entidad del informe y nunca hace
+una búsqueda global.** El riesgo que queda —la misma empresa cargada dos veces como dos
+entidades— ya existe hoy con el campo `cuit` de la entidad, no lo agrava el perfil, y su arreglo
+(avisar cuando dos entidades comparten CUIT) es un frente propio que toca los tres altas.
 
 ### TF-14 — El perfil lo escribe el servicio de la entidad, en un gesto aparte; el modal resuelve los perfiles
 

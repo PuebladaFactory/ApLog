@@ -26,6 +26,7 @@ export type PerfilesFacturacionArray = FormArray<FilaPerfilFacturacion>;
 @Component({
   selector: 'app-perfiles-facturacion',
   templateUrl: './perfiles-facturacion.component.html',
+  styleUrls: ['./perfiles-facturacion.component.scss'],
   standalone: false,
 })
 export class PerfilesFacturacionComponent {
