@@ -10,7 +10,7 @@ const PDFJS_WORKER_SRC = 'assets/pdfjs/pdf.worker.min.mjs';
   providedIn: 'root'
 })
 export class FacturaQrService {
-  async decodificarQRdesdePDF(file: File): Promise<any> {
+  async decodificarQRdesdePDF(file: File): Promise<string | null> {
     const [pdfjsLib, { default: jsQR }] = await Promise.all([
       import('pdfjs-dist'),
       import('jsqr'),
@@ -38,14 +38,16 @@ export class FacturaQrService {
       }).promise;
 
       const imageData = context.getImageData(0, 0, canvas.width, canvas.height);
+      // jsQR devuelve UN solo código por imagen, el primero que encuentra: una
+      // factura con dos QR es una moneda al aire (deuda en CLAUDE.md).
       const code = jsQR(imageData.data, canvas.width, canvas.height);
-      
 
-if (code) {
-  const texto = code.data;
-  console.log('Texto QR detectado:', texto);
-  return texto;
-}
+      // El texto se devuelve tal cual. Ya no se loguea en la consola: si el
+      // payload no valida, el modal lo muestra recortado en su mensaje de error
+      // (textoQrParaDiagnostico, frente tipos de factura B6).
+      if (code) {
+        return code.data;
+      }
     }
 
     return null; // Si no encontró ningún QR

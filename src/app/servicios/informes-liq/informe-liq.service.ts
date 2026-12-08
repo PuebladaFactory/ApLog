@@ -6,13 +6,13 @@ import { Resultado } from 'src/app/interfaces/resultado';
 import { InformeOpNuevo } from 'src/app/interfaces/informe-op-nuevo';
 import { EstadoOp, Operacion } from 'src/app/interfaces/operacion';
 import {
-  DeclaracionFactura, DescuentoLiq, FacturaVinculada, InformeLiqNuevo, InformeLiqSnapshot, PeriodoLiq, ReversionLiq,
+  DeclaracionFactura, DescuentoLiq, FacturaLiq, FacturaVinculada, InformeLiqNuevo, InformeLiqSnapshot, PeriodoLiq, ReversionLiq,
 } from 'src/app/interfaces/informe-liq-nuevo';
 import { StorageArchivosService } from 'src/app/servicios/storage-archivos/storage-archivos.service';
 import {
-  DatosQrAfip, claveComprobante, claveComprobanteQr, decodificarQrAfip, descripcionTipoComprobante,
-  etiquetaComprobante, facturaDesdeQr, listarDiscrepancias, numeroComprobante, totalFacturado,
-  validarFacturaContraInforme,
+  CargaManualComprobante, DatosQrAfip, claveComprobanteQr, claveDeFactura, datosDeCargaManual, decodificarQrAfip,
+  descripcionTipoComprobante, etiquetaComprobante, facturaDesdeQr, facturaManual, facturaSinComprobante,
+  listarDiscrepancias, numeroComprobante, totalFacturado, validarFacturaContraInforme,
 } from 'src/app/shared/utils/factura-electronica.util';
 import { UsuarioSesionService } from 'src/app/servicios/usuario-sesion/usuario-sesion.service';
 import { DbFirestoreService, EscrituraBatch } from 'src/app/servicios/database/db-firestore.service';
@@ -551,21 +551,12 @@ export class InformeLiqService {
   }
 
   /** Vincula la factura electrónica (PDF con QR de AFIP) a un InformeLiq
-   *  EMITIDO → 'facturado' (gesto de Facturación).
-   *  1. Decodifica el QR (puro).
-   *  2. Pre-chequeos con lecturas sueltas (informe 'emitido', comprobante no
-   *     vinculado): solo para no subir un PDF que se va a rechazar.
-   *  3. Sube el PDF a Storage (facturas/{idInfLiq}/…) — reversible primero.
-   *  4. Transacción: relee el informe (sigue 'emitido') y
-   *     facturasVinculadas/{clave} (unicidad atómica); escribe informe
-   *     (estado, factura, facturaUrl = PATH, y el total facturado en
-   *     valoresFinancieros — TF-6), crea el doc de unicidad y un log FACTURAR
-   *     con diff. La validación (importe, CUIT, tipo) se recalcula con el
-   *     informe fresco y la `declaracion` del usuario, y queda en
-   *     factura.validacion; confirmar discrepancias es responsabilidad de la
-   *     UI, antes de llamar (D8). La declaración es obligatoria
-   *     (DeclaracionFactura).
-   *  5. Si la transacción falla, borra el PDF subido (best-effort).
+   *  EMITIDO → 'facturado' (gesto de Facturación). Decodifica el QR (puro) y
+   *  sigue el camino común de `vincularComprobante`. La validación (importe,
+   *  CUIT, tipo) se recalcula con el informe fresco y la `declaracion` del
+   *  usuario, y queda en factura.validacion; confirmar discrepancias es
+   *  responsabilidad de la UI, antes de llamar (D8). La declaración es
+   *  obligatoria (DeclaracionFactura).
    *  TODO Finanzas: 'facturado' es el estado que habilita cobros/pagos. */
   async vincularFactura(
     idInfLiq: string,
@@ -573,60 +564,133 @@ export class InformeLiqService {
     textoQr: string,
     declaracion: DeclaracionFactura,
   ): Promise<Resultado<void>> {
-    // 1. QR
     let qr: DatosQrAfip;
     try {
       qr = decodificarQrAfip(textoQr);
     } catch (e: any) {
       return { exito: false, mensaje: e?.message ?? String(e) };
     }
-    const clave = claveComprobanteQr(qr);
-    const comprobante = `${descripcionTipoComprobante(qr.tipoCmp)} ${numeroComprobante({ puntoVenta: qr.ptoVta, numero: qr.nroCmp })}`;
+    return this.vincularComprobante(idInfLiq, {
+      archivo,
+      clave: claveComprobanteQr(qr),
+      comprobante: `${descripcionTipoComprobante(qr.tipoCmp)} ${numeroComprobante({ puntoVenta: qr.ptoVta, numero: qr.nroCmp })}`,
+      armarFactura: (liq, vinculadaPor, fechaVinculacion) => facturaDesdeQr(
+        qr, textoQr, declaracion, validarFacturaContraInforme(qr, liq, declaracion), liq.valores.total,
+        vinculadaPor, fechaVinculacion,
+      ),
+    });
+  }
 
-    // 2. Pre-chequeos (no protegidos: la regla real es la de la transacción)
+  /** Vincula una factura que existe en papel pero cuyo QR no se pudo leer:
+   *  los datos se tipean (D9, frente tipos de factura B6). Mismo camino que el
+   *  QR —PDF a Storage, validación con la declaración, índice de unicidad—, con
+   *  `origen: 'manual'` y `qrData: ''`. La carga se revalida acá
+   *  (`datosDeCargaManual`): no se confía en el formulario. La validación es
+   *  autodeclarada (TF-8). */
+  async vincularFacturaManual(
+    idInfLiq: string,
+    archivo: File,
+    carga: CargaManualComprobante,
+    declaracion: DeclaracionFactura,
+  ): Promise<Resultado<void>> {
+    let datos: DatosQrAfip;
+    try {
+      datos = datosDeCargaManual(carga);
+    } catch (e: any) {
+      return { exito: false, mensaje: e?.message ?? String(e) };
+    }
+    return this.vincularComprobante(idInfLiq, {
+      archivo,
+      // Escribe el índice como el QR: sin él, la misma factura de papel se
+      // vincularía dos veces. La clave es la que daría su QR.
+      clave: claveComprobanteQr(datos),
+      comprobante: `${descripcionTipoComprobante(datos.tipoCmp)} ${numeroComprobante({ puntoVenta: datos.ptoVta, numero: datos.nroCmp })} (cargada a mano)`,
+      armarFactura: (liq, vinculadaPor, fechaVinculacion) => facturaManual(
+        datos, declaracion, validarFacturaContraInforme(datos, liq, declaracion), liq.valores.total,
+        vinculadaPor, fechaVinculacion,
+      ),
+    });
+  }
+
+  /** Factura un InformeLiq EMITIDO sin comprobante (TF-9): la liquidación en
+   *  negro. Queda 'facturado' —cerrado para Finanzas (TF-10)— con el miembro
+   *  'sinComprobante': sin PDF y sin documento de unicidad (no hay clave), con
+   *  `fecha` = `fechaEmision` (TF-11) e importe = la base. */
+  async facturarSinComprobante(idInfLiq: string): Promise<Resultado<void>> {
+    return this.vincularComprobante(idInfLiq, {
+      archivo: null,
+      clave: null,
+      comprobante: 'Sin comprobante',
+      armarFactura: (liq, vinculadaPor, fechaVinculacion) => facturaSinComprobante(liq, vinculadaPor, fechaVinculacion),
+    });
+  }
+
+  /** El camino común de los tres gestos de facturar un emitido.
+   *  1. Pre-chequeos con lecturas sueltas (informe 'emitido', comprobante no
+   *     vinculado si hay clave): sólo para no subir un PDF que se va a rechazar.
+   *  2. Sube el PDF a Storage (facturas/{idInfLiq}/…), si hay archivo —
+   *     reversible primero.
+   *  3. Transacción: relee el informe (sigue 'emitido') y, si hay clave,
+   *     facturasVinculadas/{clave} (unicidad atómica); arma la factura con el
+   *     informe fresco; escribe informe (estado, factura, facturaUrl = PATH o
+   *     null, y el total facturado en valoresFinancieros — TF-6), crea el doc
+   *     de unicidad si hay clave, y un log FACTURAR con diff.
+   *  4. Si la transacción falla, borra el PDF subido (best-effort). */
+  private async vincularComprobante(idInfLiq: string, p: {
+    archivo: File | null;
+    clave: string | null;
+    comprobante: string;
+    armarFactura: (liq: ConId<InformeLiqNuevo>, vinculadaPor: string, fechaVinculacion: string) => FacturaLiq;
+  }): Promise<Resultado<void>> {
+    const { archivo, clave, comprobante } = p;
+
+    // 1. Pre-chequeos (no protegidos: la regla real es la de la transacción)
     const previo = await this.obtenerPorId(idInfLiq);
     if (!previo) return { exito: false, mensaje: `No existe el informe de liquidación ${idInfLiq}.` };
     if (previo.estado !== 'emitido') {
       return { exito: false, mensaje: `El informe está en estado '${previo.estado}': solo se factura un informe emitido.` };
     }
-    const yaVinculada = await this.db.getById<FacturaVinculada>(this.COL_FACTURAS, clave);
-    if (yaVinculada) {
-      return {
-        exito: false,
-        mensaje: `El comprobante ${comprobante} ya está vinculado a la liquidación ${yaVinculada.numeroInterno ?? yaVinculada.idInfLiq}.`,
-      };
+    if (clave !== null) {
+      const yaVinculada = await this.db.getById<FacturaVinculada>(this.COL_FACTURAS, clave);
+      if (yaVinculada) {
+        return {
+          exito: false,
+          mensaje: `El comprobante ${comprobante} ya está vinculado a la liquidación ${yaVinculada.numeroInterno ?? yaVinculada.idInfLiq}.`,
+        };
+      }
     }
 
     // Fuera del callback de la transacción (puede reintentarse y tiene que ser puro).
     const vinculadaPor = this.usuarioSesion.getUsuarioActual()?.email ?? 'Desconocido';
     const fechaVinculacion = new Date().toISOString();
 
-    // 3. PDF a Storage
-    let path: string;
-    try {
-      path = await this.storageArchivos.subirYObtenerPath(archivo, `facturas/${idInfLiq}`);
-    } catch (e: any) {
-      return { exito: false, mensaje: `No se pudo subir el PDF de la factura: ${e?.message ?? e}` };
+    // 2. PDF a Storage (sin comprobante no hay PDF)
+    let path: string | null = null;
+    if (archivo) {
+      try {
+        path = await this.storageArchivos.subirYObtenerPath(archivo, `facturas/${idInfLiq}`);
+      } catch (e: any) {
+        return { exito: false, mensaje: `No se pudo subir el PDF de la factura: ${e?.message ?? e}` };
+      }
     }
 
-    // 4. Transacción
+    // 3. Transacción
     try {
       const numero = await this.db.commitEnTransaccion<string | null>(async (tx) => {
         const escrituras: EscrituraBatch[] = [];
 
         const liq = await this.leerEmitido(tx, idInfLiq);
-        const vinculada = await this.db.leerEnTransaccion<FacturaVinculada>(tx, this.COL_FACTURAS, clave);
-        if (vinculada) {
-          throw new Error(
-            `El comprobante ${comprobante} ya está vinculado a la liquidación ${vinculada.numeroInterno ?? vinculada.idInfLiq}.`,
-          );
+        if (clave !== null) {
+          const vinculada = await this.db.leerEnTransaccion<FacturaVinculada>(tx, this.COL_FACTURAS, clave);
+          if (vinculada) {
+            throw new Error(
+              `El comprobante ${comprobante} ya está vinculado a la liquidación ${vinculada.numeroInterno ?? vinculada.idInfLiq}.`,
+            );
+          }
         }
         // — fin de lecturas —
 
-        const validacion = validarFacturaContraInforme(qr, liq, declaracion);
-        const factura = facturaDesdeQr(
-          qr, textoQr, declaracion, validacion, liq.valores.total, vinculadaPor, fechaVinculacion,
-        );
+        const factura = p.armarFactura(liq, vinculadaPor, fechaVinculacion);
         // TF-6: valoresFinancieros.total pasa a ser el total facturado (base +
         // Σ impuestos), sin pisar lo imputado; valores.total sigue siendo la base.
         // estadoFinanciero no se escribe: este gesto no lo administra (con el
@@ -640,14 +704,19 @@ export class InformeLiqService {
           facturaUrl: path,
           valoresFinancieros: vf,
         });
-        const indice: FacturaVinculada = { idInfLiq, numeroInterno: liq.numeroInterno, fechaVinculacion };
-        escrituras.push({ coleccion: this.COL_FACTURAS, id: clave, data: indice, modo: 'crear' });
+        if (clave !== null) {
+          const indice: FacturaVinculada = { idInfLiq, numeroInterno: liq.numeroInterno, fechaVinculacion };
+          escrituras.push({ coleccion: this.COL_FACTURAS, id: clave, data: indice, modo: 'crear' });
+        }
 
-        const discrepancias = listarDiscrepancias(validacion);
+        const discrepancias = listarDiscrepancias(factura.validacion);
+        const que = factura.origen === 'sinComprobante'
+          ? `Liquidación ${liq.numeroInterno} facturada sin comprobante`
+          : `Factura ${comprobante} vinculada a la liquidación ${liq.numeroInterno}`;
         const { id: _i, idInfLiq: _l, ...anterior } = liq as any;
         await this.logRegistro.agregarAlBatch(
           escrituras, 'FACTURAR', this.COLECCION, idInfLiq,
-          `Factura ${comprobante} vinculada a la liquidación ${liq.numeroInterno} — ${liq.tipo} ${nombreEntidadRef(liq.entidad)}` +
+          `${que} — ${liq.tipo} ${nombreEntidadRef(liq.entidad)}` +
           (discrepancias.length > 0 ? ` — vinculada con discrepancias (${discrepancias.join(', ')})` : ''),
           anterior,
         );
@@ -655,16 +724,23 @@ export class InformeLiqService {
         return { escrituras, resultado: liq.numeroInterno };
       });
 
-      return { exito: true, mensaje: `Factura ${comprobante} vinculada. La liquidación ${numero} pasó a facturada.` };
+      return {
+        exito: true,
+        mensaje: clave === null && !archivo
+          ? `La liquidación ${numero} pasó a facturada, sin comprobante.`
+          : `Factura ${comprobante} vinculada. La liquidación ${numero} pasó a facturada.`,
+      };
     } catch (e: any) {
-      // 5. Compensación: el PDF subido queda huérfano si la transacción falla.
-      try {
-        await this.storageArchivos.eliminarPorUrl(path);
-      } catch {
-        // best-effort
+      // 4. Compensación: el PDF subido queda huérfano si la transacción falla.
+      if (path !== null) {
+        try {
+          await this.storageArchivos.eliminarPorUrl(path);
+        } catch {
+          // best-effort
+        }
       }
       await this.logRegistro.registrarError(
-        'FACTURAR', this.COLECCION, idInfLiq, `Error al vincular factura ${comprobante}: ${e?.message ?? e}`,
+        'FACTURAR', this.COLECCION, idInfLiq, `Error al facturar ${idInfLiq} (${comprobante}): ${e?.message ?? e}`,
       );
       return { exito: false, mensaje: `Error al vincular la factura: ${e?.message ?? e}` };
     }
@@ -703,9 +779,8 @@ export class InformeLiqService {
         // — fin de lecturas —
 
         // TF-8: un 'sinComprobante' no tiene clave ni documento de unicidad,
-        // así que no hay índice que borrar. Código muerto hasta B6, que le da
-        // escritor a ese miembro.
-        const clave = liq.factura.origen === 'sinComprobante' ? null : claveComprobante(liq.factura);
+        // así que no hay índice que borrar. 'manual' sí lo tiene (B6).
+        const clave = claveDeFactura(liq.factura);
         const comprobante = etiquetaComprobante(liq.factura);
 
         // Revierte TF-6: sin factura, lo que se debe es la base. Igual que al

@@ -274,6 +274,38 @@ papel con CAE, tipo, número y CUIT, sólo tipeados porque el QR no se pudo leer
 `'sinComprobante'` no tiene nada de eso. Meterlos juntos haría que `'manual'` signifique dos
 cosas.
 
+**D9 dejó de ser hipotética en la pasada manual de B5b.** La factura A de YPF, un comprobante
+real, trae un QR con formato de AFIP cuyo payload tiene dos campos de trece
+(`{"ver":1,"importe":28738.64}`): no cumple la especificación y no hay nada que arreglar del lado
+del lector — se verificó que el PDF tiene un solo QR. Un emisor grande puede emitir un QR no
+conforme, y entonces la única vía es tipear los datos.
+
+**La validación de un comprobante cargado a mano es autodeclarada**, y eso hay que decirlo: el
+tipo, el CUIT y el importe los escribe la misma persona que declara la expectativa, así que los
+tres ejes miden consistencia interna y no concordancia con una fuente independiente. En un
+`'qr'` el contraste lo pone AFIP; en un `'manual'` no lo pone nadie. Por eso el origen tiene que
+verse donde se muestra la factura (B7), y no sólo guardarse.
+
+Cuatro decisiones de la carga manual, tomadas en B6:
+
+- **Los CUIT tipeados se normalizan y después se validan por módulo 11**, con el `cuitValido` de
+  `datos-empresa.util` que ya usan los perfiles. El motivo por el que esa validación está diferida
+  en los altas de entidad —más de un año de CUIT heredados que quedarían sin poder guardarse— no
+  aplica acá, porque el dato se tipea fresco siempre. Y pesa al revés: este CUIT entra en la clave
+  de unicidad, así que un dígito mal produce una clave fantasma y un `cuitOk` falso sobre un
+  comprobante que sí coincide.
+- **La normalización es lo que hace que una factura cargada a mano tenga la misma clave que daría
+  su QR**, de modo que el índice la reconozca por los dos caminos y no se pueda vincular dos veces
+  cambiando de método.
+- **El PDF es obligatorio en la carga manual**, porque al camino se llega desde un PDF cuyo QR
+  falló. Una factura que sólo existe en papel, nunca escaneada, no tiene vía hoy: queda como
+  limitación conocida, no como "sin comprobante", que borraría el IVA.
+- **La salida a la carga manual aparece en las cuatro ramas de falla del paso del QR** —PDF que no
+  abre, PDF sin QR, QR ilegible y payload que no valida—, con un caso de spec por rama sobre
+  `lecturaDelQr`, cuyo contrato es que toda falla devuelve `ok: false`. No aparece cuando el
+  archivo no es un PDF o excede el tamaño (se rechaza antes, y la carga manual también lo subiría)
+  ni ante una falla de red posterior a un QR válido, que no es una falla del QR.
+
 Se discrimina por `origen` y no por un campo nuevo porque `facturaDesdeQr` ya escribe
 `origen: 'qr'`: con un discriminante nuevo y obligatorio se fabrican errores artificiales en los
 constructores y en los fixtures.

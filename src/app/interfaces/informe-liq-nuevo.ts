@@ -131,8 +131,9 @@ export interface ValoresFinancierosLiq {
  *  con ese motivo. */
 export type EstadoFinancieroLiq = 'pendiente' | 'parcial' | 'cobrado' | 'incobrable';
 
-/** De dónde sale la factura de un InformeLiq (TF-8). Hoy sólo se escribe
- *  'qr'; 'manual' (D9) y 'sinComprobante' (TF-9) ganan escritor en B6. */
+/** De dónde sale la factura de un InformeLiq (TF-8). Sus escritores, en
+ *  InformeLiqService: 'qr' → vincularFactura; 'manual' (D9) →
+ *  vincularFacturaManual; 'sinComprobante' (TF-9) → facturarSinComprobante. */
 export type OrigenFactura = 'qr' | 'manual' | 'sinComprobante';
 
 /** Lo común a los tres miembros de FacturaLiq. */

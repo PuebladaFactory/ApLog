@@ -11,6 +11,7 @@ import { PerfilFacturacion } from 'src/app/interfaces/perfil-facturacion';
 import { Resultado } from 'src/app/interfaces/resultado';
 import { ChoferService } from 'src/app/servicios/choferes/chofer.service';
 import { ClienteService } from 'src/app/servicios/clientes/cliente.service';
+import { ConfiguracionEmpresaService } from 'src/app/servicios/configuracion/configuracion-empresa.service';
 import { FacturaQrService } from 'src/app/servicios/factura-qr/factura-qr.service';
 import { InformeLiqConsultaService } from 'src/app/servicios/informes-liq/informe-liq-consulta.service';
 import { InformeLiqService } from 'src/app/servicios/informes-liq/informe-liq.service';
@@ -28,10 +29,12 @@ import {
   preseleccionarPerfil, tipoEsperado,
 } from 'src/app/shared/utils/declaracion-factura.util';
 import {
-  DatosQrAfip, claveComprobanteQr, cuitConocido, cuitDelComprobante, decodificarQrAfip, descripcionTipoComprobante,
-  fechaComprobanteLegible, ivaDiscriminado, listarDiscrepancias, numeroComprobante, totalFacturado,
+  CargaManualComprobante, DatosQrAfip, cargaManualInicial, claveComprobanteQr, cuitConocido, cuitDelComprobante,
+  datosDeCargaManual, datosParcialesDelQr, descripcionTipoComprobante, fechaComprobanteLegible, ivaDiscriminado,
+  lecturaDelQr, listarDiscrepancias, numeroComprobante, rechazoCargaManual, totalFacturado,
   validarFacturaContraInforme,
 } from 'src/app/shared/utils/factura-electronica.util';
+import { fechaLegible } from 'src/app/shared/utils/fecha.util';
 import { escaparHtml } from 'src/app/shared/utils/texto-html.util';
 import { ETIQUETA_TIPO_IMPUESTO } from 'src/app/interfaces/valores-fiscales';
 
@@ -41,8 +44,21 @@ interface PerfilNuevoElegido {
   condicionIva: CondicionIvaContraparte;
 }
 
+/** Cómo se factura: el QR del PDF, los datos tipeados porque el QR no se pudo
+ *  leer (D9), o sin comprobante (TF-9). */
+type ModoFactura = 'qr' | 'manual' | 'sinComprobante';
+
 /** Facturación — vincular la factura electrónica (PDF con QR de AFIP) a un
- *  InformeLiqNuevo EMITIDO (frente tipos de factura, B5b).
+ *  InformeLiqNuevo EMITIDO (frente tipos de factura, B5b), o facturarlo sin
+ *  comprobante (B6).
+ *
+ *  Dos entradas (B6): "Sin comprobante" se elige de entrada y esconde el
+ *  selector de archivo. El camino del QR no cambia hasta que falla: si el PDF
+ *  no tiene QR o el payload no valida, ofrece cargar los datos a mano,
+ *  precargados con lo que el payload sí trajo y el CUIT propio desde
+ *  `DatosEmpresa`. La carga manual alimenta la misma declaración y la misma
+ *  validación que el QR (`datosDeCargaManual` le da la forma de los datos del
+ *  QR).
  *
  *  El gesto: archivo → QR → preselección → el usuario ajusta → confirmar.
  *  - El PERFIL se preselecciona por coincidencia de CUIT con el comprobante,
@@ -69,8 +85,19 @@ export class VincularFacturaLiqComponent {
 
   @Input() liq!: ConId<InformeLiqNuevo>;
 
+  /** La entrada elegida arriba del modal. */
+  entrada: 'conComprobante' | 'sinComprobante' = 'conComprobante';
   archivo: File | null = null;
   textoQr: string | null = null;
+  /** El texto que se detectó en el QR aunque no haya validado (para precargar). */
+  private textoDetectado: string | null = null;
+  /** El QR falló (no hay, no se pudo leer o el payload no valida): se ofrece la carga manual. */
+  puedeCargarManual = false;
+  /** La carga manual en curso; null = no se está cargando a mano. */
+  carga: CargaManualComprobante | null = null;
+  /** Firma de los datos con los que se hizo la última preselección (carga manual). */
+  private firmaPreseleccion = '';
+  private consultaVinculada = 0;
   qr: DatosQrAfip | null = null;
   /** Si el comprobante ya está vinculado a otra liquidación (pre-chequeo). */
   vinculadaA: FacturaVinculada | null = null;
@@ -106,7 +133,22 @@ export class VincularFacturaLiqComponent {
     private choferServ: ChoferService,
     private proveedorServ: ProveedorService,
     private permisos: PermisosService,
+    private configuracionEmpresa: ConfiguracionEmpresaService,
   ) {}
+
+  get modo(): ModoFactura {
+    if (this.entrada === 'sinComprobante') return 'sinComprobante';
+    return this.carga ? 'manual' : 'qr';
+  }
+
+  get fechaEmisionTexto(): string {
+    return fechaLegible(this.liq.fechaEmision ?? '', '—');
+  }
+
+  /** Lo que falta en la carga manual (null si alcanza). */
+  get rechazoCarga(): string | null {
+    return this.carga ? rechazoCargaManual(this.carga) : null;
+  }
 
   get nombreEntidad(): string {
     return nombreEntidadRef(this.liq.entidad);
@@ -219,8 +261,15 @@ export class VincularFacturaLiqComponent {
   }
 
   get puedeVincular(): boolean {
-    return !!this.archivo && !!this.textoQr && !!this.qr && !!this.declaracion && !this.vinculadaA
-      && !this.leyendo && !this.guardando && (!this.ofreceBloque || this.lineas.valid);
+    if (this.leyendo || this.guardando) return false;
+    if (this.modo === 'sinComprobante') return true;
+    const comun = !!this.archivo && !!this.qr && !!this.declaracion && !this.vinculadaA
+      && (!this.ofreceBloque || this.lineas.valid);
+    return this.modo === 'qr' ? comun && !!this.textoQr : comun && this.rechazoCarga === null;
+  }
+
+  get textoBotonVincular(): string {
+    return this.modo === 'sinComprobante' ? 'Facturar sin comprobante' : 'Vincular';
   }
 
   // ---------------------------------------------------------------------------
@@ -250,12 +299,16 @@ export class VincularFacturaLiqComponent {
     this.archivo = file;
     this.leyendo = true;
     try {
-      const texto: string | null = await this.lectorQr.decodificarQRdesdePDF(file);
-      if (!texto) {
-        this.error = 'No se encontró un código QR en el PDF.';
+      // Cualquier falla del paso del QR (PDF que no abre, sin QR, QR ilegible,
+      // payload que no valida) ofrece la carga manual: lecturaDelQr.
+      const lectura = await lecturaDelQr(() => this.lectorQr.decodificarQRdesdePDF(file));
+      if (!lectura.ok) {
+        this.textoDetectado = lectura.textoDetectado;
+        this.error = lectura.mensaje;
+        this.puedeCargarManual = true;
         return;
       }
-      const qr = decodificarQrAfip(texto);
+      const { texto, qr } = lectura;
       const vinculadaA = await this.consulta.obtenerFacturaVinculada(claveComprobanteQr(qr));
       this.textoQr = texto;
       this.qr = qr;
@@ -268,15 +321,93 @@ export class VincularFacturaLiqComponent {
     }
   }
 
+  /** Cambia entre facturar con comprobante (PDF) y sin comprobante. */
+  cambiarEntrada(entrada: 'conComprobante' | 'sinComprobante'): void {
+    if (this.guardando) return;
+    this.limpiar();
+    this.entrada = entrada;
+  }
+
+  /** El QR falló: se pasa a cargar los datos a mano, precargados con lo que el
+   *  payload sí trajo y el CUIT propio desde DatosEmpresa (B6). */
+  async cargarAMano(): Promise<void> {
+    if (!this.archivo || this.guardando) return;
+    const parcial = this.textoDetectado ? datosParcialesDelQr(this.textoDetectado) : {};
+    let cuitEmpresa: number | null = null;
+    try {
+      cuitEmpresa = (await this.configuracionEmpresa.obtener())?.cuit ?? null;
+    } catch {
+      // Sin datos de la empresa se tipea también el CUIT propio.
+    }
+    this.carga = cargaManualInicial(this.liq.tipo, cuitEmpresa, parcial);
+    this.error = '';
+    this.alCambiarCarga();
+  }
+
+  /** Volver a la lectura del QR (descarta la carga manual). */
+  descartarCargaManual(): void {
+    this.carga = null;
+    this.qr = null;
+    this.vinculadaA = null;
+    this.firmaPreseleccion = '';
+  }
+
+  /** Un campo de la carga manual cambió: si alcanza para un comprobante, pasa a
+   *  ser el `qr` del modal (la misma validación y la misma declaración). La
+   *  preselección del perfil y del tipo, y la consulta del índice, se rehacen
+   *  sólo si cambió lo que las decide. */
+  alCambiarCampo<K extends keyof CargaManualComprobante>(campo: K, valor: CargaManualComprobante[K]): void {
+    if (!this.carga) return;
+    this.carga = { ...this.carga, [campo]: valor };
+    this.alCambiarCarga();
+  }
+
+  private alCambiarCarga(): void {
+    if (!this.carga) return;
+    let datos: DatosQrAfip | null = null;
+    try {
+      datos = datosDeCargaManual(this.carga);
+    } catch {
+      datos = null;
+    }
+    this.qr = datos;
+    if (!datos) return;
+
+    const firma = `${claveComprobanteQr(datos)}|${cuitDelComprobante(this.liq.tipo, datos)}`;
+    if (firma === this.firmaPreseleccion) return;
+    this.firmaPreseleccion = firma;
+    this.preseleccionar(datos);
+    void this.consultarVinculada(claveComprobanteQr(datos));
+  }
+
+  private async consultarVinculada(clave: string): Promise<void> {
+    const consulta = ++this.consultaVinculada;
+    this.vinculadaA = null;
+    try {
+      const vinculada = await this.consulta.obtenerFacturaVinculada(clave);
+      if (consulta === this.consultaVinculada) this.vinculadaA = vinculada;
+    } catch {
+      // El pre-chequeo es de cortesía: la transacción vuelve a mirar el índice.
+    }
+  }
+
+
   /** Cambiar el perfil vuelve a derivar el tipo esperado desde su condición. */
   alCambiarPerfil(): void {
     if (this.qr) this.derivarTipo(this.qr);
   }
 
   async vincular(): Promise<void> {
+    if (this.modo === 'sinComprobante') {
+      await this.facturarSinComprobante();
+      return;
+    }
     const declaracion = this.declaracion;
     const validacion = this.validacion;
-    if (!this.puedeVincular || !this.archivo || !this.textoQr || !this.qr || !declaracion || !validacion) return;
+    if (!this.puedeVincular || !this.archivo || !this.qr || !declaracion || !validacion) return;
+    const carga = this.carga;
+    const textoQr = this.textoQr;
+    if (this.modo === 'manual' ? !carga : !textoQr) return;
 
     let perfilNuevo: PerfilNuevoElegido | null = null;
     if (this.discrepancias.length > 0 || this.puedeOfrecerPerfil) {
@@ -307,13 +438,45 @@ export class VincularFacturaLiqComponent {
           return;
         }
       }
-      const res = await this.informeLiqServ.vincularFactura(this.liq.idInfLiq, this.archivo, this.textoQr, declaracion);
+      const res = carga
+        ? await this.informeLiqServ.vincularFacturaManual(this.liq.idInfLiq, this.archivo, carga, declaracion)
+        : await this.informeLiqServ.vincularFactura(this.liq.idInfLiq, this.archivo, textoQr!, declaracion);
       if (res.exito) {
         Swal.fire({ icon: 'success', text: res.mensaje });
         this.activeModal.close(true);
       } else {
         // El modal queda abierto (ej. el comprobante se vinculó en otra
         // pestaña entre el pre-chequeo y la transacción).
+        Swal.fire({ icon: 'error', text: res.mensaje });
+      }
+    } finally {
+      this.guardando = false;
+    }
+  }
+
+  /** TF-9: facturado sin comprobante, con la fecha de emisión y la base. */
+  private async facturarSinComprobante(): Promise<void> {
+    const $ = (n: number) => escaparHtml(this.formato.transform(n, '$'));
+    const r = await Swal.fire({
+      title: 'Facturar sin comprobante',
+      html: `<div class="text-start">La liquidación <b>${escaparHtml(this.liq.numeroInterno ?? '')}</b> pasa a facturada ` +
+        `sin comprobante: sin PDF, sin CUIT ni CAE y sin impuestos.<ul class="mt-2 mb-0">` +
+        `<li>Importe: la base, ${$(this.liq.valores.total)}</li>` +
+        `<li>Fecha: la de emisión, ${escaparHtml(this.fechaEmisionTexto)}</li></ul>` +
+        `<p class="mt-2 mb-0">Queda abierta para cobrarla o pagarla en Finanzas.</p></div>`,
+      icon: 'question',
+      showCancelButton: true,
+      confirmButtonText: 'Facturar sin comprobante',
+      cancelButtonText: 'Volver',
+    });
+    if (!r.isConfirmed) return;
+    this.guardando = true;
+    try {
+      const res = await this.informeLiqServ.facturarSinComprobante(this.liq.idInfLiq);
+      if (res.exito) {
+        Swal.fire({ icon: 'success', text: res.mensaje });
+        this.activeModal.close(true);
+      } else {
         Swal.fire({ icon: 'error', text: res.mensaje });
       }
     } finally {
@@ -341,7 +504,6 @@ export class VincularFacturaLiqComponent {
     this.condFiscal = entidad?.condFiscal;
     this.perfiles = perfilesDeLaEntidad(this.liq, vivas);
     this.cuitPerfil = preseleccionarPerfil(this.perfiles, cuitDelComprobante(this.liq.tipo, qr))?.cuit ?? null;
-    this.lineas = ImpuestosFacturaComponent.crearArray();
     this.derivarTipo(qr);
   }
 
@@ -430,6 +592,11 @@ export class VincularFacturaLiqComponent {
   private limpiar(): void {
     this.archivo = null;
     this.textoQr = null;
+    this.textoDetectado = null;
+    this.puedeCargarManual = false;
+    this.carga = null;
+    this.firmaPreseleccion = '';
+    this.consultaVinculada++;
     this.qr = null;
     this.vinculadaA = null;
     this.error = '';

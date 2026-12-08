@@ -10,6 +10,30 @@
 </div>
 
 <div class="modal-body">
+  <!-- Las dos entradas (frente tipos de factura, B6) -->
+  <div class="mb-3">
+    <div class="form-check form-check-inline">
+      <input class="form-check-input" type="radio" name="vfEntrada" id="vfConComprobante"
+        [checked]="entrada === 'conComprobante'" [disabled]="guardando" (change)="cambiarEntrada('conComprobante')">
+      <label class="form-check-label" for="vfConComprobante">Con comprobante (PDF)</label>
+    </div>
+    <div class="form-check form-check-inline">
+      <input class="form-check-input" type="radio" name="vfEntrada" id="vfSinComprobante"
+        [checked]="entrada === 'sinComprobante'" [disabled]="guardando" (change)="cambiarEntrada('sinComprobante')">
+      <label class="form-check-label" for="vfSinComprobante">Sin comprobante</label>
+    </div>
+  </div>
+
+  @if (modo === 'sinComprobante') {
+    <div class="alert alert-light border py-2">
+      La liquidación pasa a <b>facturada sin comprobante</b>: sin PDF, sin CUIT ni CAE y sin impuestos.
+      <ul class="mb-0 mt-1">
+        <li>Importe: la base, {{ liq.valores.total | formatearValor: "$" }}</li>
+        <li>Fecha: la de emisión, {{ fechaEmisionTexto }}</li>
+      </ul>
+      Queda abierta para cobrarla o pagarla en Finanzas.
+    </div>
+  } @else {
   <div class="mb-3">
     <label class="form-label">PDF de la factura (con el código QR de AFIP)</label>
     <input
@@ -27,7 +51,80 @@
   }
 
   @if (error) {
-    <div class="alert alert-danger py-2">{{ error }}</div>
+    <div class="alert alert-danger py-2 text-break">
+      {{ error }}
+      @if (puedeCargarManual && !carga) {
+        <div class="mt-2">
+          <button type="button" class="btn btn-sm btn-outline-primary" [disabled]="guardando" (click)="cargarAMano()">
+            Cargar los datos del comprobante a mano
+          </button>
+        </div>
+      }
+    </div>
+  }
+
+  <!-- Carga manual (D9): la factura existe, el QR no se pudo leer -->
+  @if (carga) {
+    <div class="border rounded p-2 mb-3">
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <h6 class="mb-0">Datos del comprobante, cargados a mano</h6>
+        <button type="button" class="btn btn-sm btn-link" [disabled]="guardando" (click)="descartarCargaManual()">Descartar</button>
+      </div>
+      <div class="row g-2">
+        <div class="col-md-6">
+          <label class="form-label" for="vfmTipo">Tipo de comprobante</label>
+          <select id="vfmTipo" class="form-select" [ngModel]="carga.tipoComprobante"
+            (ngModelChange)="alCambiarCampo('tipoComprobante', $event)" [disabled]="guardando">
+            <option [ngValue]="null">Elegí</option>
+            @for (t of tiposComprobante; track t.codigo) {
+              <option [ngValue]="t.codigo">{{ t.descripcion }}</option>
+            }
+          </select>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label" for="vfmPtoVta">Punto de venta</label>
+          <input id="vfmPtoVta" class="form-control" type="number" min="1" step="1" [ngModel]="carga.puntoVenta"
+            (ngModelChange)="alCambiarCampo('puntoVenta', $event)" [disabled]="guardando">
+        </div>
+        <div class="col-md-3">
+          <label class="form-label" for="vfmNumero">Número</label>
+          <input id="vfmNumero" class="form-control" type="number" min="1" step="1" [ngModel]="carga.numero"
+            (ngModelChange)="alCambiarCampo('numero', $event)" [disabled]="guardando">
+        </div>
+        <div class="col-md-4">
+          <label class="form-label" for="vfmEmisor">CUIT emisor</label>
+          <input id="vfmEmisor" class="form-control" type="text" inputmode="numeric" [ngModel]="carga.cuitEmisor"
+            (ngModelChange)="alCambiarCampo('cuitEmisor', $event)" [disabled]="guardando">
+        </div>
+        <div class="col-md-4">
+          <label class="form-label" for="vfmReceptor">CUIT receptor <span class="text-muted">(opcional)</span></label>
+          <input id="vfmReceptor" class="form-control" type="text" inputmode="numeric" [ngModel]="carga.cuitReceptor"
+            (ngModelChange)="alCambiarCampo('cuitReceptor', $event)" [disabled]="guardando">
+        </div>
+        <div class="col-md-4">
+          <label class="form-label" for="vfmCae">CAE</label>
+          <input id="vfmCae" class="form-control" type="text" inputmode="numeric" [ngModel]="carga.cae"
+            (ngModelChange)="alCambiarCampo('cae', $event)" [disabled]="guardando">
+        </div>
+        <div class="col-md-4">
+          <label class="form-label" for="vfmFecha">Fecha</label>
+          <input id="vfmFecha" class="form-control" type="date" [ngModel]="carga.fecha"
+            (ngModelChange)="alCambiarCampo('fecha', $event)" [disabled]="guardando">
+        </div>
+        <div class="col-md-4">
+          <label class="form-label" for="vfmImporte">Importe total</label>
+          <input id="vfmImporte" class="form-control" type="number" min="0" step="0.01" [ngModel]="carga.importe"
+            (ngModelChange)="alCambiarCampo('importe', $event)" [disabled]="guardando">
+        </div>
+      </div>
+      @if (rechazoCarga; as rechazo) {
+        <div class="form-text text-danger mt-1">{{ rechazo }}</div>
+      }
+      <div class="form-text">
+        Los datos los tipeás vos: la validación de abajo mide la coherencia con lo que declarás, no la concordancia
+        con AFIP.
+      </div>
+    </div>
   }
 
   @if (qr && validacion) {
@@ -43,7 +140,7 @@
       <thead>
         <tr>
           <th></th>
-          <th>Factura (QR)</th>
+          <th>Factura ({{ modo === 'manual' ? 'cargada a mano' : 'QR' }})</th>
           <th>Liquidación</th>
           <th class="text-center">Coincide</th>
         </tr>
@@ -177,10 +274,11 @@
       </div>
     }
   }
+  }
 </div>
 
 <div class="modal-footer">
-  <button type="button" class="btn btn-success" [disabled]="!puedeVincular" (click)="vincular()">Vincular</button>
+  <button type="button" class="btn btn-success" [disabled]="!puedeVincular" (click)="vincular()">{{ textoBotonVincular }}</button>
   <button type="button" class="btn btn-outline-secondary" [disabled]="guardando" (click)="cancelar()">Cancelar</button>
 </div>
 

@@ -5,10 +5,11 @@ import {
 import { LineaImpuesto } from 'src/app/interfaces/valores-fiscales';
 import { PerfilFacturacion } from 'src/app/interfaces/perfil-facturacion';
 import {
-  CODIGOS_COMPROBANTE_SIN_LETRA, DatosQrAfip, claveComprobante, claveComprobanteQr, declaracionNeutra,
-  decodificarQrAfip, descripcionTipoComprobante, etiquetaComprobante, facturaDesdeQr, fechaComprobanteLegible,
-  ivaDiscriminado, listarDiscrepancias, numeroComprobante, totalFacturado, tratamientoIva,
-  validarFacturaContraInforme,
+  CODIGOS_COMPROBANTE_SIN_LETRA, CargaManualComprobante, DatosQrAfip, LARGO_DIAGNOSTICO_QR, cargaManualInicial,
+  claveComprobante, claveComprobanteQr, claveDeFactura, datosDeCargaManual, datosParcialesDelQr, declaracionNeutra,
+  decodificarQrAfip, descripcionTipoComprobante, etiquetaComprobante, facturaDesdeQr, facturaManual,
+  facturaSinComprobante, fechaComprobanteLegible, ivaDiscriminado, listarDiscrepancias, numeroComprobante,
+  lecturaDelQr, rechazoCargaManual, textoQrParaDiagnostico, totalFacturado, tratamientoIva, validarFacturaContraInforme,
 } from './factura-electronica.util';
 
 /* Red del frente tipos de factura (B1). Documentaba lo que el util hacía antes
@@ -631,6 +632,237 @@ describe('factura-electronica.util', () => {
 
     it("cadena vacía → ''", () => {
       expect(fechaComprobanteLegible('')).toBe('');
+    });
+  });
+
+  // -------------------------------------------------------------------------
+  // B6 — sin comprobante y carga manual (TF-8, TF-9, TF-11; D9)
+  // -------------------------------------------------------------------------
+
+  describe('el QR no conforme de YPF (D9): diagnóstico y lectura parcial', () => {
+    // El payload real de la factura A de YPF: dos campos de trece.
+    const TEXTO_YPF = urlQr(btoa(JSON.stringify({ ver: 1, importe: 28738.64 })));
+
+    it('precondición: decodificarQrAfip lo rechaza con los datos que faltan', () => {
+      expect(() => decodificarQrAfip(TEXTO_YPF)).toThrowError(/Al QR le faltan datos: fecha, cuit, ptoVta, tipoCmp, nroCmp, codAut/);
+    });
+
+    it('datosParcialesDelQr conserva el importe que sí vino', () => {
+      expect(datosParcialesDelQr(TEXTO_YPF)).toEqual({ importe: 28738.64 });
+    });
+
+    it('datosParcialesDelQr toma sólo los campos válidos y nunca tira', () => {
+      expect(datosParcialesDelQr(urlQr(btoa(JSON.stringify({ cuit: 'abc', ptoVta: '3', fecha: '02/11/2026', importe: 10 })))))
+        .toEqual({ ptoVta: 3, importe: 10 });
+      expect(datosParcialesDelQr('no es una url')).toEqual({});
+      expect(datosParcialesDelQr(urlQr('%%%'))).toEqual({});
+      expect(datosParcialesDelQr(urlQr(btoa('[1,2]')))).toEqual({});
+    });
+
+    it('el host no se valida: arca.gob.ar y afip.gob.ar leen igual', () => {
+      const p = btoa(JSON.stringify(jsonQr()));
+      expect(decodificarQrAfip(`https://www.arca.gob.ar/fe/qr/?p=${p}`)).toEqual(decodificarQrAfip(urlQr(p)));
+    });
+
+    // B6-addendum: la carga manual se ofrece en CUALQUIER falla del paso del QR.
+    describe('lecturaDelQr: toda falla del paso del QR es ok: false', () => {
+      it('PDF que no se puede abrir (pdf.js tira)', async () => {
+        const r = await lecturaDelQr(async () => { throw new Error('Invalid PDF structure.'); });
+        expect(r).toEqual({ ok: false, mensaje: 'No se pudo abrir el PDF: Invalid PDF structure.', textoDetectado: null });
+      });
+
+      it('PDF sin QR, o con un QR que jsQR no puede leer (los dos dan null)', async () => {
+        const r = await lecturaDelQr(async () => null);
+        expect(r.ok).toBeFalse();
+        expect(r.ok ? null : r.textoDetectado).toBeNull();
+      });
+
+      it('payload que no valida: el mensaje lleva el texto detectado, recortado, y se conserva para precargar', async () => {
+        const r = await lecturaDelQr(async () => TEXTO_YPF);
+        expect(r.ok).toBeFalse();
+        if (r.ok) return;
+        expect(r.mensaje).toContain('Al QR le faltan datos');
+        expect(r.mensaje).toContain(`«${textoQrParaDiagnostico(TEXTO_YPF)}»`);
+        expect(r.textoDetectado).toBe(TEXTO_YPF);
+      });
+
+      it('un texto que no es URL también es una falla del paso, no una excepción', async () => {
+        const r = await lecturaDelQr(async () => 'hola');
+        expect(r.ok).toBeFalse();
+      });
+
+      it('un QR válido: ok, con el texto y los datos', async () => {
+        const t = textoQr();
+        const r = await lecturaDelQr(async () => t);
+        expect(r).toEqual({ ok: true, texto: t, qr: decodificarQrAfip(t) });
+      });
+    });
+
+    it('textoQrParaDiagnostico recorta el texto largo y deja el corto entero', () => {
+      const largo = 'x'.repeat(LARGO_DIAGNOSTICO_QR + 50);
+      const recortado = textoQrParaDiagnostico(largo);
+      expect(recortado.length).toBe(LARGO_DIAGNOSTICO_QR + 1);
+      expect(recortado.endsWith('…')).toBeTrue();
+      expect(textoQrParaDiagnostico('  corto  ')).toBe('corto');
+    });
+  });
+
+  describe('carga manual (D9)', () => {
+    // La factura A de YPF tipeada (comprobantes-y-pagos §5.1); CUIT y CAE inventados.
+    const cargaYpf = (cambios: Partial<CargaManualComprobante> = {}): CargaManualComprobante => ({
+      tipoComprobante: 1, puntoVenta: 1420, numero: 395653,
+      cuitEmisor: '30-54668997-9', cuitReceptor: '30-79876543-0', cae: '7645 1234 5678 90',
+      fecha: '2026-11-05', importe: 28738.64, ...cambios,
+    });
+
+    it('una carga completa alcanza, con los CUIT y el CAE normalizados a dígitos', () => {
+      expect(rechazoCargaManual(cargaYpf())).toBeNull();
+      expect(datosDeCargaManual(cargaYpf())).toEqual({
+        fecha: '2026-11-05', cuit: 30546689979, ptoVta: 1420, tipoCmp: 1, nroCmp: 395653,
+        importe: 28738.64, nroDocRec: 30798765430, codAut: 76451234567890,
+      });
+    });
+
+    it('la clave de una factura cargada a mano es la misma que daría su QR', () => {
+      const datos = datosDeCargaManual(cargaYpf());
+      expect(claveComprobanteQr(datos)).toBe('30546689979_1420_1_395653');
+      const delQr = decodificarQrAfip(textoQr({ cuit: 30546689979, ptoVta: 1420, tipoCmp: 1, nroCmp: 395653 }));
+      expect(claveComprobanteQr(delQr)).toBe(claveComprobanteQr(datos));
+    });
+
+    it('el CUIT receptor es opcional', () => {
+      expect(rechazoCargaManual(cargaYpf({ cuitReceptor: '' }))).toBeNull();
+      expect(datosDeCargaManual(cargaYpf({ cuitReceptor: '' })).nroDocRec).toBeUndefined();
+    });
+
+    const obligatorios: [string, Partial<CargaManualComprobante>, RegExp][] = [
+      ['tipo', { tipoComprobante: null }, /tipo de comprobante/],
+      ['punto de venta', { puntoVenta: null }, /punto de venta/],
+      ['número', { numero: 0 }, /el número/],
+      ['CUIT emisor', { cuitEmisor: '3054668997' }, /CUIT emisor/],
+      ['CAE', { cae: '' }, /CAE/],
+      ['fecha', { fecha: '05/11/2026' }, /la fecha/],
+      ['importe', { importe: null }, /el importe/],
+    ];
+    for (const [nombre, cambio, mensaje] of obligatorios) {
+      it(`sin ${nombre} no alcanza y datosDeCargaManual tira con el mismo mensaje`, () => {
+        expect(rechazoCargaManual(cargaYpf(cambio))).toMatch(mensaje);
+        expect(() => datosDeCargaManual(cargaYpf(cambio))).toThrowError(mensaje);
+      });
+    }
+
+    // B6-addendum: el dígito verificador (módulo 11, cuitValido de
+    // datos-empresa.util) se exige siempre, después de normalizar.
+    it('un CUIT con dígito verificador inválido se rechaza, con un mensaje distinto del de "11 dígitos"', () => {
+      const emisorMal = rechazoCargaManual(cargaYpf({ cuitEmisor: '30-54668997-8' }));
+      expect(emisorMal).toMatch(/CUIT emisor \(el dígito verificador no corresponde\)/);
+      expect(emisorMal).not.toMatch(/11 dígitos/);
+      expect(rechazoCargaManual(cargaYpf({ cuitEmisor: '3054668997' }))).toMatch(/CUIT emisor \(11 dígitos\)/);
+
+      const receptorMal = rechazoCargaManual(cargaYpf({ cuitReceptor: '30-79876543-2' }));
+      expect(receptorMal).toMatch(/CUIT receptor \(el dígito verificador no corresponde\)/);
+      expect(() => datosDeCargaManual(cargaYpf({ cuitEmisor: '30546689978' }))).toThrowError(/dígito verificador/);
+    });
+
+    it('se normaliza primero y se valida después: el mismo CUIT válido con guiones, puntos o espacios pasa', () => {
+      for (const cuit of ['30-54668997-9', '30.54668997.9', '30 54668997 9', '30546689979']) {
+        expect(rechazoCargaManual(cargaYpf({ cuitEmisor: cuit }))).withContext(cuit).toBeNull();
+      }
+    });
+
+    it('un CUIT con letras no se limpia en silencio: se rechaza', () => {
+      expect(rechazoCargaManual(cargaYpf({ cuitEmisor: '30a54668997' }))).toMatch(/CUIT emisor/);
+      expect(rechazoCargaManual(cargaYpf({ cuitReceptor: '123' }))).toMatch(/CUIT receptor/);
+    });
+
+    describe('cargaManualInicial: lo que el QR trajo y el CUIT propio desde DatosEmpresa', () => {
+      const EMPRESA = 30798765432;
+
+      it('informe de proveedor o chofer: Vantruck es el RECEPTOR; el importe del QR se conserva', () => {
+        for (const tipo of ['proveedor', 'chofer'] as const) {
+          const c = cargaManualInicial(tipo, EMPRESA, { importe: 28738.64 });
+          expect(c).withContext(tipo).toEqual({
+            tipoComprobante: null, puntoVenta: null, numero: null, cuitEmisor: '', cuitReceptor: String(EMPRESA),
+            cae: '', fecha: '', importe: 28738.64,
+          });
+        }
+      });
+
+      it('informe de cliente: Vantruck es el EMISOR', () => {
+        const c = cargaManualInicial('cliente', EMPRESA, {});
+        expect(c.cuitEmisor).toBe(String(EMPRESA));
+        expect(c.cuitReceptor).toBe('');
+      });
+
+      it('si el QR trajo el CUIT, manda el del QR; sin DatosEmpresa queda vacío', () => {
+        expect(cargaManualInicial('proveedor', EMPRESA, { nroDocRec: 20123456786 }).cuitReceptor).toBe('20123456786');
+        expect(cargaManualInicial('proveedor', null, {}).cuitReceptor).toBe('');
+      });
+    });
+  });
+
+  describe('los tres miembros de FacturaLiq (TF-8)', () => {
+    const DECLARACION_A: DeclaracionFactura = { tipoComprobante: 1, perfil: null, impuestos: [iva(23400, 5)] };
+    const BASE = 468000;
+
+    it("'qr': origen qr, con el texto del QR y clave", () => {
+      const q = qr();
+      const f = facturaDesdeQr(q, 'texto', DECLARACION_A, validar(q, liq('proveedor', CUIT_EMISOR, BASE), DECLARACION_A),
+        BASE, 'u@x', '2026-11-03T12:00:00.000Z');
+      expect(f.origen).toBe('qr');
+      expect(f.qrData).toBe('texto');
+      expect(claveDeFactura(f)).toBe(`${CUIT_EMISOR}_3_1_10167`);
+      expect(f.validacion).toEqual({ importeOk: true, cuitOk: true, tipoOk: true });
+    });
+
+    it("'manual': la misma forma que el QR, con qrData vacío y la MISMA clave (escribe el índice)", () => {
+      const q = qr();
+      const v = validar(q, liq('proveedor', CUIT_EMISOR, BASE), DECLARACION_A);
+      const f: FacturaConComprobante = facturaManual(q, DECLARACION_A, v, BASE, 'u@x', '2026-11-03T12:00:00.000Z');
+      expect(f.origen).toBe('manual');
+      expect(f.qrData).toBe('');
+      expect(f.cae).toBe(String(CAE));
+      expect(f.fiscal).toEqual({ base: BASE, impuestos: [iva(23400, 5)] });
+      expect(claveDeFactura(f)).toBe(claveComprobanteQr(q));
+    });
+
+    it("'manual': los tres ejes corren igual que con el QR (autodeclarados)", () => {
+      const q = qr({ tipoCmp: 11 });
+      const v = validar(q, liq('proveedor', 20123456786, BASE), DECLARACION_A);
+      expect(v).toEqual({ importeOk: true, cuitOk: false, tipoOk: false });
+      expect(facturaManual(q, DECLARACION_A, v, BASE, 'u@x', 'i').validacion).toEqual(v);
+    });
+
+    describe("'sinComprobante' (TF-9, TF-11)", () => {
+      const informe = { fechaEmision: '2026-11-01', valores: { total: BASE }, numeroInterno: 'LQPR-00000001' } as
+        Pick<InformeLiqNuevo, 'fechaEmision' | 'valores' | 'numeroInterno'>;
+
+      it('fecha = fechaEmision, importe = la base, sin impuestos ni perfil, y los tres ejes verdaderos', () => {
+        const f: FacturaSinComprobante = facturaSinComprobante(informe, 'u@x', '2026-11-03T12:00:00.000Z');
+        expect(f).toEqual({
+          origen: 'sinComprobante', fecha: '2026-11-01', importe: BASE, fiscal: { base: BASE, impuestos: [] },
+          perfil: null, validacion: { importeOk: true, cuitOk: true, tipoOk: true },
+          vinculadaPor: 'u@x', fechaVinculacion: '2026-11-03T12:00:00.000Z',
+        });
+        expect(totalFacturado(f.fiscal)).toBe(BASE);
+        expect(listarDiscrepancias(f.validacion)).toEqual([]);
+      });
+
+      it('no tiene clave: no escribe índice de unicidad', () => {
+        expect(claveDeFactura(facturaSinComprobante(informe, 'u@x', 'i'))).toBeNull();
+      });
+
+      it('sin identidad fiscal: ni tipo, ni punto de venta, ni número, ni CUIT, ni CAE, ni qrData', () => {
+        const f = facturaSinComprobante(informe, 'u@x', 'i') as unknown as Record<string, unknown>;
+        for (const k of ['tipoComprobante', 'puntoVenta', 'numero', 'cuitEmisor', 'cuitReceptor', 'cae', 'qrData']) {
+          expect(k in f).withContext(k).toBeFalse();
+        }
+      });
+
+      it('un informe sin fechaEmision no se factura sin comprobante (no queda una fecha ausente)', () => {
+        expect(() => facturaSinComprobante({ ...informe, fechaEmision: null }, 'u@x', 'i'))
+          .toThrowError(/no tiene fecha de emisión/);
+      });
     });
   });
 });

@@ -8,20 +8,22 @@ import { NumeradorService } from 'src/app/servicios/numerador/numerador.service'
 import { OperacionFactoryService } from 'src/app/servicios/operaciones/operacion-factory.service';
 import { StorageArchivosService } from 'src/app/servicios/storage-archivos/storage-archivos.service';
 import { UsuarioSesionService } from 'src/app/servicios/usuario-sesion/usuario-sesion.service';
-import { DatosQrAfip, declaracionNeutra } from 'src/app/shared/utils/factura-electronica.util';
+import { CargaManualComprobante, DatosQrAfip, declaracionNeutra } from 'src/app/shared/utils/factura-electronica.util';
 import { InformeLiqService } from './informe-liq.service';
 
 /** Vincular y desvincular una factura (frente tipos de factura, B5a), sobre
  *  InformeLiqService real con una base en memoria: cada transacción lee lo
  *  guardado y, si termina bien, aplica sus escrituras. Mismo molde que
  *  movimiento-fin.service.spec. */
-describe('InformeLiqService — vincular y desvincular factura (B5a)', () => {
+describe('InformeLiqService — vincular y desvincular factura (B5a, B6)', () => {
   let base: Record<string, Record<string, Record<string, unknown>>>;
   let servicio: InformeLiqService;
   let logs: string[];
+  let subidas: number;
 
-  const CUIT_PROVEEDOR = 30712345678;
-  const CUIT_EMPRESA = 30798765432;
+  // Con dígito verificador válido: la carga manual lo exige (B6-addendum).
+  const CUIT_PROVEEDOR = 30712345671;
+  const CUIT_EMPRESA = 30798765430;
   const BASE = 468000;   // Bizers (comprobantes-y-pagos §5.1): neto 468.000,00, IVA 5 % 23.400,00
   const IVA: LineaImpuesto = { tipo: 'iva', detalle: '', alicuota: 5, importe: 23400 };
 
@@ -38,6 +40,7 @@ describe('InformeLiqService — vincular y desvincular factura (B5a)', () => {
       entidad: { id: 'p1', razonSocial: 'Bizers S.R.L.', cuit: CUIT_PROVEEDOR },
       estado: 'emitido',
       numeroInterno: 'LQPR-00000001',
+      fechaEmision: '2026-11-01',
       valores: { total: BASE } as InformeLiqNuevo['valores'],
       valoresFinancieros: { total: BASE, totalCobrado: 0, totalAjustado: 0, saldo: BASE },
       estadoFinanciero: 'pendiente',
@@ -51,6 +54,7 @@ describe('InformeLiqService — vincular y desvincular factura (B5a)', () => {
   beforeEach(() => {
     base = { informesLiq: {}, facturasVinculadas: {} };
     logs = [];
+    subidas = 0;
     TestBed.configureTestingModule({
       providers: [
         InformeLiqService,
@@ -74,7 +78,10 @@ describe('InformeLiqService — vincular y desvincular factura (B5a)', () => {
         },
         {
           provide: StorageArchivosService,
-          useValue: { subirYObtenerPath: async () => 'facturas/x/factura.pdf', eliminarPorUrl: async () => undefined },
+          useValue: {
+            subirYObtenerPath: async () => { subidas++; return 'facturas/x/factura.pdf'; },
+            eliminarPorUrl: async () => undefined,
+          },
         },
         {
           provide: LogRegistroService,
@@ -167,5 +174,116 @@ describe('InformeLiqService — vincular y desvincular factura (B5a)', () => {
     const declaracion: DeclaracionFactura = { tipoComprobante: 1, perfil: null, impuestos: [IVA] };
     expect((await servicio.vincularFactura('L1', archivo, textoQr(datosQr()), declaracion)).exito).toBeTrue();
     expect(logs[0]).not.toContain('discrepancias');
+  });
+
+  // ---------------------------------------------------------------------------
+  // B6 — carga manual y sin comprobante
+  // ---------------------------------------------------------------------------
+
+  // La misma factura de Bizers, tipeada (el CUIT con guiones, como lo copia
+  // alguien del papel).
+  const cargaBizers = (cambios: Partial<CargaManualComprobante> = {}): CargaManualComprobante => ({
+    tipoComprobante: 1, puntoVenta: 3, numero: 10167, cuitEmisor: '30-71234567-1', cuitReceptor: String(CUIT_EMPRESA),
+    cae: '76451234567890', fecha: '2026-11-02', importe: 491400, ...cambios,
+  });
+  const CLAVE_BIZERS = `${CUIT_PROVEEDOR}_3_1_10167`;
+  const DECLARA_A: DeclaracionFactura = { tipoComprobante: 1, perfil: null, impuestos: [IVA] };
+
+  describe("'manual'", () => {
+    it('vincula con origen manual, qrData vacío, el PDF subido y el índice de unicidad escrito', async () => {
+      emitido('L1');
+      const r = await servicio.vincularFacturaManual('L1', archivo, cargaBizers(), DECLARA_A);
+      expect(r.exito).withContext(r.mensaje).toBeTrue();
+
+      const liq = leer('L1');
+      expect(liq.estado).toBe('facturado');
+      expect(liq.factura?.origen).toBe('manual');
+      expect(liq.factura && liq.factura.origen !== 'sinComprobante' ? liq.factura.qrData : null).toBe('');
+      expect(liq.factura?.validacion).toEqual({ importeOk: true, cuitOk: true, tipoOk: true });
+      expect(liq.facturaUrl).toBe('facturas/x/factura.pdf');
+      expect(liq.valoresFinancieros.total).toBe(491400);
+      expect(subidas).toBe(1);
+      expect(Object.keys(base['facturasVinculadas'])).toEqual([CLAVE_BIZERS]);
+      expect(base['facturasVinculadas'][CLAVE_BIZERS]['idInfLiq']).toBe('L1');
+      expect(logs[0]).toContain('(cargada a mano)');
+    });
+
+    it('la misma factura manual no se vincula dos veces (el índice)', async () => {
+      emitido('L1');
+      emitido('L2');
+      expect((await servicio.vincularFacturaManual('L1', archivo, cargaBizers(), DECLARA_A)).exito).toBeTrue();
+      const r = await servicio.vincularFacturaManual('L2', archivo, cargaBizers(), DECLARA_A);
+      expect(r.exito).toBeFalse();
+      expect(r.mensaje).toContain('ya está vinculado a la liquidación LQPR-00000001');
+      expect(leer('L2').estado).toBe('emitido');
+    });
+
+    it('el índice reconoce la misma factura por los dos caminos: QR primero, manual después', async () => {
+      emitido('L1');
+      emitido('L2');
+      expect((await servicio.vincularFactura('L1', archivo, textoQr(datosQr()), DECLARA_A)).exito).toBeTrue();
+      expect((await servicio.vincularFacturaManual('L2', archivo, cargaBizers(), DECLARA_A)).exito).toBeFalse();
+    });
+
+    it('una carga incompleta se rechaza en el servicio, sin subir nada', async () => {
+      emitido('L1');
+      const r = await servicio.vincularFacturaManual('L1', archivo, cargaBizers({ cae: '' }), DECLARA_A);
+      expect(r.exito).toBeFalse();
+      expect(r.mensaje).toMatch(/CAE/);
+      expect(subidas).toBe(0);
+      expect(leer('L1').estado).toBe('emitido');
+    });
+
+    it('desvincular una manual borra su índice', async () => {
+      emitido('L1');
+      expect((await servicio.vincularFacturaManual('L1', archivo, cargaBizers(), DECLARA_A)).exito).toBeTrue();
+      expect((await servicio.desvincularFactura('L1', 'tipeada mal')).exito).toBeTrue();
+      expect(base['facturasVinculadas']).toEqual({});
+    });
+  });
+
+  describe("'sinComprobante'", () => {
+    it('factura sin PDF y sin índice, con fecha = fechaEmision e importe = la base', async () => {
+      emitido('L1');
+      const r = await servicio.facturarSinComprobante('L1');
+      expect(r.exito).withContext(r.mensaje).toBeTrue();
+
+      const liq = leer('L1');
+      expect(liq.estado).toBe('facturado');
+      expect(liq.factura?.origen).toBe('sinComprobante');
+      expect(liq.factura?.fecha).toBe('2026-11-01');
+      expect(liq.factura?.importe).toBe(BASE);
+      expect(liq.factura?.validacion).toEqual({ importeOk: true, cuitOk: true, tipoOk: true });
+      expect(liq.facturaUrl).toBeNull();
+      expect(liq.valoresFinancieros).toEqual({ total: BASE, totalCobrado: 0, totalAjustado: 0, saldo: BASE });
+      expect(subidas).toBe(0);
+      expect(base['facturasVinculadas']).toEqual({});
+      expect(logs[0]).toContain('facturada sin comprobante');
+      expect(logs[0]).not.toContain('discrepancias');
+    });
+
+    it('dos liquidaciones sin comprobante no chocan (no hay clave que compartir)', async () => {
+      emitido('L1');
+      emitido('L2');
+      expect((await servicio.facturarSinComprobante('L1')).exito).toBeTrue();
+      expect((await servicio.facturarSinComprobante('L2')).exito).toBeTrue();
+      expect(base['facturasVinculadas']).toEqual({});
+    });
+
+    it('sólo se factura un emitido', async () => {
+      emitido('L1');
+      base['informesLiq']['L1']['estado'] = 'borrador';
+      expect((await servicio.facturarSinComprobante('L1')).exito).toBeFalse();
+    });
+
+    it('desvincular vuelve a emitido (la guarda "facturado sin factura" no la confunde: es un registro no nulo)', async () => {
+      emitido('L1');
+      expect((await servicio.facturarSinComprobante('L1')).exito).toBeTrue();
+      const r = await servicio.desvincularFactura('L1', 'era con factura');
+      expect(r.exito).withContext(r.mensaje).toBeTrue();
+      expect(leer('L1').estado).toBe('emitido');
+      expect(leer('L1').factura).toBeNull();
+      expect(base['facturasVinculadas']).toEqual({});
+    });
   });
 });

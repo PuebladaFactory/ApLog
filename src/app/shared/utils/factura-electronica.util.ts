@@ -1,7 +1,9 @@
 import {
-  BloqueFiscalFactura, DeclaracionFactura, FacturaConComprobante, FacturaLiq, InformeLiqNuevo, ValidacionFactura,
+  BloqueFiscalFactura, DeclaracionFactura, FacturaConComprobante, FacturaLiq, FacturaSinComprobante, InformeLiqNuevo,
+  ValidacionFactura,
 } from 'src/app/interfaces/informe-liq-nuevo';
 import { TIPOS_COMPROBANTE } from 'src/app/constantes/tipos-comprobante';
+import { cuitValido } from './datos-empresa.util';
 import { fechaLegible } from './fecha.util';
 import { redondear2 } from './finanzas.util';
 import { rechazoTotales, sumaDeValores } from './valores-fiscales.util';
@@ -25,9 +27,10 @@ export interface DatosQrAfip {
   codAut: number;
 }
 
-/** Decodifica el texto leído del QR (la URL de AFIP). Tira Error con un
- *  mensaje legible si no es un QR de AFIP válido o le faltan datos. Pura. */
-export function decodificarQrAfip(textoQr: string): DatosQrAfip {
+/** El JSON del parámetro `p` de la URL del QR. Sólo parsea: no mira el host
+ *  (arca.gob.ar y afip.gob.ar conviven) ni qué campos trae. Tira Error con un
+ *  mensaje legible si no hay URL, no hay `p` o no decodifica. */
+function payloadDelQr(textoQr: string): Record<string, unknown> {
   let p: string | null;
   try {
     p = new URL(textoQr).searchParams.get('p');
@@ -36,7 +39,7 @@ export function decodificarQrAfip(textoQr: string): DatosQrAfip {
   }
   if (!p) throw new Error('El QR no tiene el parámetro de datos de AFIP (p).');
 
-  let json: any;
+  let json: unknown;
   try {
     // Admite base64 estándar y base64url, con o sin relleno. Un '+' sin
     // escapar en la URL llega como espacio (URLSearchParams lo convierte) y
@@ -48,9 +51,20 @@ export function decodificarQrAfip(textoQr: string): DatosQrAfip {
   } catch {
     throw new Error('No se pudieron decodificar los datos del QR.');
   }
+  if (json === null || typeof json !== 'object' || Array.isArray(json)) {
+    throw new Error('No se pudieron decodificar los datos del QR.');
+  }
+  return json as Record<string, unknown>;
+}
 
-  // Un string de puros espacios cuenta como faltante: Number(' ') es 0.
-  const vacio = (v: unknown) => v === undefined || v === null || (typeof v === 'string' && v.trim() === '');
+// Un string de puros espacios cuenta como faltante: Number(' ') es 0.
+const vacio = (v: unknown) => v === undefined || v === null || (typeof v === 'string' && v.trim() === '');
+
+/** Decodifica el texto leído del QR (la URL de AFIP). Tira Error con un
+ *  mensaje legible si no es un QR de AFIP válido o le faltan datos. Pura. */
+export function decodificarQrAfip(textoQr: string): DatosQrAfip {
+  const json: any = payloadDelQr(textoQr);
+
   const requeridos = ['fecha', 'cuit', 'ptoVta', 'tipoCmp', 'nroCmp', 'importe', 'codAut'];
   const faltan = requeridos.filter(k => vacio(json?.[k]));
   if (faltan.length > 0) throw new Error(`Al QR le faltan datos: ${faltan.join(', ')}.`);
@@ -72,6 +86,79 @@ export function decodificarQrAfip(textoQr: string): DatosQrAfip {
     nroDocRec: vacio(json.nroDocRec) ? undefined : numeroDelQr(json.nroDocRec)!,
     codAut: numeroDelQr(json.codAut)!,
   };
+}
+
+/** Lo que el QR sí trae, aunque no alcance para un comprobante (D9, B6): para
+ *  precargar la carga manual cuando `decodificarQrAfip` rechaza. La factura A de
+ *  YPF trae `{"ver":1,"importe":28738.64}`: el importe es correcto y no se
+ *  descarta. Cada campo entra sólo si es válido; un texto que ni siquiera
+ *  decodifica da `{}`. Nunca tira. Pura. */
+export function datosParcialesDelQr(textoQr: string): Partial<DatosQrAfip> {
+  let json: Record<string, unknown>;
+  try {
+    json = payloadDelQr(textoQr);
+  } catch {
+    return {};
+  }
+  const parcial: Partial<DatosQrAfip> = {};
+  const numericos = ['cuit', 'ptoVta', 'tipoCmp', 'nroCmp', 'importe', 'nroDocRec', 'codAut'] as const;
+  for (const k of numericos) {
+    const n = numeroDelQr(json[k]);
+    if (n !== null) parcial[k] = n;
+  }
+  if (typeof json['fecha'] === 'string' && FECHA_ISO.test(json['fecha'])) parcial.fecha = json['fecha'];
+  return parcial;
+}
+
+const FECHA_ISO = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Largo máximo del texto del QR en un mensaje de error. */
+export const LARGO_DIAGNOSTICO_QR = 160;
+
+/** El texto detectado en el QR, recortado para un mensaje de error: es lo que
+ *  permite diagnosticar un emisor con un QR no conforme sin abrir la consola
+ *  (reemplaza al `console.log` de FacturaQrService). Pura. */
+export function textoQrParaDiagnostico(textoQr: string, largo = LARGO_DIAGNOSTICO_QR): string {
+  const limpio = textoQr.trim();
+  return limpio.length > largo ? `${limpio.slice(0, largo)}…` : limpio;
+}
+
+/** El resultado del paso del QR: el comprobante, o la falla con su mensaje. */
+export type LecturaQr =
+  | { ok: true; texto: string; qr: DatosQrAfip }
+  | { ok: false; mensaje: string; textoDetectado: string | null };
+
+/** El paso del QR del modal de vincular (B6), con el lector inyectado
+ *  (`FacturaQrService.decodificarQRdesdePDF`). **Toda falla devuelve
+ *  `ok: false`, y el modal ofrece la carga manual en todas:** el usuario tiene
+ *  la factura en la mano, y sin esa salida sólo podría registrarla mintiendo
+ *  con "sin comprobante", que le borra el IVA. Las cuatro ramas:
+ *  - el PDF no se puede abrir (pdf.js tira);
+ *  - el PDF no tiene ningún QR, o
+ *  - tiene uno que no se puede leer (jsQR no lo decodifica: también devuelve
+ *    null, así que estas dos son la misma rama);
+ *  - el payload no valida (`decodificarQrAfip` tira): el mensaje lleva el texto
+ *    detectado, recortado, y `textoDetectado` sirve para precargar. */
+export async function lecturaDelQr(leer: () => Promise<string | null>): Promise<LecturaQr> {
+  let texto: string | null;
+  try {
+    texto = await leer();
+  } catch (e: any) {
+    return { ok: false, mensaje: `No se pudo abrir el PDF: ${e?.message ?? e}`, textoDetectado: null };
+  }
+  if (!texto) {
+    return { ok: false, mensaje: 'No se encontró en el PDF un código QR que se pueda leer.', textoDetectado: null };
+  }
+  try {
+    return { ok: true, texto, qr: decodificarQrAfip(texto) };
+  } catch (e: any) {
+    return {
+      ok: false,
+      mensaje: `El QR no tiene los datos de un comprobante de AFIP: ${e?.message ?? e} ` +
+        `Texto detectado: «${textoQrParaDiagnostico(texto)}».`,
+      textoDetectado: texto,
+    };
+  }
 }
 
 /** Un número del JSON del QR: number finito, o string no vacío que convierte
@@ -177,6 +264,34 @@ export function facturaDesdeQr(
   vinculadaPor: string,
   fechaVinculacion: string,
 ): FacturaConComprobante {
+  return facturaConComprobante('qr', qr, textoQr, declaracion, validacion, base, vinculadaPor, fechaVinculacion);
+}
+
+/** El miembro 'manual' (D9): la factura existe en papel, con CAE, tipo, número
+ *  y CUIT, pero el QR no se pudo leer y se tipearon (`datosDeCargaManual`).
+ *  Misma forma que 'qr', con `qrData: ''`. La validación es autodeclarada
+ *  (TF-8): el comprobante lo escribe quien declara la expectativa. Pura. */
+export function facturaManual(
+  datos: DatosQrAfip,
+  declaracion: DeclaracionFactura,
+  validacion: ValidacionFactura,
+  base: number,
+  vinculadaPor: string,
+  fechaVinculacion: string,
+): FacturaConComprobante {
+  return facturaConComprobante('manual', datos, '', declaracion, validacion, base, vinculadaPor, fechaVinculacion);
+}
+
+function facturaConComprobante(
+  origen: FacturaConComprobante['origen'],
+  qr: DatosQrAfip,
+  qrData: string,
+  declaracion: DeclaracionFactura,
+  validacion: ValidacionFactura,
+  base: number,
+  vinculadaPor: string,
+  fechaVinculacion: string,
+): FacturaConComprobante {
   return {
     cuitEmisor: String(qr.cuit),
     cuitReceptor: qr.nroDocRec !== undefined ? String(qr.nroDocRec) : '',
@@ -186,11 +301,44 @@ export function facturaDesdeQr(
     cae: String(qr.codAut),
     fecha: qr.fecha,
     importe: qr.importe,
-    qrData: textoQr,
-    origen: 'qr',
+    qrData,
+    origen,
     fiscal: { base, impuestos: declaracion.impuestos.map(l => ({ ...l })) },
     perfil: declaracion.perfil ? { ...declaracion.perfil } : null,
     validacion: { importeOk: validacion.importeOk, cuitOk: validacion.cuitOk, tipoOk: validacion.tipoOk },
+    vinculadaPor,
+    fechaVinculacion,
+  };
+}
+
+/** El miembro 'sinComprobante' (TF-9): la liquidación en negro. Sin identidad
+ *  fiscal (ni tipo, ni punto de venta, ni número, ni CUIT, ni CAE).
+ *  - `fecha` = `fechaEmision` del informe, congelada (TF-11). No es una
+ *    ausencia: `observarFacturadosPorFechaFactura` consulta por rango sobre
+ *    'factura.fecha', y un documento sin el campo quedaría afuera de esa
+ *    consulta y de la evolución mensual, en silencio. Un informe sin
+ *    `fechaEmision` no se factura: tira.
+ *  - `importe` = la base; `fiscal.impuestos` = [] (el total facturado es la
+ *    base, TF-6).
+ *  - Los tres ejes dan verdadero: no hay contra qué contrastar, y la ausencia
+ *    de expectativa no es una discrepancia (TF-21).
+ *  Pura. */
+export function facturaSinComprobante(
+  liq: Pick<InformeLiqNuevo, 'fechaEmision' | 'valores' | 'numeroInterno'>,
+  vinculadaPor: string,
+  fechaVinculacion: string,
+): FacturaSinComprobante {
+  if (!liq.fechaEmision) {
+    throw new Error(`La liquidación ${liq.numeroInterno ?? ''} no tiene fecha de emisión: no se puede facturar sin comprobante.`);
+  }
+  const base = liq.valores.total;
+  return {
+    origen: 'sinComprobante',
+    fecha: liq.fechaEmision,
+    importe: base,
+    fiscal: { base, impuestos: [] },
+    perfil: null,
+    validacion: { importeOk: true, cuitOk: true, tipoOk: true },
     vinculadaPor,
     fechaVinculacion,
   };
@@ -202,6 +350,117 @@ export function claveComprobante(
   f: Pick<FacturaConComprobante, 'cuitEmisor' | 'puntoVenta' | 'tipoComprobante' | 'numero'>,
 ): string {
   return `${f.cuitEmisor}_${f.puntoVenta}_${f.tipoComprobante}_${f.numero}`;
+}
+
+/** La clave de una factura ya armada: la de `claveComprobante` para 'qr' y
+ *  'manual' (las dos escriben el índice: sin él, la misma factura de papel se
+ *  vincularía dos veces), null para 'sinComprobante'. Es el único criterio de
+ *  vincular y desvincular. Pura. */
+export function claveDeFactura(f: FacturaLiq): string | null {
+  return f.origen === 'sinComprobante' ? null : claveComprobante(f);
+}
+
+// ---------------------------------------------------------------------------
+// Carga manual (D9, B6)
+// ---------------------------------------------------------------------------
+
+/** Lo que el usuario tipea cuando el QR no se puede leer. Textos y números tal
+ *  como salen del formulario; los normaliza `datosDeCargaManual`. */
+export interface CargaManualComprobante {
+  tipoComprobante: number | null;
+  puntoVenta: number | null;
+  numero: number | null;
+  cuitEmisor: string;
+  cuitReceptor: string;          // opcional: '' si no se carga
+  cae: string;
+  fecha: string;                 // 'YYYY-MM-DD'
+  importe: number | null;
+}
+
+/** Un CUIT o un CAE tipeado, sin guiones, puntos ni espacios. */
+function digitosTipeados(v: string | null | undefined): string {
+  return String(v ?? '').replace(/[\s.-]/g, '');
+}
+
+const esEnteroPositivo = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v > 0;
+
+/** Qué le falta a un CUIT tipeado (ya normalizado a dígitos), o null si es
+ *  válido: 11 dígitos y el dígito verificador por módulo 11 (`cuitValido`, el
+ *  mismo de los perfiles y los datos de la empresa). A diferencia de los altas
+ *  de entidad, acá se exige siempre: el dato se tipea fresco, entra en la clave
+ *  de unicidad y se compara contra el perfil, así que un dígito mal da una
+ *  clave fantasma y un `cuitOk` falso sobre un comprobante que coincide. */
+function rechazoCuitTipeado(digitos: string, nombre: string): string | null {
+  if (!/^\d{11}$/.test(digitos)) return `${nombre} (11 dígitos)`;
+  if (!cuitValido(Number(digitos))) return `${nombre} (el dígito verificador no corresponde)`;
+  return null;
+}
+
+/** Por qué la carga manual no alcanza para un comprobante, o null si alcanza.
+ *  Obligatorios: tipo, punto de venta, número y CUIT emisor (la clave de
+ *  unicidad), fecha e importe (la antigüedad y el invariante) y el CAE (todo
+ *  comprobante válido tiene uno). El CUIT receptor es opcional; si se carga,
+ *  vale lo mismo que para el emisor. Los CUIT se normalizan primero y se
+ *  validan después. Pura. */
+export function rechazoCargaManual(c: CargaManualComprobante): string | null {
+  const problemas: string[] = [];
+  if (!esEnteroPositivo(c.tipoComprobante)) problemas.push('el tipo de comprobante');
+  if (!esEnteroPositivo(c.puntoVenta) || c.puntoVenta > 99999) problemas.push('el punto de venta (1 a 99999)');
+  if (!esEnteroPositivo(c.numero) || c.numero > 99999999) problemas.push('el número (1 a 99999999)');
+  const emisor = rechazoCuitTipeado(digitosTipeados(c.cuitEmisor), 'el CUIT emisor');
+  if (emisor) problemas.push(emisor);
+  const receptor = digitosTipeados(c.cuitReceptor);
+  const rechazoReceptor = receptor === '' ? null : rechazoCuitTipeado(receptor, 'el CUIT receptor');
+  if (rechazoReceptor) problemas.push(`${rechazoReceptor}, o vacío`);
+  if (!/^\d{14}$/.test(digitosTipeados(c.cae))) problemas.push('el CAE (14 dígitos)');
+  if (!FECHA_ISO.test(c.fecha ?? '')) problemas.push('la fecha');
+  if (typeof c.importe !== 'number' || !Number.isFinite(c.importe) || c.importe <= 0) problemas.push('el importe');
+  return problemas.length > 0 ? `Falta o no es válido: ${problemas.join(', ')}.` : null;
+}
+
+/** La carga manual con la forma de los datos del QR, para que la validación,
+ *  la clave y la preselección sean las mismas que en el camino del QR. Los
+ *  CUIT se normalizan a dígitos: la clave de una factura cargada a mano es la
+ *  misma que daría su QR, así que el índice la reconoce por los dos caminos.
+ *  Tira con el mensaje de `rechazoCargaManual`. Pura. */
+export function datosDeCargaManual(c: CargaManualComprobante): DatosQrAfip {
+  const rechazo = rechazoCargaManual(c);
+  if (rechazo) throw new Error(rechazo);
+  const receptor = digitosTipeados(c.cuitReceptor);
+  return {
+    fecha: c.fecha,
+    cuit: Number(digitosTipeados(c.cuitEmisor)),
+    ptoVta: c.puntoVenta!,
+    tipoCmp: c.tipoComprobante!,
+    nroCmp: c.numero!,
+    importe: c.importe!,
+    ...(receptor !== '' ? { nroDocRec: Number(receptor) } : {}),
+    codAut: Number(digitosTipeados(c.cae)),
+  };
+}
+
+/** La carga manual precargada (B6): lo que el QR sí trajo (`parcial`, de
+ *  `datosParcialesDelQr`) y el lado propio del CUIT desde `DatosEmpresa.cuit`
+ *  — en un informe de cliente Vantruck es el EMISOR; en uno de chofer o
+ *  proveedor, el RECEPTOR. Si el QR trajo ese CUIT, manda el del QR. Pura. */
+export function cargaManualInicial(
+  tipo: InformeLiqNuevo['tipo'],
+  cuitEmpresa: number | null | undefined,
+  parcial: Partial<DatosQrAfip> = {},
+): CargaManualComprobante {
+  const empresa = cuitEmpresa ? String(cuitEmpresa) : '';
+  const emisorQr = parcial.cuit !== undefined ? String(parcial.cuit) : '';
+  const receptorQr = parcial.nroDocRec !== undefined ? String(parcial.nroDocRec) : '';
+  return {
+    tipoComprobante: parcial.tipoCmp ?? null,
+    puntoVenta: parcial.ptoVta ?? null,
+    numero: parcial.nroCmp ?? null,
+    cuitEmisor: emisorQr || (tipo === 'cliente' ? empresa : ''),
+    cuitReceptor: receptorQr || (tipo === 'cliente' ? '' : empresa),
+    cae: parcial.codAut !== undefined ? String(parcial.codAut) : '',
+    fecha: parcial.fecha ?? '',
+    importe: parcial.importe ?? null,
+  };
 }
 
 /** Misma clave, a partir de los datos del QR. */

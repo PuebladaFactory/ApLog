@@ -290,9 +290,13 @@ sale nada). Ver "El ajuste atrapado" en la skill `modulo-finanzas`.
 - Prueba con una factura REAL que coincida en importe y CUIT con un emitido
   de demo (camino "todo coincide"): pendiente por falta de un PDF adecuado.
   El camino con discrepancias, unicidad, ver PDF y desvincular sí se probaron.
-- `FacturaQrService`: deja un `console.log` con el texto del QR. ~~Carga pdfjs
-  + jsQR en el bundle inicial~~ — RESUELTO en el frente Lazy loading + fechas
-  (import dinámico).
+- ~~`FacturaQrService`: deja un `console.log` con el texto del QR~~ — RESUELTO
+  en B6 del frente tipos de factura: ya no loguea. Cuando el payload no valida,
+  el modal de vincular muestra el texto detectado, recortado
+  (`textoQrParaDiagnostico`), dentro del mensaje de error, y ofrece la carga
+  manual. ~~Carga pdfjs + jsQR en el bundle inicial~~ — RESUELTO en el frente
+  Lazy loading + fechas (import dinámico). Queda que `jsQR` lee un solo QR por
+  página (deuda en CLAUDE.md).
 - Estilos `col-numero`/`col-moneda` definidos por componente (tabla-listado;
   `informes-tabla` se borró en el Frente Finanzas): consolidar en un estilo
   global.
