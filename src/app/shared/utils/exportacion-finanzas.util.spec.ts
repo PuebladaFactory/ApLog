@@ -9,10 +9,10 @@ import {
 import { armarInforme, FiltrosInformeComprobantes } from './informe-comprobantes-externos.util';
 
 /** Fila de Comprobantes de prueba: total 1000, cobrado 200, saldo 800. */
-function fila(estado: InformeLiqNuevo['estado'], numero: string): FilaComprobanteCuenta {
+function fila(estado: InformeLiqNuevo['estado'], numero: string, comprobante: string | null = null): FilaComprobanteCuenta {
   const liq = { numeroInterno: numero, periodo: { anio: 2026, mes: 10, tramo: 'mes' }, fechaCreacion: '2026-10-31' } as InformeLiqNuevo;
   return {
-    liq, estado, fechaEmision: '2026-10-31', fechaFactura: null,
+    liq, estado, fechaEmision: '2026-10-31', fechaFactura: null, comprobante,
     total: 1000, cobrado: 200, ajustado: 0, saldo: estado === 'revertido' ? 0 : 800,
     dias: null, abierto: estado !== 'revertido', estadoFinanciero: 'pendiente',
   };
@@ -51,7 +51,7 @@ describe('exportacion-finanzas.util — Comprobantes de la cuenta', () => {
     const t = hoja.tablas[0];
     expect(t.filas.length).toBe(3);
     // Total, Cobrado, Ajustado, Saldo: solo facturado + emitido.
-    expect(t.filaTotal!.slice(5, 9)).toEqual([2000, 400, 0, 1600]);
+    expect(t.filaTotal!.slice(6, 10)).toEqual([2000, 400, 0, 1600]);
     expect(t.filaTotal![0]).toBe('Total vigentes');
     expect(hoja.notas.length).toBe(1);
     expect(hoja.notas[0]).toContain("'Revertido'");
@@ -60,8 +60,23 @@ describe('exportacion-finanzas.util — Comprobantes de la cuenta', () => {
   it('sin comprobantes que no suman, el total es el de siempre y sin nota', () => {
     const hoja = hojaComprobantes([fila('facturado', 'LQCL-1'), fila('emitido', 'LQCL-3')]);
     expect(hoja.tablas[0].filaTotal![0]).toBe('Total');
-    expect(hoja.tablas[0].filaTotal!.slice(5, 9)).toEqual([2000, 400, 0, 1600]);
+    expect(hoja.tablas[0].filaTotal!.slice(6, 10)).toEqual([2000, 400, 0, 1600]);
     expect(hoja.notas).toEqual([]);
+  });
+
+  it('la columna Comprobante lleva el texto de la fila, distinto por origen, y "—" sin factura (B7)', () => {
+    const hoja = hojaComprobantes([
+      fila('facturado', 'LQCL-1', 'Factura A 0003-00000001'),
+      fila('facturado', 'LQCL-2', 'Factura A 0003-00000002 (cargada a mano)'),
+      fila('facturado', 'LQCL-3', 'Sin comprobante'),
+      fila('emitido', 'LQCL-4'),
+    ]);
+    const t = hoja.tablas[0];
+    const i = t.columnas.findIndex(c => c.etiqueta === 'Comprobante');
+    expect(i).toBe(t.columnas.findIndex(c => c.etiqueta === 'Factura') + 1);
+    expect(t.filas.map(f => f[i])).toEqual([
+      'Factura A 0003-00000001', 'Factura A 0003-00000002 (cargada a mano)', 'Sin comprobante', '—',
+    ]);
   });
 });
 

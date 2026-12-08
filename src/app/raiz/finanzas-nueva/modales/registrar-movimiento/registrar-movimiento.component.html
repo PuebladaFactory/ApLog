@@ -150,7 +150,10 @@
                 </td>
                 <td>{{ f.numero }}</td>
                 <td>{{ f.periodo }}</td>
-                <td>{{ f.fecha }}</td>
+                <td>
+                  {{ f.fecha }}
+                  @if (f.comprobante) { <div class="text-muted small">{{ f.comprobante }}</div> }
+                </td>
                 <td class="text-center col-importe">{{ f.dias ?? '—' }}</td>
                 <td class="text-end col-importe">{{ f.total | formatearValor: '$' }}</td>
                 <td class="text-end col-importe">{{ f.saldo | formatearValor: '$' }}</td>

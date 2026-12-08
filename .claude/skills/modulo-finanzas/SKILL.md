@@ -249,7 +249,8 @@ diseño) la retiró el frente compensaciones fuera de las liquidaciones
   - **Qué es:** `shared/utils/cuentas-no-regresion.esperado.json`, lo que
     devolvían las cuentas para los fixtures de `cuentas-finanzas.fixtures.ts`
     (dos clientes con casos borde —sólo un anticipo, más a favor que deuda—,
-    un cliente completo y dos choferes), capturado con el código **anterior**
+    un cliente completo, un cliente con IVA y sin comprobante —B7 del frente
+    tipos de factura— y dos choferes), capturado con el código **anterior**
     a B6. Lo compara `cuentas-finanzas.util.spec.ts`, en "Cuentas — no
     regresión para clientes y choferes". Es la prueba de que generalizar las
     cuentas a los comprobantes externos no movió nada de lo que ya existía.
@@ -257,6 +258,20 @@ diseño) la retiró el frente compensaciones fuera de las liquidaciones
     las liquidaciones (B4b): salieron la columna "Compensado", la línea
     informativa del Mayor, la nota del pie del Mayor y el texto viejo de la
     alerta, y nada más. Ningún caso del fixture tiene compensaciones.
+    La siguiente fue la de B7 del frente tipos de factura, en dos pasos:
+    1. Con el código anterior al bloque, los fixtures ganaron un tercer cliente
+       (`CLIENTE_IVA`), las facturas con la forma real de cada miembro de
+       `FacturaLiq` (L8 cargada a mano) y el cobro M10. El diff fueron sólo
+       las filas de la cuenta nueva, y los agregados se movieron exactamente
+       en su aporte.
+    2. Con el código del bloque, salió el texto del comprobante en las filas
+       de Comprobantes y en la columna "Comprobante" del libro, y nada más:
+       ningún número cambió.
+
+    `CLIENTE_IVA` tiene una Factura A con IVA (L9: `valores.total` 1000,
+    `valoresFinancieros.total` 1210, TF-6) y un sin comprobante (L10). **Es el
+    único caso donde los dos totales difieren:** sin él, una cuenta que leyera
+    `valores.total` en vez del total financiero pasaba todos los tests.
   - **Qué cubre:** `armarCuentas` campo por campo (lado, totales, tramos, +60,
     vencido, críticas, promedio); `estadoCuenta` y `marcaCriticas`; los libros
     de Cuentas y de Antigüedad de los dos lados; las alertas del Resumen; y

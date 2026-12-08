@@ -3,7 +3,7 @@ import { ConId } from 'src/app/interfaces/conId';
 import { InformeLiqNuevo } from 'src/app/interfaces/informe-liq-nuevo';
 import { EntidadMovimientoFin, SentidoFin } from 'src/app/interfaces/movimiento-fin';
 import { fechaBaseAntiguedad } from 'src/app/shared/utils/cuentas-finanzas.util';
-import { fechaComprobanteLegible } from 'src/app/shared/utils/factura-electronica.util';
+import { comprobanteDeInforme, fechaComprobanteLegible } from 'src/app/shared/utils/factura-electronica.util';
 import { diasEntreONulo } from 'src/app/shared/utils/fecha.util';
 import { normalizarValoresFinancieros, redondear2, sentidoDeEntidadLiq } from 'src/app/shared/utils/finanzas.util';
 import {
@@ -24,6 +24,10 @@ export interface FilaDocumentoImputable {
   numero: string;
   periodo: string;          // legible
   fecha: string;            // legible: la de la factura (o la del comprobante)
+  /** Tipo y número de la factura de un InformeLiq, distinto por origen
+   *  (etiquetaComprobante, B7). null en un comprobante externo: su número ya
+   *  es `numero`. */
+  comprobante: string | null;
   fechaOrden: string;       // 'YYYY-MM-DD': desde cuándo envejece; ordena
   dias: number | null;
   sentido: SentidoFin;
@@ -36,7 +40,7 @@ export function filaDeInforme(liq: ConId<InformeLiqNuevo>, periodo: string, hoy:
   const base = fechaBaseAntiguedad(liq);
   return {
     tipo: 'informeLiq', id: liq.idInfLiq, numero: numeroDeDocumento({ tipo: 'informeLiq', id: liq.idInfLiq, liq }),
-    periodo, fecha: fechaComprobanteLegible(base), fechaOrden: base, dias: diasEntreONulo(base, hoy),
+    periodo, fecha: fechaComprobanteLegible(base), comprobante: comprobanteDeInforme(liq), fechaOrden: base, dias: diasEntreONulo(base, hoy),
     sentido: sentidoDeEntidadLiq(liq.tipo), total: vf.total, saldo: vf.saldo,
   };
 }
@@ -45,7 +49,7 @@ export function filaDeComprobante(c: ConId<ComprobanteExterno>, hoy: string): Fi
   return {
     tipo: 'comprobanteExterno', id: c.idComprobante,
     numero: numeroDeDocumento({ tipo: 'comprobanteExterno', id: c.idComprobante, comprobante: c }),
-    periodo: `${c.periodo.slice(5, 7)}/${c.periodo.slice(0, 4)}`, fecha: fechaComprobanteLegible(c.fecha),
+    periodo: `${c.periodo.slice(5, 7)}/${c.periodo.slice(0, 4)}`, fecha: fechaComprobanteLegible(c.fecha), comprobante: null,
     fechaOrden: c.fecha, dias: diasEntreONulo(c.fecha, hoy), sentido: c.sentido,
     total: redondear2(c.valores.total), saldo: redondear2(c.valoresFinancieros?.saldo ?? 0),
   };

@@ -4,7 +4,7 @@ import {
   armarComprobantesExternosCuenta, armarComprobantesCuenta, armarMayor, presentarSaldo, resumirCuentaEntidad,
 } from './cuenta-entidad.util';
 import {
-  CHOFER_PRESTAMO, CHOFER_UNO, CLIENTE_A_FAVOR, CLIENTE_ANTICIPO, CLIENTE_UNO, HOY_CUENTAS, INFORMES_CUENTAS,
+  CHOFER_PRESTAMO, CHOFER_UNO, CLIENTE_A_FAVOR, CLIENTE_ANTICIPO, CLIENTE_IVA, CLIENTE_UNO, HOY_CUENTAS, INFORMES_CUENTAS,
   MOVIMIENTOS_CUENTAS, informesDe, movimientosDe,
 } from './cuentas-finanzas.fixtures';
 import {
@@ -36,7 +36,7 @@ function plano<T>(x: T): unknown {
   return JSON.parse(JSON.stringify(x));
 }
 
-const ENTIDADES = [CLIENTE_UNO, CLIENTE_ANTICIPO, CLIENTE_A_FAVOR, CHOFER_UNO, CHOFER_PRESTAMO];
+const ENTIDADES = [CLIENTE_UNO, CLIENTE_ANTICIPO, CLIENTE_A_FAVOR, CHOFER_UNO, CHOFER_PRESTAMO, CLIENTE_IVA];
 const LADO_DE_SIEMPRE: Record<string, 'cobrar' | 'pagar'> = { cliente: 'cobrar', chofer: 'pagar' };
 
 describe('Cuentas — no regresión para clientes y choferes (B6)', () => {
@@ -113,6 +113,26 @@ describe('Cuentas — no regresión para clientes y choferes (B6)', () => {
       });
       expect(plano(libro)).toEqual(esperado.libro);
     });
+  });
+});
+
+describe('Cuentas — el comprobante en las filas de Comprobantes (B7 del frente tipos de factura)', () => {
+
+  const comprobante = (e: typeof CLIENTE_UNO, id: string) =>
+    armarComprobantesCuenta(informesDe(e), HOY_CUENTAS).find(f => f.liq.idInfLiq === id)!.comprobante;
+
+  it('tipo y número del QR, la marca de la carga manual, "Sin comprobante", y null sin factura', () => {
+    expect(comprobante(CLIENTE_IVA, 'L9')).toBe('Factura A 0003-00000009');
+    expect(comprobante(CLIENTE_A_FAVOR, 'L8')).toBe('Factura A 0003-00000008 (cargada a mano)');
+    expect(comprobante(CLIENTE_IVA, 'L10')).toBe('Sin comprobante');
+    expect(comprobante(CHOFER_UNO, 'K1')).toBe('Factura C 0003-00000001');
+    expect(comprobante(CLIENTE_UNO, 'L4')).toBeNull();   // emitido
+  });
+
+  it('con IVA, la fila lleva el total facturado (TF-6), no valores.total', () => {
+    const f = armarComprobantesCuenta(informesDe(CLIENTE_IVA), HOY_CUENTAS).find(x => x.liq.idInfLiq === 'L9')!;
+    expect(f.liq.valores.total).toBe(1000);
+    expect([f.total, f.cobrado, f.saldo]).toEqual([1210, 210, 1000]);
   });
 });
 

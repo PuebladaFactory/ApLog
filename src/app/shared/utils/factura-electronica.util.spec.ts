@@ -6,10 +6,10 @@ import { LineaImpuesto } from 'src/app/interfaces/valores-fiscales';
 import { PerfilFacturacion } from 'src/app/interfaces/perfil-facturacion';
 import {
   CODIGOS_COMPROBANTE_SIN_LETRA, CargaManualComprobante, DatosQrAfip, LARGO_DIAGNOSTICO_QR, cargaManualInicial,
-  claveComprobante, claveComprobanteQr, claveDeFactura, datosDeCargaManual, datosParcialesDelQr, declaracionNeutra,
+  claveComprobante, claveComprobanteQr, claveDeFactura, comprobanteDeInforme, datosDeCargaManual, datosParcialesDelQr, declaracionNeutra,
   decodificarQrAfip, descripcionTipoComprobante, etiquetaComprobante, facturaDesdeQr, facturaManual,
   facturaSinComprobante, fechaComprobanteLegible, ivaDiscriminado, listarDiscrepancias, numeroComprobante,
-  lecturaDelQr, rechazoCargaManual, textoQrParaDiagnostico, totalFacturado, tratamientoIva, validarFacturaContraInforme,
+  lecturaDelQr, rechazoCargaManual, rotulosCuit, textoQrParaDiagnostico, totalFacturado, tratamientoIva, validarFacturaContraInforme,
 } from './factura-electronica.util';
 
 /* Red del frente tipos de factura (B1). Documentaba lo que el util hacía antes
@@ -552,6 +552,58 @@ describe('factura-electronica.util', () => {
     it("sin comprobante: 'Sin comprobante'", () => {
       const f: FacturaSinComprobante = { ...base, origen: 'sinComprobante' };
       expect(etiquetaComprobante(f)).toBe('Sin comprobante');
+    });
+
+    it('cargada a mano: el mismo tipo y número, con el origen a la vista (B7)', () => {
+      const f = { ...facturaDesdeQr(qr(), textoQr(), NEUTRA, base.validacion, 491400, 'u', 'i'), origen: 'manual' as const, qrData: '' };
+      expect(etiquetaComprobante(f)).toBe('Factura A 0003-00010167 (cargada a mano)');
+    });
+
+    it('los tres miembros dan tres textos distintos (B7)', () => {
+      const conQr = facturaDesdeQr(qr(), textoQr(), NEUTRA, base.validacion, 491400, 'u', 'i');
+      const textos = [conQr, { ...conQr, origen: 'manual' as const }, { ...base, origen: 'sinComprobante' as const }]
+        .map(etiquetaComprobante);
+      expect(new Set(textos).size).toBe(3);
+    });
+
+    it('una factura anterior a TF-8, sin origen, sale como la del QR', () => {
+      const { origen, ...vieja } = facturaDesdeQr(qr(), textoQr(), NEUTRA, base.validacion, 491400, 'u', 'i');
+      expect(etiquetaComprobante(vieja as FacturaConComprobante)).toBe('Factura A 0003-00010167');
+    });
+
+    it('comprobanteDeInforme: el texto de la factura del informe, o null sin factura', () => {
+      const f = facturaDesdeQr(qr(), textoQr(), NEUTRA, base.validacion, 491400, 'u', 'i');
+      expect(comprobanteDeInforme({ factura: f })).toBe('Factura A 0003-00010167');
+      expect(comprobanteDeInforme({ factura: null })).toBeNull();
+    });
+  });
+
+  describe('rotulosCuit — el rol de cada lado según liq.tipo (B7)', () => {
+
+    it('cliente: el emisor es la empresa y el receptor la entidad', () => {
+      expect(rotulosCuit('cliente', 'Vantruck', 'Viva la Mezcla SA')).toEqual({
+        emisor: 'CUIT emisor (Vantruck)', receptor: 'CUIT receptor (Viva la Mezcla SA)',
+      });
+    });
+
+    it('chofer y proveedor: al revés, el emisor es la entidad y el receptor la empresa', () => {
+      for (const tipo of ['chofer', 'proveedor'] as const) {
+        expect(rotulosCuit(tipo, 'Vantruck', 'Bizers SRL')).withContext(tipo).toEqual({
+          emisor: 'CUIT emisor (Bizers SRL)', receptor: 'CUIT receptor (Vantruck)',
+        });
+      }
+    });
+
+    it('coincide con cuitDelComprobante: el lado que identifica a la entidad lleva su nombre', () => {
+      // Cliente → la entidad es el receptor (nroDocRec); chofer → el emisor (cuit).
+      expect(rotulosCuit('cliente', 'E', 'Entidad').receptor).toContain('Entidad');
+      expect(rotulosCuit('chofer', 'E', 'Entidad').emisor).toContain('Entidad');
+    });
+
+    it('sin nombres, el rol genérico', () => {
+      expect(rotulosCuit('cliente', '', '  ')).toEqual({
+        emisor: 'CUIT emisor (la empresa)', receptor: 'CUIT receptor (la entidad)',
+      });
     });
   });
 

@@ -119,6 +119,24 @@ proyecto `claude/diseno-facturacion-nueva.md`; instrucciones por bloque:
   el comprobante ya está vinculado a otra liquidación y pide confirmación si
   hay discrepancias. Llama al servicio él mismo: si falla, queda abierto con
   el PDF ya leído.
+  - **Frente tipos de factura, B7:** los dos CUIT, en la carga manual y en la
+    tabla de comparación, llevan el rol según `liq.tipo`: "CUIT emisor
+    (Vantruck)", "CUIT receptor (<entidad>)". Lo arma `rotulosCuit`, con el
+    nombre de fantasía o la razón social de `DatosEmpresa` (lo lee
+    `ngOnInit`) y el de la entidad del informe. Es el mismo criterio que
+    `cuitDelComprobante`, que no cambió.
+- **El texto del comprobante** sale de `etiquetaComprobante` y distingue los
+  tres miembros (B7):
+  - QR: "Factura A 0003-00001234";
+  - cargada a mano: el mismo texto + " (cargada a mano)", porque su
+    validación es autodeclarada;
+  - sin comprobante: "Sin comprobante".
+
+  `comprobanteDeInforme(liq)` lo da para un informe, o null sin factura. Se
+  ve en Facturados, en el detalle, en la cuenta de la entidad (columna
+  "Comprobante", también en su Excel/PDF) y en los modales de
+  cobro/pago, imputar saldo y ajuste: debajo de la fecha de la factura, por
+  el campo `comprobante` de `FilaDocumentoImputable`.
 - Facturados / Revertidos: consulta one-shot por rango de períodos (default:
   últimos 3 meses); tipo y texto se filtran en memoria. Facturados: Ver, Ver
   factura (`facturacion.verFactura`), Desvincular (`facturacion.desvincular`,

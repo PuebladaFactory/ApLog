@@ -215,6 +215,21 @@ export function cuitDelComprobante(tipo: InformeLiqNuevo['tipo'], qr: Pick<Datos
   return tipo === 'cliente' ? String(qr.nroDocRec ?? '') : String(qr.cuit);
 }
 
+/** Rótulos de los dos CUIT de un comprobante con el rol de cada lado según
+ *  `tipo` (B7): "CUIT emisor (Vantruck)", "CUIT receptor (Viva la Mezcla SA)".
+ *  Mismo criterio que cuitDelComprobante: en un informe de cliente la factura
+ *  la emite la empresa y la recibe la entidad; en uno de chofer o proveedor,
+ *  al revés. Un nombre vacío deja el rótulo con el rol genérico ("la
+ *  empresa", "la entidad"). Pura. */
+export function rotulosCuit(
+  tipo: InformeLiqNuevo['tipo'], nombreEmpresa: string, nombreEntidad: string,
+): { emisor: string; receptor: string } {
+  const empresa = nombreEmpresa.trim() || 'la empresa';
+  const entidad = nombreEntidad.trim() || 'la entidad';
+  const [emisor, receptor] = tipo === 'cliente' ? [empresa, entidad] : [entidad, empresa];
+  return { emisor: `CUIT emisor (${emisor})`, receptor: `CUIT receptor (${receptor})` };
+}
+
 /** Un CUIT de entidad con el que se puede comparar: null si es 0, ausente,
  *  null o no numérico ("no sé", TF-21). */
 export function cuitConocido(cuit: unknown): string | null {
@@ -497,11 +512,23 @@ export function listarDiscrepancias(v: Omit<ValidacionFactura, 'tipoOk'> & { tip
     .filter((x): x is string => x !== null);
 }
 
-/** Texto del comprobante para mostrar: "Factura A 0003-00001234", o
- *  "Sin comprobante" para ese miembro de la unión (TF-8). Pura. */
+/** Texto del comprobante para mostrar, distinto para cada miembro de la
+ *  unión (TF-8): "Factura A 0003-00001234" (QR), "Factura A 0003-00001234
+ *  (cargada a mano)" y "Sin comprobante". El origen tiene que verse, no sólo
+ *  guardarse (B7): la validación de una factura manual es autodeclarada —el
+ *  tipo, el CUIT y el importe los tipeó quien declaró la expectativa— y un sin
+ *  comprobante no tiene nada que validar. Una factura anterior a TF-8, sin
+ *  `origen`, sale como la del QR. Pura. */
 export function etiquetaComprobante(f: FacturaLiq): string {
   if (f.origen === 'sinComprobante') return 'Sin comprobante';
-  return `${descripcionTipoComprobante(f.tipoComprobante)} ${numeroComprobante(f)}`;
+  const texto = `${descripcionTipoComprobante(f.tipoComprobante)} ${numeroComprobante(f)}`;
+  return f.origen === 'manual' ? `${texto} (cargada a mano)` : texto;
+}
+
+/** El texto del comprobante de un informe, o null si no tiene factura. Lo
+ *  usan las filas de la cuenta y de los documentos imputables (B7). Pura. */
+export function comprobanteDeInforme(liq: Pick<InformeLiqNuevo, 'factura'>): string | null {
+  return liq.factura ? etiquetaComprobante(liq.factura) : null;
 }
 
 // ---------------------------------------------------------------------------

@@ -178,8 +178,9 @@ export interface EvolucionMes {
 }
 
 /** Una fila por mes de `meses`. `facturados`: InformeLiq con factura (se
- *  cuentan solo los 'facturado', por la fecha de la factura y su total del
- *  servicio). `movimientos`: los del rango (se cuentan los vigentes). */
+ *  cuentan solo los 'facturado', por la fecha de la factura y su total
+ *  facturado: valoresFinancieros.total, que desde TF-6 es base + impuestos).
+ *  `movimientos`: los del rango (se cuentan los vigentes). */
 export function armarEvolucion(
   meses: string[],
   facturados: InformeLiqNuevo[],

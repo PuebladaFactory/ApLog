@@ -11,6 +11,7 @@ import {
 import {
   esDevolucion, esSobreSaldo, mismoDocumento, movimientoOrigenDe, sentidoDeMovimiento,
 } from 'src/app/shared/utils/movimiento-fin.util';
+import { comprobanteDeInforme } from 'src/app/shared/utils/factura-electronica.util';
 import { diasEntreONulo } from 'src/app/shared/utils/fecha.util';
 import {
   TRAMOS_ANTIGUEDAD, TramoAntiguedad, esCero, normalizarValoresFinancieros, redondear2, sentidoDeEntidadLiq,
@@ -63,7 +64,10 @@ export interface FilaComprobanteCuenta<L extends InformeLiqNuevo = InformeLiqNue
   estado: InformeLiqNuevo['estado'];
   fechaEmision: string | null;
   fechaFactura: string | null;
-  total: number;                    // valor del servicio
+  /** Tipo y número del comprobante, distinto por origen (etiquetaComprobante,
+   *  B7); null sin factura. */
+  comprobante: string | null;
+  total: number;                    // total financiero: el facturado (TF-6), o el del servicio sin factura
   cobrado: number;                  // cobrado (cliente) / pagado (chofer, proveedor)
   ajustado: number;
   saldo: number;
@@ -87,6 +91,7 @@ export function armarComprobantesCuenta<L extends InformeLiqNuevo>(informes: L[]
         estado: liq.estado,
         fechaEmision: liq.fechaEmision,
         fechaFactura: liq.factura?.fecha ?? null,
+        comprobante: comprobanteDeInforme(liq),
         total: vf.total,
         cobrado: vf.totalCobrado,
         ajustado: vf.totalAjustado,

@@ -92,12 +92,12 @@
             (ngModelChange)="alCambiarCampo('numero', $event)" [disabled]="guardando">
         </div>
         <div class="col-md-4">
-          <label class="form-label" for="vfmEmisor">CUIT emisor</label>
+          <label class="form-label" for="vfmEmisor">{{ rotulos.emisor }}</label>
           <input id="vfmEmisor" class="form-control" type="text" inputmode="numeric" [ngModel]="carga.cuitEmisor"
             (ngModelChange)="alCambiarCampo('cuitEmisor', $event)" [disabled]="guardando">
         </div>
         <div class="col-md-4">
-          <label class="form-label" for="vfmReceptor">CUIT receptor <span class="text-muted">(opcional)</span></label>
+          <label class="form-label" for="vfmReceptor">{{ rotulos.receptor }} <span class="text-muted">(opcional)</span></label>
           <input id="vfmReceptor" class="form-control" type="text" inputmode="numeric" [ngModel]="carga.cuitReceptor"
             (ngModelChange)="alCambiarCampo('cuitReceptor', $event)" [disabled]="guardando">
         </div>
@@ -175,7 +175,7 @@
           <td></td>
         </tr>
         <tr>
-          <th>CUIT emisor</th>
+          <th>{{ rotulos.emisor }}</th>
           <td>{{ qr.cuit }}</td>
           <td>{{ liq.tipo === 'cliente' ? '' : cuitEsperadoTexto }}</td>
           <td class="text-center">
@@ -187,7 +187,7 @@
           </td>
         </tr>
         <tr>
-          <th>CUIT receptor</th>
+          <th>{{ rotulos.receptor }}</th>
           <td>{{ qr.nroDocRec ?? '—' }}</td>
           <td>{{ liq.tipo === 'cliente' ? cuitEsperadoTexto : '' }}</td>
           <td class="text-center">

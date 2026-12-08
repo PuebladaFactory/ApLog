@@ -393,7 +393,7 @@ export function armarLibroCuenta(d: DatosExportCuenta): LibroTabular {
 function hojaComprobantesLiq(d: DatosExportCuenta, encabezado: string, fecha: string, cobrado: string): HojaDoc {
   const colsComp: ColumnaDoc[] = [
     col('Número', 'texto', 13), col('Período', 'texto', 12), col('Estado', 'texto', 18),
-    col('Emisión', 'fecha', 11), col('Factura', 'fecha', 11),
+    col('Emisión', 'fecha', 11), col('Factura', 'fecha', 11), col('Comprobante', 'texto', 34),
     col('Total', 'moneda', 15), col(cobrado, 'moneda', 15),
     col('Ajustado', 'moneda', 13), col('Saldo', 'moneda', 15), col('Días', 'numero', 6),
   ];
@@ -401,7 +401,7 @@ function hojaComprobantesLiq(d: DatosExportCuenta, encabezado: string, fecha: st
     f.liq.numeroInterno ?? '—',
     textoPeriodoCorto(f.liq.periodo),
     ETIQUETA_ESTADO_LIQ[f.estado] + (f.estadoFinanciero === 'incobrable' ? ' · incobrable' : ''),
-    f.fechaEmision, f.fechaFactura,
+    f.fechaEmision, f.fechaFactura, f.comprobante ?? '—',
     f.total, f.cobrado, f.ajustado, f.saldo, f.dias,
   ];
   const filasComp = d.comprobantes.map(filaComp);
@@ -416,7 +416,7 @@ function hojaComprobantesLiq(d: DatosExportCuenta, encabezado: string, fecha: st
     titulo: `Comprobantes — ${d.nombre}`,
     subtitulos: [encabezado, `${fecha} · ${d.soloAbiertos ? 'solo abiertos' : 'todos'} · ${d.comprobantes.length} comprobante(s)`],
     tablas: [tabla(null, colsComp, filasComp,
-      filaTotal(colsComp, filasVigentes, [5, 6, 7, 8], hayNoVigentes ? 'Total vigentes' : 'Total'))],
+      filaTotal(colsComp, filasVigentes, [6, 7, 8, 9], hayNoVigentes ? 'Total vigentes' : 'Total'))],
     notas: hayNoVigentes
       ? [`Los totales suman solo los comprobantes vigentes (emitidos y facturados). Los que están en estado ${estadosQueNoSuman.join(' o ')} se listan como registro y no suman.`]
       : [],

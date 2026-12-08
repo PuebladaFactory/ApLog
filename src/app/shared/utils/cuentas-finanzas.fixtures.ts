@@ -1,4 +1,4 @@
-import { InformeLiqNuevo, TipoEntidadLiq } from 'src/app/interfaces/informe-liq-nuevo';
+import { FacturaLiq, InformeLiqNuevo, OrigenFactura, TipoEntidadLiq } from 'src/app/interfaces/informe-liq-nuevo';
 import { ImputacionFin, MovimientoFin, TipoMovimientoFin } from 'src/app/interfaces/movimiento-fin';
 
 /** Fixtures de las cuentas de Finanzas (frente comprobantes externos, B6):
@@ -24,6 +24,7 @@ export const CLIENTE_ANTICIPO: Entidad = { tipo: 'cliente', id: 'c2', nombre: 'C
 export const CLIENTE_A_FAVOR: Entidad = { tipo: 'cliente', id: 'c3', nombre: 'Cliente A Favor' };
 export const CHOFER_UNO: Entidad = { tipo: 'chofer', id: 'h1', nombre: 'Chofer Uno' };
 export const CHOFER_PRESTAMO: Entidad = { tipo: 'chofer', id: 'h2', nombre: 'Chofer Prestamo' };
+export const CLIENTE_IVA: Entidad = { tipo: 'cliente', id: 'c4', nombre: 'Cliente Iva' };
 
 function refEntidad(e: Entidad): InformeLiqNuevo['entidad'] {
   return e.tipo === 'chofer'
@@ -31,21 +32,53 @@ function refEntidad(e: Entidad): InformeLiqNuevo['entidad'] {
     : { id: e.id, razonSocial: e.nombre, cuit: 30777777779 } as InformeLiqNuevo['entidad'];
 }
 
+/** La factura de un informe de los fixtures (B7 del frente tipos de factura):
+ *  la forma real de cada miembro de FacturaLiq, para que se vea el texto del
+ *  comprobante. El número sale del id ('L8' → 8); el tipo, del lado: Factura A
+ *  la emitimos a un cliente, Factura C nos la emite un chofer. */
+function factura(
+  e: Entidad, id: string, fecha: string, importe: number, origen: OrigenFactura,
+): FacturaLiq {
+  const comun = {
+    fecha, importe, fiscal: { base: importe, impuestos: [] }, perfil: null,
+    validacion: { importeOk: true, cuitOk: true, tipoOk: true }, vinculadaPor: 'u@x', fechaVinculacion: `${fecha}T12:00:00.000Z`,
+  };
+  if (origen === 'sinComprobante') return { ...comun, origen };
+  return {
+    ...comun, origen, cuitEmisor: '30798765430', cuitReceptor: '30777777779', puntoVenta: 3,
+    tipoComprobante: e.tipo === 'cliente' ? 1 : 11, numero: Number(id.slice(1)), cae: '75123456789012',
+    qrData: origen === 'qr' ? 'https://www.afip.gob.ar/fe/qr/?p=fixture' : '',
+  };
+}
+
 function informe(
   e: Entidad, id: string, estado: InformeLiqNuevo['estado'], total: number, cobrado: number,
   fechaEmision: string, fechaFactura: string | null, extra: Partial<InformeLiqNuevo> = {},
+  origen: OrigenFactura = 'qr',
 ): InformeConId {
   const saldo = Math.round((total - cobrado) * 100) / 100;
   return {
     idInfLiq: id, tipo: e.tipo, entidad: refEntidad(e), estado,
     numeroInterno: `LIQ-${id}`, periodo: { anio: 2026, mes: Number(fechaEmision.slice(5, 7)), tramo: 'mes' },
     fechaCreacion: fechaEmision, fechaEmision: estado === 'borrador' ? null : fechaEmision,
-    factura: fechaFactura ? { fecha: fechaFactura, importe: total } : null,
+    factura: fechaFactura ? factura(e, id, fechaFactura, total, origen) : null,
     valores: { total },
     valoresFinancieros: { total, totalCobrado: cobrado, totalAjustado: 0, saldo },
     estadoFinanciero: saldo === 0 ? 'cobrado' : cobrado > 0 ? 'parcial' : 'pendiente',
     ...extra,
   } as unknown as InformeConId;
+}
+
+/** Una Factura A con IVA al 21 % sobre `base`: valores.total queda en la
+ *  base y valoresFinancieros.total en base + IVA (TF-6), como al vincular. */
+function conIva(liq: InformeConId, base: number): InformeConId {
+  const f = liq.factura as FacturaLiq;
+  const iva = Math.round((f.importe - base) * 100) / 100;
+  return {
+    ...liq,
+    valores: { ...liq.valores, total: base },
+    factura: { ...f, fiscal: { base, impuestos: [{ tipo: 'iva', detalle: '', alicuota: 21, importe: iva }] } },
+  };
 }
 
 function imp(tipo: 'informeLiq' | 'movimientoFin', id: string, importe: number, fecha: string): ImputacionFin {
@@ -85,7 +118,7 @@ export const INFORMES_CUENTAS: InformeConId[] = [
   informe(CLIENTE_UNO, 'L6', 'revertido', 300, 0, '2026-07-01', null),
   informe(CLIENTE_UNO, 'L7', 'facturado', 500, 500, '2026-06-01', '2026-06-05'),
   // Cliente A Favor: debe 100 y tiene 500 a favor.
-  informe(CLIENTE_A_FAVOR, 'L8', 'facturado', 100, 0, '2026-10-25', '2026-10-29'),
+  informe(CLIENTE_A_FAVOR, 'L8', 'facturado', 100, 0, '2026-10-25', '2026-10-29', {}, 'manual'),
   // Chofer Uno: facturados a 10, 20 y 40 días (los umbrales de pagar son
   // 15 y 30) y un emitido.
   informe(CHOFER_UNO, 'K1', 'facturado', 700, 0, '2026-11-16', '2026-11-18'),
@@ -94,6 +127,12 @@ export const INFORMES_CUENTAS: InformeConId[] = [
   informe(CHOFER_UNO, 'K4', 'emitido', 100, 0, '2026-11-25', null),
   // Chofer Préstamo: debe 100 y le prestamos 1000.
   informe(CHOFER_PRESTAMO, 'K5', 'facturado', 100, 0, '2026-11-10', '2026-11-12'),
+  // Cliente Iva (B7 del frente tipos de factura): una Factura A con IVA, donde
+  // el total financiero (base + IVA, TF-6) difiere de valores.total —todo lo
+  // de Finanzas tiene que leer el primero—, y un sin comprobante, con la fecha
+  // de la emisión (TF-11).
+  conIva(informe(CLIENTE_IVA, 'L9', 'facturado', 1210, 210, '2026-11-03', '2026-11-05'), 1000),
+  informe(CLIENTE_IVA, 'L10', 'facturado', 500, 0, '2026-10-20', '2026-10-20', {}, 'sinComprobante'),
 ];
 
 export const MOVIMIENTOS_CUENTAS: MovimientoConId[] = [
@@ -113,6 +152,7 @@ export const MOVIMIENTOS_CUENTAS: MovimientoConId[] = [
   // Devolución del chofer (un cobro contra el saldo de P2).
   movimiento(CHOFER_UNO, 'P3', 'cobro', '2026-11-20', 50, [imp('movimientoFin', 'P2', 50, '2026-11-20')]),
   movimiento(CHOFER_PRESTAMO, 'P4', 'pago', '2026-11-01', 1000, [], { concepto: 'prestamo' }),
+  movimiento(CLIENTE_IVA, 'M10', 'cobro', '2026-11-15', 210, [imp('informeLiq', 'L9', 210, '2026-11-15')]),
 ];
 
 export function informesDe(e: Entidad): InformeConId[] {

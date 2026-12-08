@@ -1,4 +1,4 @@
-import { Component, Input } from '@angular/core';
+import { Component, Input, OnInit } from '@angular/core';
 import { NgbActiveModal } from '@ng-bootstrap/ng-bootstrap';
 import Swal from 'sweetalert2';
 import { TIPOS_COMPROBANTE } from 'src/app/constantes/tipos-comprobante';
@@ -31,7 +31,7 @@ import {
 import {
   CargaManualComprobante, DatosQrAfip, cargaManualInicial, claveComprobanteQr, cuitConocido, cuitDelComprobante,
   datosDeCargaManual, datosParcialesDelQr, descripcionTipoComprobante, fechaComprobanteLegible, ivaDiscriminado,
-  lecturaDelQr, listarDiscrepancias, numeroComprobante, rechazoCargaManual, totalFacturado,
+  lecturaDelQr, listarDiscrepancias, numeroComprobante, rechazoCargaManual, rotulosCuit, totalFacturado,
   validarFacturaContraInforme,
 } from 'src/app/shared/utils/factura-electronica.util';
 import { fechaLegible } from 'src/app/shared/utils/fecha.util';
@@ -80,8 +80,9 @@ type ModoFactura = 'qr' | 'manual' | 'sinComprobante';
   selector: 'app-vincular-factura-liq',
   standalone: false,
   templateUrl: './vincular-factura-liq.component.html',
+  styleUrls: ['./vincular-factura-liq.component.scss'],
 })
-export class VincularFacturaLiqComponent {
+export class VincularFacturaLiqComponent implements OnInit {
 
   @Input() liq!: ConId<InformeLiqNuevo>;
 
@@ -102,6 +103,9 @@ export class VincularFacturaLiqComponent {
   /** Si el comprobante ya está vinculado a otra liquidación (pre-chequeo). */
   vinculadaA: FacturaVinculada | null = null;
   error = '';
+  /** Nombre de la empresa (DatosEmpresa) para los rótulos de los CUIT (B7);
+   *  '' mientras no se leyó o si no hay datos. */
+  nombreEmpresa = '';
   leyendo = false;
   guardando = false;
 
@@ -136,6 +140,15 @@ export class VincularFacturaLiqComponent {
     private configuracionEmpresa: ConfiguracionEmpresaService,
   ) {}
 
+  async ngOnInit(): Promise<void> {
+    try {
+      const d = await this.configuracionEmpresa.obtener();
+      this.nombreEmpresa = d?.nombreFantasia?.trim() || d?.razonSocial?.trim() || '';
+    } catch {
+      // Sin datos de la empresa, los rótulos dicen "la empresa".
+    }
+  }
+
   get modo(): ModoFactura {
     if (this.entrada === 'sinComprobante') return 'sinComprobante';
     return this.carga ? 'manual' : 'qr';
@@ -152,6 +165,12 @@ export class VincularFacturaLiqComponent {
 
   get nombreEntidad(): string {
     return nombreEntidadRef(this.liq.entidad);
+  }
+
+  /** "CUIT emisor (Vantruck)" / "CUIT receptor (Viva la Mezcla SA)": el rol
+   *  de cada lado según liq.tipo (B7). */
+  get rotulos(): { emisor: string; receptor: string } {
+    return rotulosCuit(this.liq.tipo, this.nombreEmpresa, this.nombreEntidad);
   }
 
   get textoPeriodo(): string {

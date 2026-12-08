@@ -1,0 +1,19 @@
+// Tipografía de los formularios (B7 del frente tipos de factura).
+//
+// `src/styles.scss` fija `html { font-size: 60% }`, así que el default de
+// Bootstrap queda encogido y cada formulario sube el tamaño en su propia hoja
+// encapsulada. Este partial es el destino de esas copias (deuda "Tamaños de
+// letra copiados por componente", CLAUDE.md).
+//
+// Es un MIXIN a propósito, no reglas sueltas: Sass emite el CSS de un módulo
+// `@use` una sola vez por compilación, así que con reglas planas el segundo
+// componente que lo usara se quedaría sin estilos, sin ningún aviso. Uso:
+//
+//   @use '<ruta>/shared/estilos/formulario' as *;
+//   @include tipografia-formulario;
+
+@mixin tipografia-formulario {
+  input, select, textarea, tr, td, th, .form-check-label { font-size: 1.3rem; }
+  label { font-size: 1.15rem; }
+  button { font-size: 1.2rem; }  // sólo el tamaño, nunca el fondo azul
+}

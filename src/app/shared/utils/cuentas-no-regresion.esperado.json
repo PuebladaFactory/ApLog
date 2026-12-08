@@ -51,6 +51,31 @@
    "neto": -400
   },
   {
+   "clave": "cliente_c4",
+   "tipo": "cliente",
+   "idEntidad": "c4",
+   "nombre": "Cliente Iva",
+   "cuit": 30777777779,
+   "lado": "cobrar",
+   "saldoFacturado": 1500,
+   "cantidadFacturados": 2,
+   "saldoMas60": 0,
+   "tramos": {
+    "0-30": 1000,
+    "31-60": 500,
+    "61-90": 0,
+    "90+": 0
+   },
+   "diasMasAntiguo": 39,
+   "diasPromedio": 28,
+   "saldoVencido": 0,
+   "cantidadCriticas": 0,
+   "sinFacturar": 0,
+   "cantidadSinFacturar": 0,
+   "saldoAFavor": 0,
+   "neto": 1500
+  },
+  {
    "clave": "cliente_c1",
    "tipo": "cliente",
    "idEntidad": "c1",
@@ -138,6 +163,11 @@
    ""
   ],
   [
+   "cliente_c4",
+   "al-dia",
+   ""
+  ],
+  [
    "cliente_c1",
    "atencion",
    "1 fact. +90"
@@ -160,7 +190,7 @@
     "nombre": "Cuentas a cobrar",
     "titulo": "Cuentas — A cobrar · Clientes",
     "subtitulos": [
-     "Al 28/11/2026 · 5 cuenta(s)"
+     "Al 28/11/2026 · 6 cuenta(s)"
     ],
     "tablas": [
      {
@@ -237,6 +267,17 @@
         -400
        ],
        [
+        "Cliente Iva",
+        "30777777779",
+        1500,
+        2,
+        0,
+        39,
+        0,
+        0,
+        1500
+       ],
+       [
         "Cliente Uno",
         "30777777779",
         1700,
@@ -273,13 +314,13 @@
       "filaTotal": [
        "Total",
        null,
-       3150,
-       8,
+       4650,
+       10,
        700,
        null,
        500,
        2250,
-       900
+       2400
       ]
      }
     ],
@@ -297,7 +338,7 @@
     "nombre": "Cuentas a pagar",
     "titulo": "Cuentas — A pagar · Choferes y proveedores",
     "subtitulos": [
-     "Al 28/11/2026 · 5 cuenta(s)"
+     "Al 28/11/2026 · 6 cuenta(s)"
     ],
     "tablas": [
      {
@@ -381,6 +422,18 @@
         -400
        ],
        [
+        "Cliente Iva",
+        "Cliente",
+        "30777777779",
+        1500,
+        2,
+        0,
+        39,
+        0,
+        0,
+        1500
+       ],
+       [
         "Cliente Uno",
         "Cliente",
         "30777777779",
@@ -421,13 +474,13 @@
        "Total",
        null,
        null,
-       3150,
-       8,
+       4650,
+       10,
        700,
        null,
        500,
        2250,
-       900
+       2400
       ]
      }
     ],
@@ -445,8 +498,8 @@
     "nombre": "Antigüedad a cobrar",
     "titulo": "Antigüedad — A cobrar · Clientes",
     "subtitulos": [
-     "Al 28/11/2026 · 5 cuenta(s) con facturas abiertas",
-     "0–30: 69,8 % · 31–60: 7,9 % · 61–90: 15,9 % · +90: 6,3 %"
+     "Al 28/11/2026 · 6 cuenta(s) con facturas abiertas",
+     "0–30: 68,8 % · 31–60: 16,1 % · 61–90: 10,8 % · +90: 4,3 %"
     ],
     "tablas": [
      {
@@ -537,6 +590,19 @@
         400
        ],
        [
+        "Cliente Iva",
+        1000,
+        500,
+        0,
+        0,
+        1500,
+        39,
+        28,
+        "Al día",
+        0,
+        0
+       ],
+       [
         "Cliente Uno",
         1000,
         0,
@@ -578,11 +644,11 @@
       ],
       "filaTotal": [
        "Total",
-       2200,
-       250,
+       3200,
+       750,
        500,
        200,
-       3150,
+       4650,
        null,
        null,
        null,
@@ -605,8 +671,8 @@
     "nombre": "Antigüedad a pagar",
     "titulo": "Antigüedad — A pagar · Choferes y proveedores",
     "subtitulos": [
-     "Al 28/11/2026 · 5 cuenta(s) con facturas abiertas",
-     "0–30: 69,8 % · 31–60: 7,9 % · 61–90: 15,9 % · +90: 6,3 %"
+     "Al 28/11/2026 · 6 cuenta(s) con facturas abiertas",
+     "0–30: 68,8 % · 31–60: 16,1 % · 61–90: 10,8 % · +90: 4,3 %"
     ],
     "tablas": [
      {
@@ -704,6 +770,20 @@
         400
        ],
        [
+        "Cliente Iva",
+        "Cliente",
+        1000,
+        500,
+        0,
+        0,
+        1500,
+        39,
+        28,
+        "Al día",
+        0,
+        0
+       ],
+       [
         "Cliente Uno",
         "Cliente",
         1000,
@@ -749,11 +829,11 @@
       "filaTotal": [
        "Total",
        null,
-       2200,
-       250,
+       3200,
+       750,
        500,
        200,
-       3150,
+       4650,
        null,
        null,
        null,
@@ -833,6 +913,7 @@
      "estado": "emitido",
      "fechaEmision": "2026-11-20",
      "fechaFactura": null,
+     "comprobante": null,
      "total": 400,
      "cobrado": 0,
      "ajustado": 0,
@@ -846,6 +927,7 @@
      "estado": "facturado",
      "fechaEmision": "2026-11-15",
      "fechaFactura": "2026-11-18",
+     "comprobante": "Factura A 0003-00000001",
      "total": 1000,
      "cobrado": 0,
      "ajustado": 0,
@@ -859,6 +941,7 @@
      "estado": "facturado",
      "fechaEmision": "2026-09-10",
      "fechaFactura": "2026-09-14",
+     "comprobante": "Factura A 0003-00000002",
      "total": 800,
      "cobrado": 300,
      "ajustado": 0,
@@ -872,6 +955,7 @@
      "estado": "facturado",
      "fechaEmision": "2026-08-15",
      "fechaFactura": "2026-08-20",
+     "comprobante": "Factura A 0003-00000003",
      "total": 200,
      "cobrado": 0,
      "ajustado": 0,
@@ -885,6 +969,7 @@
      "estado": "revertido",
      "fechaEmision": "2026-07-01",
      "fechaFactura": null,
+     "comprobante": null,
      "total": 300,
      "cobrado": 0,
      "ajustado": 0,
@@ -898,6 +983,7 @@
      "estado": "facturado",
      "fechaEmision": "2026-06-01",
      "fechaFactura": "2026-06-05",
+     "comprobante": "Factura A 0003-00000007",
      "total": 500,
      "cobrado": 500,
      "ajustado": 0,
@@ -1304,6 +1390,11 @@
           "ancho": 11
          },
          {
+          "etiqueta": "Comprobante",
+          "tipo": "texto",
+          "ancho": 34
+         },
+         {
           "etiqueta": "Total",
           "tipo": "moneda",
           "ancho": 15
@@ -1336,6 +1427,7 @@
           "Emitido (sin facturar)",
           "2026-11-20",
           null,
+          "—",
           400,
           0,
           0,
@@ -1348,6 +1440,7 @@
           "Facturado",
           "2026-11-15",
           "2026-11-18",
+          "Factura A 0003-00000001",
           1000,
           0,
           0,
@@ -1360,6 +1453,7 @@
           "Facturado",
           "2026-09-10",
           "2026-09-14",
+          "Factura A 0003-00000002",
           800,
           300,
           0,
@@ -1372,6 +1466,7 @@
           "Facturado",
           "2026-08-15",
           "2026-08-20",
+          "Factura A 0003-00000003",
           200,
           0,
           0,
@@ -1384,6 +1479,7 @@
           "Revertido",
           "2026-07-01",
           null,
+          "—",
           300,
           0,
           0,
@@ -1396,6 +1492,7 @@
           "Facturado",
           "2026-06-01",
           "2026-06-05",
+          "Factura A 0003-00000007",
           500,
           500,
           0,
@@ -1405,6 +1502,7 @@
         ],
         "filaTotal": [
          "Total vigentes",
+         null,
          null,
          null,
          null,
@@ -1921,6 +2019,11 @@
           "ancho": 11
          },
          {
+          "etiqueta": "Comprobante",
+          "tipo": "texto",
+          "ancho": 34
+         },
+         {
           "etiqueta": "Total",
           "tipo": "moneda",
           "ancho": 15
@@ -1949,6 +2052,7 @@
         "filas": [],
         "filaTotal": [
          "Total",
+         null,
          null,
          null,
          null,
@@ -2169,6 +2273,7 @@
      "estado": "facturado",
      "fechaEmision": "2026-10-25",
      "fechaFactura": "2026-10-29",
+     "comprobante": "Factura A 0003-00000008 (cargada a mano)",
      "total": 100,
      "cobrado": 0,
      "ajustado": 0,
@@ -2379,6 +2484,11 @@
           "ancho": 11
          },
          {
+          "etiqueta": "Comprobante",
+          "tipo": "texto",
+          "ancho": 34
+         },
+         {
           "etiqueta": "Total",
           "tipo": "moneda",
           "ancho": 15
@@ -2411,6 +2521,7 @@
           "Facturado",
           "2026-10-25",
           "2026-10-29",
+          "Factura A 0003-00000008 (cargada a mano)",
           100,
           0,
           0,
@@ -2420,6 +2531,7 @@
         ],
         "filaTotal": [
          "Total",
+         null,
          null,
          null,
          null,
@@ -2650,6 +2762,7 @@
      "estado": "emitido",
      "fechaEmision": "2026-11-25",
      "fechaFactura": null,
+     "comprobante": null,
      "total": 100,
      "cobrado": 0,
      "ajustado": 0,
@@ -2663,6 +2776,7 @@
      "estado": "facturado",
      "fechaEmision": "2026-11-16",
      "fechaFactura": "2026-11-18",
+     "comprobante": "Factura C 0003-00000001",
      "total": 700,
      "cobrado": 0,
      "ajustado": 0,
@@ -2676,6 +2790,7 @@
      "estado": "facturado",
      "fechaEmision": "2026-11-05",
      "fechaFactura": "2026-11-08",
+     "comprobante": "Factura C 0003-00000002",
      "total": 300,
      "cobrado": 0,
      "ajustado": 0,
@@ -2689,6 +2804,7 @@
      "estado": "facturado",
      "fechaEmision": "2026-10-15",
      "fechaFactura": "2026-10-19",
+     "comprobante": "Factura C 0003-00000003",
      "total": 650,
      "cobrado": 400,
      "ajustado": 0,
@@ -2997,6 +3113,11 @@
           "ancho": 11
          },
          {
+          "etiqueta": "Comprobante",
+          "tipo": "texto",
+          "ancho": 34
+         },
+         {
           "etiqueta": "Total",
           "tipo": "moneda",
           "ancho": 15
@@ -3029,6 +3150,7 @@
           "Emitido (sin facturar)",
           "2026-11-25",
           null,
+          "—",
           100,
           0,
           0,
@@ -3041,6 +3163,7 @@
           "Facturado",
           "2026-11-16",
           "2026-11-18",
+          "Factura C 0003-00000001",
           700,
           0,
           0,
@@ -3053,6 +3176,7 @@
           "Facturado",
           "2026-11-05",
           "2026-11-08",
+          "Factura C 0003-00000002",
           300,
           0,
           0,
@@ -3065,6 +3189,7 @@
           "Facturado",
           "2026-10-15",
           "2026-10-19",
+          "Factura C 0003-00000003",
           650,
           400,
           0,
@@ -3074,6 +3199,7 @@
         ],
         "filaTotal": [
          "Total",
+         null,
          null,
          null,
          null,
@@ -3346,6 +3472,7 @@
      "estado": "facturado",
      "fechaEmision": "2026-11-10",
      "fechaFactura": "2026-11-12",
+     "comprobante": "Factura C 0003-00000005",
      "total": 100,
      "cobrado": 0,
      "ajustado": 0,
@@ -3556,6 +3683,11 @@
           "ancho": 11
          },
          {
+          "etiqueta": "Comprobante",
+          "tipo": "texto",
+          "ancho": 34
+         },
+         {
           "etiqueta": "Total",
           "tipo": "moneda",
           "ancho": 15
@@ -3588,6 +3720,7 @@
           "Facturado",
           "2026-11-10",
           "2026-11-12",
+          "Factura C 0003-00000005",
           100,
           0,
           0,
@@ -3597,6 +3730,7 @@
         ],
         "filaTotal": [
          "Total",
+         null,
          null,
          null,
          null,
@@ -3794,6 +3928,560 @@
          1000,
          0,
          1000,
+         null
+        ]
+       }
+      ],
+      "notas": [
+       "Los totales suman solo los movimientos vigentes."
+      ]
+     }
+    ]
+   }
+  },
+  "cliente_c4": {
+   "resumen": {
+    "saldoFacturado": 1500,
+    "cantidadFacturados": 2,
+    "sinFacturar": 0,
+    "cantidadSinFacturar": 0,
+    "saldoAFavor": 0,
+    "saldoTotal": 1500,
+    "tramos": {
+     "0-30": 1000,
+     "31-60": 500,
+     "61-90": 0,
+     "90+": 0
+    },
+    "diasMasAntiguo": 39
+   },
+   "comprobantes": [
+    {
+     "id": "L9",
+     "estado": "facturado",
+     "fechaEmision": "2026-11-03",
+     "fechaFactura": "2026-11-05",
+     "comprobante": "Factura A 0003-00000009",
+     "total": 1210,
+     "cobrado": 210,
+     "ajustado": 0,
+     "saldo": 1000,
+     "dias": 23,
+     "abierto": true,
+     "estadoFinanciero": "parcial"
+    },
+    {
+     "id": "L10",
+     "estado": "facturado",
+     "fechaEmision": "2026-10-20",
+     "fechaFactura": "2026-10-20",
+     "comprobante": "Sin comprobante",
+     "total": 500,
+     "cobrado": 0,
+     "ajustado": 0,
+     "saldo": 500,
+     "dias": 39,
+     "abierto": true,
+     "estadoFinanciero": "pendiente"
+    }
+   ],
+   "mayor": {
+    "saldoAnterior": 0,
+    "lineas": [
+     {
+      "fecha": "2026-10-20",
+      "tipo": "liquidacion",
+      "concepto": null,
+      "referencia": "LIQ-L10",
+      "detalle": "Liquidación 10/2026",
+      "debe": 500,
+      "haber": 0,
+      "informativa": false,
+      "sinFacturar": false,
+      "idInfLiq": "L10",
+      "idMovimiento": null,
+      "saldo": 500
+     },
+     {
+      "fecha": "2026-11-03",
+      "tipo": "liquidacion",
+      "concepto": null,
+      "referencia": "LIQ-L9",
+      "detalle": "Liquidación 11/2026",
+      "debe": 1210,
+      "haber": 0,
+      "informativa": false,
+      "sinFacturar": false,
+      "idInfLiq": "L9",
+      "idMovimiento": null,
+      "saldo": 1710
+     },
+     {
+      "fecha": "2026-11-15",
+      "tipo": "cobro",
+      "concepto": "normal",
+      "referencia": "RC-M10",
+      "detalle": "Cobro",
+      "debe": 0,
+      "haber": 210,
+      "informativa": false,
+      "sinFacturar": false,
+      "idInfLiq": null,
+      "idMovimiento": "M10",
+      "saldo": 1500
+     }
+    ],
+    "totalDebe": 1710,
+    "totalHaber": 210,
+    "saldoFinal": 1500
+   },
+   "mayorRango": {
+    "saldoAnterior": 0,
+    "lineas": [
+     {
+      "fecha": "2026-10-20",
+      "tipo": "liquidacion",
+      "concepto": null,
+      "referencia": "LIQ-L10",
+      "detalle": "Liquidación 10/2026",
+      "debe": 500,
+      "haber": 0,
+      "informativa": false,
+      "sinFacturar": false,
+      "idInfLiq": "L10",
+      "idMovimiento": null,
+      "saldo": 500
+     },
+     {
+      "fecha": "2026-11-03",
+      "tipo": "liquidacion",
+      "concepto": null,
+      "referencia": "LIQ-L9",
+      "detalle": "Liquidación 11/2026",
+      "debe": 1210,
+      "haber": 0,
+      "informativa": false,
+      "sinFacturar": false,
+      "idInfLiq": "L9",
+      "idMovimiento": null,
+      "saldo": 1710
+     },
+     {
+      "fecha": "2026-11-15",
+      "tipo": "cobro",
+      "concepto": "normal",
+      "referencia": "RC-M10",
+      "detalle": "Cobro",
+      "debe": 0,
+      "haber": 210,
+      "informativa": false,
+      "sinFacturar": false,
+      "idInfLiq": null,
+      "idMovimiento": "M10",
+      "saldo": 1500
+     }
+    ],
+    "totalDebe": 1710,
+    "totalHaber": 210,
+    "saldoFinal": 1500
+   },
+   "libro": {
+    "nombreArchivo": "Cuenta_Cliente_Iva_2026-11-28",
+    "hojas": [
+     {
+      "nombre": "Resumen",
+      "titulo": "Cuenta — Cliente Iva",
+      "subtitulos": [
+       "Cliente Cliente Iva — CUIT 30777777779",
+       "Al 28/11/2026 · saldo: $ 1.500,00 nos debe"
+      ],
+      "tablas": [
+       {
+        "titulo": "Saldo de la cuenta",
+        "grupos": [],
+        "columnas": [
+         {
+          "etiqueta": "Concepto",
+          "tipo": "texto",
+          "ancho": 40
+         },
+         {
+          "etiqueta": "Importe",
+          "tipo": "moneda",
+          "ancho": 18
+         }
+        ],
+        "filas": [
+         [
+          "Facturado abierto (2)",
+          1500
+         ],
+         [
+          "Emitido sin facturar (0)",
+          0
+         ],
+         [
+          "Saldo a favor del cliente",
+          0
+         ]
+        ],
+        "filaTotal": [
+         "Saldo de la cuenta",
+         1500
+        ]
+       },
+       {
+        "titulo": "Antigüedad del facturado",
+        "grupos": [],
+        "columnas": [
+         {
+          "etiqueta": "0–30 días",
+          "tipo": "moneda",
+          "ancho": 15
+         },
+         {
+          "etiqueta": "31–60 días",
+          "tipo": "moneda",
+          "ancho": 15
+         },
+         {
+          "etiqueta": "61–90 días",
+          "tipo": "moneda",
+          "ancho": 15
+         },
+         {
+          "etiqueta": "+90 días",
+          "tipo": "moneda",
+          "ancho": 15
+         },
+         {
+          "etiqueta": "Más antigua (días)",
+          "tipo": "numero",
+          "ancho": 12
+         }
+        ],
+        "filas": [
+         [
+          1000,
+          500,
+          0,
+          0,
+          39
+         ]
+        ],
+        "filaTotal": null
+       }
+      ],
+      "notas": [
+       "Saldo de la cuenta = facturado abierto + emitido sin facturar - saldo a favor."
+      ]
+     },
+     {
+      "nombre": "Comprobantes",
+      "titulo": "Comprobantes — Cliente Iva",
+      "subtitulos": [
+       "Cliente Cliente Iva — CUIT 30777777779",
+       "Al 28/11/2026 · todos · 2 comprobante(s)"
+      ],
+      "tablas": [
+       {
+        "titulo": null,
+        "grupos": [],
+        "columnas": [
+         {
+          "etiqueta": "Número",
+          "tipo": "texto",
+          "ancho": 13
+         },
+         {
+          "etiqueta": "Período",
+          "tipo": "texto",
+          "ancho": 12
+         },
+         {
+          "etiqueta": "Estado",
+          "tipo": "texto",
+          "ancho": 18
+         },
+         {
+          "etiqueta": "Emisión",
+          "tipo": "fecha",
+          "ancho": 11
+         },
+         {
+          "etiqueta": "Factura",
+          "tipo": "fecha",
+          "ancho": 11
+         },
+         {
+          "etiqueta": "Comprobante",
+          "tipo": "texto",
+          "ancho": 34
+         },
+         {
+          "etiqueta": "Total",
+          "tipo": "moneda",
+          "ancho": 15
+         },
+         {
+          "etiqueta": "Cobrado",
+          "tipo": "moneda",
+          "ancho": 15
+         },
+         {
+          "etiqueta": "Ajustado",
+          "tipo": "moneda",
+          "ancho": 13
+         },
+         {
+          "etiqueta": "Saldo",
+          "tipo": "moneda",
+          "ancho": 15
+         },
+         {
+          "etiqueta": "Días",
+          "tipo": "numero",
+          "ancho": 6
+         }
+        ],
+        "filas": [
+         [
+          "LIQ-L9",
+          "11/2026",
+          "Facturado",
+          "2026-11-03",
+          "2026-11-05",
+          "Factura A 0003-00000009",
+          1210,
+          210,
+          0,
+          1000,
+          23
+         ],
+         [
+          "LIQ-L10",
+          "10/2026",
+          "Facturado",
+          "2026-10-20",
+          "2026-10-20",
+          "Sin comprobante",
+          500,
+          0,
+          0,
+          500,
+          39
+         ]
+        ],
+        "filaTotal": [
+         "Total",
+         null,
+         null,
+         null,
+         null,
+         null,
+         1710,
+         210,
+         0,
+         1500,
+         null
+        ]
+       }
+      ],
+      "notas": []
+     },
+     {
+      "nombre": "Mayor",
+      "titulo": "Mayor — Cliente Iva",
+      "subtitulos": [
+       "Cliente Cliente Iva — CUIT 30777777779",
+       "Del 01/09/2026 al 15/11/2026 · saldo final $ 1.500,00 nos debe"
+      ],
+      "tablas": [
+       {
+        "titulo": null,
+        "grupos": [],
+        "columnas": [
+         {
+          "etiqueta": "Fecha",
+          "tipo": "fecha",
+          "ancho": 11
+         },
+         {
+          "etiqueta": "Tipo",
+          "tipo": "texto",
+          "ancho": 13
+         },
+         {
+          "etiqueta": "Comprobante",
+          "tipo": "texto",
+          "ancho": 13
+         },
+         {
+          "etiqueta": "Detalle",
+          "tipo": "texto",
+          "ancho": 44
+         },
+         {
+          "etiqueta": "Liquidado",
+          "tipo": "moneda",
+          "ancho": 15
+         },
+         {
+          "etiqueta": "Cobrado",
+          "tipo": "moneda",
+          "ancho": 15
+         },
+         {
+          "etiqueta": "Saldo",
+          "tipo": "moneda",
+          "ancho": 15
+         },
+         {
+          "etiqueta": "Situación",
+          "tipo": "texto",
+          "ancho": 16
+         }
+        ],
+        "filas": [
+         [
+          "2026-11-15",
+          "Cobro",
+          "RC-M10",
+          "Cobro",
+          null,
+          210,
+          1500,
+          "nos debe"
+         ],
+         [
+          "2026-11-03",
+          "Liquidación",
+          "LIQ-L9",
+          "Liquidación 11/2026",
+          1210,
+          null,
+          1710,
+          "nos debe"
+         ],
+         [
+          "2026-10-20",
+          "Liquidación",
+          "LIQ-L10",
+          "Liquidación 10/2026",
+          500,
+          null,
+          500,
+          "nos debe"
+         ],
+         [
+          "2026-09-01",
+          "Saldo anterior",
+          null,
+          "Saldo antes del 01/09/2026",
+          null,
+          null,
+          0,
+          "saldado"
+         ]
+        ],
+        "filaTotal": [
+         "Totales del rango / saldo final",
+         null,
+         null,
+         null,
+         1710,
+         210,
+         1500,
+         "nos debe"
+        ]
+       }
+      ],
+      "notas": [
+       "Liquidado: liquidaciones emitidas, a la fecha de emisión.",
+       "Una devolución o un cierre de saldo van en Liquidado: suben el saldo porque la entidad deja de tener saldo a favor.",
+       "Saldo positivo: nos debe; negativo: a favor del cliente."
+      ]
+     },
+     {
+      "nombre": "Movimientos",
+      "titulo": "Movimientos — Cliente Iva",
+      "subtitulos": [
+       "Cliente Cliente Iva — CUIT 30777777779",
+       "Al 28/11/2026 · 1 movimiento(s)"
+      ],
+      "tablas": [
+       {
+        "titulo": null,
+        "grupos": [],
+        "columnas": [
+         {
+          "etiqueta": "Fecha",
+          "tipo": "fecha",
+          "ancho": 11
+         },
+         {
+          "etiqueta": "Número",
+          "tipo": "texto",
+          "ancho": 12
+         },
+         {
+          "etiqueta": "Tipo",
+          "tipo": "texto",
+          "ancho": 8
+         },
+         {
+          "etiqueta": "Concepto",
+          "tipo": "texto",
+          "ancho": 18
+         },
+         {
+          "etiqueta": "Medios",
+          "tipo": "texto",
+          "ancho": 18
+         },
+         {
+          "etiqueta": "Total",
+          "tipo": "moneda",
+          "ancho": 15
+         },
+         {
+          "etiqueta": "Imputado",
+          "tipo": "moneda",
+          "ancho": 15
+         },
+         {
+          "etiqueta": "Sin imputar",
+          "tipo": "moneda",
+          "ancho": 14
+         },
+         {
+          "etiqueta": "Estado",
+          "tipo": "texto",
+          "ancho": 9
+         }
+        ],
+        "filas": [
+         [
+          "2026-11-15",
+          "RC-M10",
+          "Cobro",
+          "Comprobantes",
+          "Transferencia",
+          210,
+          210,
+          0,
+          "Vigente"
+         ]
+        ],
+        "filaTotal": [
+         "Total vigentes",
+         null,
+         null,
+         null,
+         null,
+         210,
+         210,
+         0,
          null
         ]
        }

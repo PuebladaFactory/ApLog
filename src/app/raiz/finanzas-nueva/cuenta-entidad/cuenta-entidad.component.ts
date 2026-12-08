@@ -635,6 +635,11 @@ export class CuentaEntidadComponent implements OnInit, OnDestroy {
         key: 'factura', label: 'Factura', valor: f => (f.fechaFactura ? fechaComprobanteLegible(f.fechaFactura) : '—'),
         orden: f => f.fechaFactura ?? '', align: 'center',
       },
+      {
+        // Tipo y número, distinto por origen: QR, cargada a mano o sin comprobante (B7).
+        key: 'comprobante', label: 'Comprobante', valor: f => f.comprobante ?? '—', orden: f => f.comprobante ?? '',
+        clase: apagado,
+      },
       { key: 'total', label: 'Total', valor: f => f.total, orden: f => f.total, tipo: 'moneda' },
       {
         key: 'cobrado', label: this.esLadoCobrar ? 'Cobrado' : 'Pagado', valor: f => f.cobrado, orden: f => f.cobrado,
