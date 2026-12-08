@@ -132,7 +132,7 @@ describe('Cuentas — el comprobante en las filas de Comprobantes (B7 del frente
   it('con IVA, la fila lleva el total facturado (TF-6), no valores.total', () => {
     const f = armarComprobantesCuenta(informesDe(CLIENTE_IVA), HOY_CUENTAS).find(x => x.liq.idInfLiq === 'L9')!;
     expect(f.liq.valores.total).toBe(1000);
-    expect([f.total, f.cobrado, f.saldo]).toEqual([1210, 210, 1000]);
+    expect([f.total, f.cobrado, f.saldo]).toEqual([1210, 310, 900]);
   });
 });
 

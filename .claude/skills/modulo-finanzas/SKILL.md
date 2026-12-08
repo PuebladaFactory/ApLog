@@ -272,6 +272,16 @@ diseño) la retiró el frente compensaciones fuera de las liquidaciones
     `valoresFinancieros.total` 1210, TF-6) y un sin comprobante (L10). **Es el
     único caso donde los dos totales difieren:** sin él, una cuenta que leyera
     `valores.total` en vez del total financiero pasaba todos los tests.
+
+    Y la de B7b (TF-23), también en dos pasos:
+    1. Con el código anterior, los fixtures ganaron los cobros M11 y M12 del
+       mismo día que un documento. El diff fueron −200 en `cliente_c4` y en
+       los agregados, y nada más.
+    2. Con el código del bloque, el Mayor de `cliente_c4` partió la
+       liquidación con IVA: la emisión de L9 bajó de 1.210 a la base (1.000)
+       y entró un renglón "Impuestos de la factura …" por 210 en la fecha de
+       la factura, antes del cobro del mismo día. Lo mismo en el Mayor con
+       rango y en la hoja Mayor del libro. Los saldos finales no cambiaron.
   - **Qué cubre:** `armarCuentas` campo por campo (lado, totales, tramos, +60,
     vencido, críticas, promedio); `estadoCuenta` y `marcaCriticas`; los libros
     de Cuentas y de Antigüedad de los dos lados; las alertas del Resumen; y
@@ -717,9 +727,17 @@ de `totalCobrado`).
   Mayor (liquidación al DEBE con su fecha de emisión; cobros/pagos al HABER;
   cierres y devoluciones al DEBE; saldo final = saldo de la cuenta; desde B6,
   orientado al lado de la cuenta; todas sus líneas mueven el saldo: no hay
-  líneas informativas) e historia de un comprobante. Dentro del mismo día el
-  Mayor ordena primero los documentos y después los movimientos (`orden` de
-  `armarMayor`); ese orden no tiene test (ver "Deuda abierta"). Para un proveedor externo, ver
+  líneas informativas) e historia de un comprobante. **Desde B7b del frente
+  tipos de factura (TF-23)** una liquidación cuya factura trae impuestos va
+  en dos renglones (`partesDelTotalLiq`): la base (`valores.total`) a la fecha
+  de emisión y la suma de los impuestos a la fecha de la factura. Así el
+  renglón de emisión no se mueve al vincular ni al desvincular. La historia
+  hace lo mismo: el renglón de la factura deja de ser informativo cuando trae
+  impuestos. Sin impuestos (Factura C, sin comprobante, factura sin `fiscal`)
+  todo sigue en la emisión. Dentro del mismo día el Mayor ordena los
+  documentos (0), los impuestos de una factura (1) y los movimientos (2)
+  (`orden` de `armarMayor`), cubierto por la foto y por
+  `cuenta-entidad.util.spec.ts`. Para un proveedor externo, ver
   "Cuentas con comprobantes externos".
   El nombre de la entidad es un enlace a la cuenta en 5 pestañas (Resumen,
   Cuentas, Antigüedad, Movimientos y Proveedores externos) y en el detalle del
@@ -874,17 +892,11 @@ sus mapeos en `firestore.rules` (ver "Deuda — Finanzas").
   `registrarAjuste` — en particular los AJ de 'apertura' de la migración
   (checklist, punto 4). Auditoría:
   `docs/auditorias/reversion-informe-liq-emitido-y-ajustes.md`.
-- **El orden intradía del Mayor no tiene red.** `armarMayor` ordena por
-  fecha y, dentro del día, primero los documentos (liquidación, comprobante)
-  y después los movimientos. Invertir ese `orden` no hace fallar ningún test
-  ni mueve la foto de no regresión, porque **ninguna entidad de
-  `cuentas-finanzas.fixtures.ts` tiene un documento y un movimiento el mismo
-  día**, que es el único caso donde el orden importa. Es un caso real y
-  frecuente (una liquidación emitida y un cobro el mismo día). Se tapa
-  agregando ese caso al fixture, lo que mueve la foto: regenerarla con el
-  procedimiento de "Foto de no regresión de las cuentas" y revisar que lo
-  único que cambie sea lo que el caso agrega. Descubierta por mutación en el
-  frente compensaciones fuera de las liquidaciones (B4b).
+- ~~**El orden intradía del Mayor no tiene red.**~~ RESUELTO en B7b del
+  frente tipos de factura: `CLIENTE_IVA` tiene un cobro el día de la emisión
+  de L10 (M12) y otro el día de la factura de L9 (M11). Los cubren la foto y
+  los casos a mano de `cuenta-entidad.util.spec.ts`. El orden dentro del
+  día: documentos (0), impuestos de una factura (1), movimientos (2).
 - Las cuentas se calculan en memoria desde los informes abiertos, los
   comprobantes externos con saldo y los movimientos con saldo (sin agregado): si el volumen abierto crece mucho,
   evaluar un agregado por entidad con 'fusionar' + increment.

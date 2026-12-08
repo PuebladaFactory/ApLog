@@ -549,9 +549,43 @@ un centavo pasa sobre 1.000 y no pasa sobre 491.400. Al mover la comparación a 
 de `finanzas.util`, el frente no gana precisión: gana que haya una sola implementación de la
 tolerancia en el proyecto en vez de un literal suelto.
 
+### TF-23 — El Mayor fecha el IVA en la factura, no en la emisión
+
+Descubierto al cerrar B7. `armarMayor` y `armarHistoriaComprobante`
+(`cuenta-entidad.util`) ponen el `valoresFinancieros.total` **actual** en la fecha de emisión del
+informe. Con TF-6 ese total incluye el IVA desde que se vincula la factura, así que el renglón de
+emisión pasa a mostrar base + IVA con una fecha anterior a la de la factura.
+
+No hay doble conteo —el renglón "Factura vinculada" es informativo, con importe 0, y el saldo
+reconcilia—: **lo que falla es la fecha**. Tres consecuencias, y la tercera es la que lo vuelve un
+defecto y no una imprecisión:
+
+- el saldo posterior a la emisión miente en la historia del comprobante;
+- un Mayor cuyo `desde` cae entre la emisión y la factura mete el IVA en el saldo anterior, que es
+  el caso normal de un corte de mes con la factura emitida los primeros días del siguiente;
+- **el mismo Mayor, con el mismo rango, da distinto antes y después de vincular la factura**, y
+  vuelve a cambiar al desvincularla. Un libro que se mueve hacia atrás no es un libro.
+
+**Es responsabilidad de este frente aunque el defecto sea anterior.** Leer el total actual ya lo
+hacía antes, pero antes de TF-6 los dos totales sólo diferían por una edición, que es un hecho
+raro. Ahora difieren en toda factura con impuestos: el frente convirtió una anomalía ocasional en
+el comportamiento habitual.
+
+**La corrección: el renglón de emisión lleva la base (`valores.total`) y los impuestos entran como
+renglón propio en la fecha de la factura**, dejando de ser informativo. Los dos suman el total
+facturado, de modo que el invariante se conserva —base + impuestos − imputaciones = saldo— y un
+Mayor con rango se comporta bien. No choca con la antigüedad, que cuenta desde la fecha de la
+factura por decisión del usuario (devolución 4): el Mayor es cronológico y son dos preguntas
+distintas.
+
+El Excel y el PDF de la cuenta heredan la corrección sin tocarlos, porque sólo dan formato a las
+líneas que arma `armarMayor`.
+
 ---
 
 ## 4. Modelo
+
+
 
 ```ts
 // interfaces/informe-liq-nuevo.ts

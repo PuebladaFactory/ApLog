@@ -130,9 +130,11 @@ export const INFORMES_CUENTAS: InformeConId[] = [
   // Cliente Iva (B7 del frente tipos de factura): una Factura A con IVA, donde
   // el total financiero (base + IVA, TF-6) difiere de valores.total —todo lo
   // de Finanzas tiene que leer el primero—, y un sin comprobante, con la fecha
-  // de la emisión (TF-11).
-  conIva(informe(CLIENTE_IVA, 'L9', 'facturado', 1210, 210, '2026-11-03', '2026-11-05'), 1000),
-  informe(CLIENTE_IVA, 'L10', 'facturado', 500, 0, '2026-10-20', '2026-10-20', {}, 'sinComprobante'),
+  // de la emisión (TF-11). Los dos tienen un cobro el mismo día que un
+  // documento (B7b): M11 el día de la factura de L9 y M12 el de la emisión de
+  // L10, el único caso donde importa el orden intradía del Mayor.
+  conIva(informe(CLIENTE_IVA, 'L9', 'facturado', 1210, 310, '2026-11-03', '2026-11-05'), 1000),
+  informe(CLIENTE_IVA, 'L10', 'facturado', 500, 100, '2026-10-20', '2026-10-20', {}, 'sinComprobante'),
 ];
 
 export const MOVIMIENTOS_CUENTAS: MovimientoConId[] = [
@@ -153,6 +155,8 @@ export const MOVIMIENTOS_CUENTAS: MovimientoConId[] = [
   movimiento(CHOFER_UNO, 'P3', 'cobro', '2026-11-20', 50, [imp('movimientoFin', 'P2', 50, '2026-11-20')]),
   movimiento(CHOFER_PRESTAMO, 'P4', 'pago', '2026-11-01', 1000, [], { concepto: 'prestamo' }),
   movimiento(CLIENTE_IVA, 'M10', 'cobro', '2026-11-15', 210, [imp('informeLiq', 'L9', 210, '2026-11-15')]),
+  movimiento(CLIENTE_IVA, 'M11', 'cobro', '2026-11-05', 100, [imp('informeLiq', 'L9', 100, '2026-11-05')]),
+  movimiento(CLIENTE_IVA, 'M12', 'cobro', '2026-10-20', 100, [imp('informeLiq', 'L10', 100, '2026-10-20')]),
 ];
 
 export function informesDe(e: Entidad): InformeConId[] {

@@ -11,7 +11,8 @@ import {
 import {
   esDevolucion, esSobreSaldo, mismoDocumento, movimientoOrigenDe, sentidoDeMovimiento,
 } from 'src/app/shared/utils/movimiento-fin.util';
-import { comprobanteDeInforme } from 'src/app/shared/utils/factura-electronica.util';
+import { FormatearValorPipe } from 'src/app/shared/pipes/formatear-valor.pipe';
+import { comprobanteDeInforme, etiquetaComprobante } from 'src/app/shared/utils/factura-electronica.util';
 import { diasEntreONulo } from 'src/app/shared/utils/fecha.util';
 import {
   TRAMOS_ANTIGUEDAD, TramoAntiguedad, esCero, normalizarValoresFinancieros, redondear2, sentidoDeEntidadLiq,
@@ -293,13 +294,42 @@ export function textoPeriodoCorto(periodo: InformeLiqNuevo['periodo']): string {
 type InformeConId = InformeLiqNuevo & { idInfLiq: string };
 type MovimientoConId = MovimientoFin & { idMovimiento: string };
 
+const formatoValor = new FormatearValorPipe();
+const pesos = (v: number) => formatoValor.transform(v, '$');
+
+/** El total de un InformeLiq partido en lo que se reconoce en la EMISIÓN y lo
+ *  que se reconoce en la FACTURA (B7b del frente tipos de factura, TF-23).
+ *  Con TF-6, valoresFinancieros.total incluye los impuestos de la factura
+ *  desde que se vincula. Ponerlo entero en la fecha de emisión mostraba base +
+ *  IVA antes de que existiera la factura, y movía el renglón de emisión al
+ *  vincular y al desvincular.
+ *  - Con impuestos en el bloque fiscal de la factura: la emisión es la base
+ *    (`valores.total`) y `impuestos` su suma, a la fecha de la factura.
+ *  - Sin impuestos (Factura C, sin comprobante, factura anterior a TF-8 sin
+ *    `fiscal`, o sin factura): todo en la emisión, el total financiero, como
+ *    antes del bloque.
+ *  Por TF-6, emision + impuestos = valoresFinancieros.total. Pura. */
+export function partesDelTotalLiq(
+  liq: Pick<InformeLiqNuevo, 'valores' | 'valoresFinancieros' | 'factura'>,
+): { emision: number; impuestos: number } {
+  const lineas = (liq.factura as { fiscal?: { impuestos?: { importe: number }[] } } | null)?.fiscal?.impuestos ?? [];
+  const impuestos = redondear2(lineas.reduce((a, l) => a + l.importe, 0));
+  if (esCero(impuestos)) {
+    return { emision: normalizarValoresFinancieros(liq.valoresFinancieros, liq.valores.total).total, impuestos: 0 };
+  }
+  return { emision: redondear2(liq.valores.total), impuestos };
+}
+
 /** Mayor cronológico de la cuenta (F36/F37), orientado al `lado` de la cuenta
  *  (§10.5): el DEBE sube el saldo del lado y el HABER lo baja.
  *  - Liquidación emitida o facturada, o comprobante externo vigente: por su
  *    total, a la fecha de EMISIÓN (del comprobante, la suya); al debe si su
  *    sentido es el del lado, al haber si es el contrario (una nota de crédito
  *    en una cuenta a pagar). Las liquidaciones emitidas sin factura van
- *    marcadas.
+ *    marcadas. Una liquidación cuya factura trae impuestos va en dos
+ *    renglones (B7b, partesDelTotalLiq): la base a la fecha de emisión y los
+ *    impuestos a la fecha de la factura, así el renglón de emisión no se mueve
+ *    al vincular ni al desvincular.
  *  - Cobro / pago / anticipo VIGENTE: por su total, a su fecha; al haber si
  *    su sentido es el del lado (un cobro en una cuenta que cobra) y al debe
  *    si es el contrario (una devolución, F7b).
@@ -314,7 +344,8 @@ type MovimientoConId = MovimientoFin & { idMovimiento: string };
  *  Saldo final = saldo total de la cuenta (resumirCuentaEntidad).
  *  `desde` / `hasta` ('YYYY-MM-DD' o null = sin límite): lo anterior a
  *  `desde` va al saldo anterior; lo posterior a `hasta` no se muestra. Mismo
- *  día: primero los documentos, después los movimientos. Puro. */
+ *  día: primero los documentos (0), después los impuestos de una factura (1)
+ *  y al final los movimientos (2). Puro. */
 export function armarMayor(
   informes: InformeConId[],
   movimientos: MovimientoConId[],
@@ -333,15 +364,28 @@ export function armarMayor(
   for (const liq of informes) {
     if (liq.estado !== 'emitido' && liq.estado !== 'facturado') continue;
     const fecha = liq.fechaEmision ?? liq.fechaCreacion;
-    const total = normalizarValoresFinancieros(liq.valoresFinancieros, liq.valores.total).total;
+    const { emision, impuestos } = partesDelTotalLiq(liq);
     const sinFacturar = liq.estado === 'emitido';
+    const sentido = sentidoDeEntidadLiq(liq.tipo);
     base.push({
       fecha, orden: 0, tipo: 'liquidacion', concepto: null,
       referencia: liq.numeroInterno ?? liq.idInfLiq,
       detalle: `Liquidación ${textoPeriodoCorto(liq.periodo)}${sinFacturar ? ' (sin facturar)' : ''}`,
-      ...columna(sentidoDeEntidadLiq(liq.tipo), total), informativa: false, sinFacturar,
+      ...columna(sentido, emision), informativa: false, sinFacturar,
       idInfLiq: liq.idInfLiq, idMovimiento: null, idComprobante: null,
     });
+    // Los impuestos de la factura, en su fecha (B7b). `orden` 1: del lado de
+    // los documentos —después de la emisión del mismo día, antes de los
+    // movimientos (2)—, así un cobro del día de la factura queda después.
+    if (impuestos !== 0 && liq.factura) {
+      base.push({
+        fecha: liq.factura.fecha, orden: 1, tipo: 'liquidacion', concepto: null,
+        referencia: liq.numeroInterno ?? liq.idInfLiq,
+        detalle: `Impuestos de la factura ${etiquetaComprobante(liq.factura)}`,
+        ...columna(sentido, impuestos), informativa: false, sinFacturar: false,
+        idInfLiq: liq.idInfLiq, idMovimiento: null, idComprobante: null,
+      });
+    }
   }
 
   for (const c of comprobantes) {
@@ -438,8 +482,9 @@ export interface EventoComprobante {
   idMovimiento: string | null;
 }
 
-/** Historia de un comprobante: emisión (+total), factura (informativa), cobros / pagos / imputaciones de saldo / ajustes (−), en
- *  orden de fecha; las imputaciones de movimientos ANULADOS se muestran
+/** Historia de un comprobante: emisión (+base), factura (+impuestos en su
+ *  fecha, o informativa si no tiene: partesDelTotalLiq, B7b), cobros / pagos /
+ *  imputaciones de saldo / ajustes (−), en orden de fecha; las imputaciones de movimientos ANULADOS se muestran
  *  tachadas sin mover el saldo; la reversión, informativa. El saldo final
  *  coincide con valoresFinancieros.saldo. `movimientos`: los de la entidad
  *  (se toman los que imputan a este informe). Puro. */
@@ -449,19 +494,23 @@ export function armarHistoriaComprobante(
 ): EventoComprobante[] {
   type Base = Omit<EventoComprobante, 'saldo'> & { orden: number };
   const base: Base[] = [];
-  const total = normalizarValoresFinancieros(liq.valoresFinancieros, liq.valores.total).total;
+  const { emision, impuestos } = partesDelTotalLiq(liq);
 
   if (liq.fechaEmision) {
     base.push({
       fecha: liq.fechaEmision, orden: 0, descripcion: `Emisión ${liq.numeroInterno ?? ''} — total del servicio`,
-      importe: total, informativa: false, anulada: false, idMovimiento: null,
+      importe: emision, informativa: false, anulada: false, idMovimiento: null,
     });
   }
   if (liq.factura) {
+    const f = liq.factura;
+    const que = f.origen === 'sinComprobante'
+      ? `Facturada sin comprobante — ${pesos(f.importe)}`
+      : `Factura vinculada: ${etiquetaComprobante(f)} — ${pesos(f.importe)}`;
     base.push({
-      fecha: liq.factura.fecha, orden: 1,
-      descripcion: `Factura vinculada — $ ${liq.factura.importe.toFixed(2)}`,
-      importe: 0, informativa: true, anulada: false, idMovimiento: null,
+      fecha: f.fecha, orden: 1,
+      descripcion: impuestos !== 0 ? `${que} — impuestos ${pesos(impuestos)}` : que,
+      importe: impuestos, informativa: impuestos === 0, anulada: false, idMovimiento: null,
     });
   }
   for (const m of movimientos) {

@@ -26,7 +26,7 @@ describe('documentos-imputables.util — el comprobante en la fila (B7)', () => 
 
   it('el total y el saldo son los financieros: con IVA, base + IVA (TF-6)', () => {
     const f = filaDeInforme(informe('L9'), '11/2026', HOY_CUENTAS);
-    expect([f.total, f.saldo]).toEqual([1210, 1000]);
+    expect([f.total, f.saldo]).toEqual([1210, 900]);
   });
 
   it('documentosAbiertosDe: los facturados de la entidad, cada uno con su comprobante, del más antiguo al más nuevo', () => {
