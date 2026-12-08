@@ -2966,3 +2966,64 @@ demo (13 imputaciones por $ 2.456.000).
 **Tres lagunas de cobertura anteriores al frente** que dejaron a la vista las mutaciones, ahora
 en la deuda abierta de CLAUDE.md: la cadena de fórmulas de `ExcelTabularService`, el orden
 intradía del Mayor y el invariante del saldo escrito dos veces.
+
+## Frente tipos de factura y validación (Diciembre 2026)
+
+`ff243842`–`c4cb46e0` más B8 (el generador y el cierre documental). Una sola entrada para todo
+el frente, con el mismo criterio que el del cierre en lote. Diseño, decisiones TF-1 a TF-23 y
+registro por bloque: `docs/disenos/tipos-de-factura-y-validacion.md`. El plan tenía ocho
+bloques y se ejecutaron catorce: B2b, B3b, B4b y B7b salieron de hallazgos de la ejecución, y
+B5 se partió en la maquinaria (B5a) y el gesto (B5b).
+
+Precondición que dejó el frente compensaciones: con el `InformeLiq` pre-fiscal (su `total` es
+la base imponible), **toda factura A se vinculaba con `importeOk` en falso**, justo en el caso
+que la señal tenía que detectar.
+
+- **La red primero** (B1, B2b): 58 casos sobre `factura-electronica.util`, que no tenía
+  ninguno, con dos marcados "COMPORTAMIENTO ACTUAL" que el frente dio vuelta después; y spec
+  propio para `sumaDeValores` y `rechazoTotales`, con las facturas reales de YPF y Pan American.
+- **El catálogo fiscal compartido** (B2): `interfaces/valores-fiscales.ts` y
+  `valores-fiscales.util.ts`, que Facturación usa sin importar el comprobante externo.
+- **Perfiles de facturación** (B3): una entidad puede facturar con más de una razón social,
+  cada una con su CUIT y su condición de IVA (`perfilesFacturacion` en Cliente, Chofer y
+  Proveedor, editor compartido). Desde la vinculación se puede agregar uno
+  (`agregarPerfilFacturacion`).
+- **`FacturaLiq`, unión discriminada por `origen`** (B4): `'qr'`, `'manual'` y
+  `'sinComprobante'`, con el bloque fiscal declarado, el perfil congelado y un tercer eje de
+  validación, `tipoOk`. **`TIPOS_COMPROBANTE` reconciliado con la tabla oficial de ARCA** (B4b):
+  41 entradas, factura de crédito MiPyME en 201-213 y la familia 51-55.
+- **La declaración y el invariante** (B5a, B5b): al vincular, el usuario declara tipo, perfil y
+  bloque fiscal; la expectativa del tipo sale del perfil o de la condición fiscal, no del QR.
+  `importeOk` pasa a ser el invariante `base + Σ impuestos = importe` (más estricto: medio
+  centavo de tolerancia, la única del proyecto). `cuitOk` compara contra el perfil y **la
+  ausencia de expectativa no es discrepancia** (TF-21). Nada bloquea: las discrepancias se
+  confirman y quedan registradas (D8).
+- **`valoresFinancieros.total` es el total facturado** (TF-6): con una A, el saldo incluye el
+  IVA. `valores.total` sigue siendo la base. Ningún lector de Finanzas cambió.
+- **Carga manual y "sin comprobante"** (B6): `vincularFacturaManual` para un QR ilegible o no
+  conforme (la A de YPF trae un QR de dos campos), con CUIT validados por módulo 11 y la misma
+  clave de unicidad que daría el QR; y `facturarSinComprobante`, que lleva el informe a
+  `'facturado'` sin estado nuevo. **`'facturado'` se redefine como "cerrado para Finanzas"**
+  (TF-10). Cuando el QR no valida, el modal muestra el texto detectado en vez del `console.log`.
+- **La exhibición** (B7): el comprobante se ve en la cuenta de la entidad, su Excel y PDF y los
+  modales de Finanzas; la carga manual se distingue ("cargada a mano"); cada CUIT dice de quién
+  es. Primer partial de estilos compartido, `shared/estilos/_formulario.scss`.
+- **El Mayor fecha el IVA en la factura** (B7b, TF-23): la emisión lleva la base y los
+  impuestos van en su propio renglón a la fecha de la factura, así el renglón de emisión no se
+  mueve al vincular ni al desvincular. Cerró de paso la deuda del orden intradía del Mayor.
+- **El generador de circuito factura como un usuario** (B8, TF-17): letra por perfil o
+  condición fiscal, importe por tratamiento con una línea de IVA al 21 %, perfiles de prueba
+  (un cliente con dos razones sociales) y los tres orígenes. Las A generadas quedan con
+  `importeOk: true` porque el invariante cierra, no porque el importe sea la base.
+
+**Verificación.** Por bloque: `tsc` app y spec en 0, `ngc` sin errores nuevos, `test:ci` y
+`build:demo` sin advertencias nuevas ni cambio del bundle inicial (1,53 MB); mutaciones
+restauradas con `cp` y la suite en verde entre una y otra; la foto de no regresión de las
+cuentas recapturada en dos pasos con el diff revisado en B7 y B7b. Suite: 742 → 1024. Pruebas
+manuales en demo por bloque.
+
+**Deuda nueva** (CLAUDE.md → "Deuda abierta"): `editarInformeOp` sin transacción, junto con el
+`estadoFinanciero` que no escribe; el fixture L3 de las cuentas, que viola el invariante del
+saldo; el alta de una entidad pisa un perfil agregado desde Facturación; dos validadores de
+CUIT con el mismo nombre; `jsQR` lee un solo código por imagen; el editor de líneas de impuesto
+existe dos veces.

@@ -15,7 +15,15 @@ import { Azar } from 'src/app/shared/utils/azar.util';
 import { columnasPorTipo } from 'src/app/shared/utils/columnas-liquidacion.util';
 import { cuitValido } from 'src/app/shared/utils/datos-empresa.util';
 import { nombreEntidadRef } from 'src/app/shared/utils/entidad-informe.util';
-import { DatosQrAfip, declaracionNeutra } from 'src/app/shared/utils/factura-electronica.util';
+import { DatosQrAfip } from 'src/app/shared/utils/factura-electronica.util';
+import { PerfilFacturacion } from 'src/app/interfaces/perfil-facturacion';
+import { ChoferService } from 'src/app/servicios/choferes/chofer.service';
+import { ClienteService } from 'src/app/servicios/clientes/cliente.service';
+import { ProveedorService } from 'src/app/servicios/proveedores/proveedor.service';
+import { EntidadConPerfiles, EntidadesVivas, entidadVivaDelInforme } from 'src/app/shared/utils/declaracion-factura.util';
+import {
+  OrigenFacturaDePrueba, cargaManualDePrueba, cargaManualPosible, facturaDePrueba, perfilesDePrueba,
+} from 'src/app/shared/utils/factura-de-prueba.util';
 
 export type TipoLiqCircuito = 'cliente' | 'chofer' | 'proveedor';
 
@@ -45,8 +53,29 @@ export interface LiquidacionPlaneada {
   modo: 'emitido' | 'borrador';
   fechaEmision: string;           // G4: 'YYYY-MM-DD' — fin del período + 1..15 días (≤ hoy); en borrador, fecha de creación
   facturar: boolean;
-  fechaFactura: string | null;    // 'YYYY-MM-DD' — emisión + 0..10 días (≤ hoy) — fecha del comprobante de prueba
+  fechaFactura: string | null;    // 'YYYY-MM-DD' — emisión + 0..10 días (≤ hoy) — fecha del comprobante de prueba; sin comprobante: la emisión (TF-11)
   partida: boolean;               // la entidad/mes superó el tope de InformeOp y se partió
+  /** B8 (TF-17): cómo se factura, con qué perfil y con qué datos de la
+   *  entidad se deriva la letra. null si no se factura. */
+  factura: FacturaPlaneada | null;
+}
+
+/** La factura de prueba de una liquidación (B8): el origen (los tres
+ *  miembros de FacturaLiq) y lo que decide la letra (factura-de-prueba.util). */
+export interface FacturaPlaneada {
+  origen: OrigenFacturaDePrueba;
+  perfil: PerfilFacturacion | null;
+  perfilesDeLaEntidad: PerfilFacturacion[];
+  condFiscal: string | null;
+}
+
+/** Perfiles de facturación que el circuito agrega a una entidad que no tiene
+ *  (B8): el camino de los perfiles necesita datos en demo. */
+export interface PerfilesPlaneados {
+  tipo: TipoLiqCircuito;
+  idEntidad: string;
+  nombre: string;
+  perfiles: PerfilFacturacion[];
 }
 
 export interface ResumenTipoCircuito {
@@ -66,6 +95,8 @@ export interface ResumenCircuito {
   gruposSinLiquidar: number;      // los que el azar deja sin liquidar (pctLiquidar)
   pendientesPorFecha: number;     // G4: liquidaciones que no se generan porque la emisión caería después de hoy
   sinFacturaPorFecha: number;     // G4: emitidas que quedan sin factura porque la factura caería después de hoy
+  /** B8: facturas por origen (QR, cargada a mano, sin comprobante). */
+  porOrigen: Record<OrigenFacturaDePrueba, number>;
   liquidaciones: number;
   partidas: number;               // liquidaciones que salen de partir un grupo por el tope
   porTipo: ResumenTipoCircuito[];
@@ -77,6 +108,7 @@ export interface PlanCircuito {
   cuitEmpresa: number;            // G4: CUIT de la empresa en las facturas de prueba
   cuitEmpresaDeConfiguracion: boolean; // true: Datos de la empresa; false: el ficticio de demo
   liquidaciones: LiquidacionPlaneada[];   // en ORDEN DE EJECUCIÓN (cronológico)
+  perfilesNuevos: PerfilesPlaneados[];    // B8: se agregan antes de liquidar
   resumen: ResumenCircuito;
 }
 
@@ -90,6 +122,7 @@ export interface ResultadoCircuito {
   emitidas: number;
   borradores: number;
   facturadas: number;
+  perfilesAgregados: number;
   errores: ErrorCircuito[];
 }
 
@@ -102,11 +135,18 @@ export interface ResultadoCircuito {
  *      (InformeLiqService.MAX_INFORMES_OP), se parte por quincena y, si
  *      hace falta, en bloques del tope.
  *   2. Facturar: a una parte de lo emitido le vincula una factura de PRUEBA
- *      con InformeLiqService.vincularFactura: PDF mínimo generado acá +
- *      texto de QR AFIP sintético (importe = total del informe, CUIT de la
- *      entidad del lado que corresponde, fecha = emisión + 0..10 días).
- *      Sirve para que Finanzas tenga facturados con antigüedad realista (la
- *      antigüedad se cuenta desde la fecha de la factura).
+ *      por los tres caminos reales (frente tipos de factura, B8, TF-17):
+ *      por QR (vincularFactura: PDF mínimo generado acá + texto de QR AFIP
+ *      sintético), cargada a mano (vincularFacturaManual, con los mismos
+ *      datos tipeados) o sin comprobante (facturarSinComprobante). La letra
+ *      sale del perfil de la entidad o de su condFiscal, el importe del
+ *      tratamiento del tipo (base + IVA en una A) y la declaración trae el
+ *      bloque fiscal: ver factura-de-prueba.util. Fecha = emisión + 0..10
+ *      días (sin comprobante: la emisión, TF-11). Antes de liquidar agrega
+ *      perfiles de facturación a una entidad por tipo que no tenga
+ *      (`perfilesNuevos`). Sirve para que Finanzas tenga facturados con
+ *      antigüedad realista (la antigüedad se cuenta desde la fecha de la
+ *      factura).
  *  G4 (fechas realistas): cada liquidación se emite con fecha = fin del
  *  período + 1..15 días (InformeLiqService acepta `fechaEmision`); si cae
  *  después de hoy NO se genera (sus InformeOp quedan activos: "todavía no se
@@ -129,6 +169,9 @@ export class GeneradorCircuitoService {
   private factory = inject(InformeLiqFactoryService);
   private configEmpresa = inject(ConfiguracionEmpresaService);
   private usuarioSesion = inject(UsuarioSesionService);
+  private clienteServ = inject(ClienteService);
+  private choferServ = inject(ChoferService);
+  private proveedorServ = inject(ProveedorService);
 
   private readonly COL_LOTES = 'generacionesPrueba';
   private readonly MAX_MESES = 12;
@@ -143,6 +186,9 @@ export class GeneradorCircuitoService {
   /** G4: días entre la emisión y la factura. */
   private readonly DIAS_FACTURA = { min: 0, max: 10 };
   private readonly OBSERVACION = 'Generada por el Generador de circuito (demo).';
+  /** B8: de cada 100 facturas, cuántas a mano y cuántas sin comprobante (el
+   *  resto por QR). Una a mano cuyo CUIT no pasa el módulo 11 va por QR. */
+  private readonly PCT_ORIGEN = { manual: 15, sinComprobante: 15 };
 
   esEntornoDemo(): boolean {
     return environment.firebase.projectId === LimpiezaDemoService.PROYECTO_DEMO;
@@ -179,6 +225,14 @@ export class GeneradorCircuitoService {
         a[0].entidad.id.localeCompare(b[0].entidad.id) ||
         a[0].fecha.localeCompare(b[0].fecha));
 
+    const vivas: EntidadesVivas = {
+      clientes: this.clienteServ.getClientesActuales(),
+      choferes: this.choferServ.getChoferesActuales(),
+      proveedores: this.proveedorServ.getProveedoresActuales(),
+    };
+    const perfilesNuevos: PerfilesPlaneados[] = [];
+    const { cuit, deConfiguracion } = await this.cuitEmpresa();
+
     // 1) Partes a liquidar, cada una con su fecha de emisión (fin del
     //    período + 1..15 días). Si cae después de hoy, no se genera.
     type Parte = LiquidacionPlaneada & { orden: number };
@@ -213,6 +267,11 @@ export class GeneradorCircuitoService {
           }
         }
         const totalEstimado = Math.round(parte.informes.reduce((acc, i) => acc + (i.valores?.total ?? 0), 0) * 100) / 100;
+        let factura: FacturaPlaneada | null = null;
+        if (facturar) {
+          factura = this.planearFactura(lista[0], azar, vivas, perfilesNuevos);
+          if (factura.origen === 'sinComprobante') fechaFactura = fechaEmision;
+        }
         partesPlan.push({
           tipo: lista[0].tipo,
           idEntidad: lista[0].entidad.id,
@@ -225,6 +284,7 @@ export class GeneradorCircuitoService {
           facturar,
           fechaFactura,
           partida: partes.length > 1,
+          factura,
           orden: partesPlan.length,
         });
       }
@@ -245,13 +305,13 @@ export class GeneradorCircuitoService {
 
     const liquidaciones: LiquidacionPlaneada[] = partesPlan.map(({ orden: _o, ...l }) => l);
 
-    const { cuit, deConfiguracion } = await this.cuitEmpresa();
     return {
       parametros: { ...p },
       hoy,
       cuitEmpresa: cuit,
       cuitEmpresaDeConfiguracion: deConfiguracion,
       liquidaciones,
+      perfilesNuevos,
       resumen: this.resumir(
         activos.length, activos.length - liquidables.length, grupos.size, gruposSinLiquidar,
         pendientesPorFecha, sinFacturaPorFecha, liquidaciones,
@@ -273,6 +333,7 @@ export class GeneradorCircuitoService {
     let emitidas = 0;
     let borradores = 0;
     let facturadas = 0;
+    let perfilesAgregados = 0;
 
     await this.db.commitBatch([{
       coleccion: this.COL_LOTES,
@@ -303,6 +364,17 @@ export class GeneradorCircuitoService {
 
     let estado: 'completo' | 'con errores' | 'interrumpido' = 'completo';
     try {
+      // B8: los perfiles de facturación, antes de liquidar (con el gesto real
+      // de Facturación, agregarPerfilFacturacion).
+      for (const pn of plan.perfilesNuevos) {
+        for (const perfil of pn.perfiles) {
+          alAvanzar(`Perfil de facturación: ${pn.nombre} — ${perfil.razonSocial}`);
+          const r = await this.agregarPerfil(pn.tipo, pn.idEntidad, perfil);
+          if (r.exito) perfilesAgregados++;
+          else errores.push({ liquidacion: `${pn.tipo} ${pn.nombre} (perfil ${perfil.cuit})`, mensaje: r.mensaje });
+        }
+      }
+
       const n = plan.liquidaciones.length;
       for (let k = 0; k < n; k++) {
         const l = plan.liquidaciones[k];
@@ -332,9 +404,9 @@ export class GeneradorCircuitoService {
         }
         emitidas++;
 
-        if (l.facturar && l.fechaFactura) {
-          alAvanzar(`${k + 1}/${n}: factura — ${etiqueta}`);
-          const r = await this.facturar(res.objeto.idInfLiq, l.fechaFactura, plan.cuitEmpresa);
+        if (l.facturar && l.fechaFactura && l.factura) {
+          alAvanzar(`${k + 1}/${n}: factura (${l.factura.origen}) — ${etiqueta}`);
+          const r = await this.facturar(res.objeto.idInfLiq, l.fechaFactura, plan.cuitEmpresa, l.factura);
           if (r) errores.push({ liquidacion: `${etiqueta} (factura)`, mensaje: r });
           else facturadas++;
         }
@@ -357,6 +429,7 @@ export class GeneradorCircuitoService {
           emitidas,
           borradores,
           facturadas,
+          perfilesAgregados,
           errores: errores.slice(0, 200),
           idsInformesLiq,
         },
@@ -365,49 +438,74 @@ export class GeneradorCircuitoService {
       console.error('No se pudo actualizar el lote del generador de circuito', idLote, e);
     }
 
-    return { idLote, emitidas, borradores, facturadas, errores };
+    return { idLote, emitidas, borradores, facturadas, perfilesAgregados, errores };
   }
 
   // ---------------------------------------------------------------------------
   // Factura de prueba
   // ---------------------------------------------------------------------------
 
-  /** Vincula una factura de prueba al emitido con la función real
-   *  (vincularFactura: sube el PDF, transacción, índice de unicidad, log).
-   *  Devuelve el mensaje de error o null. */
-  private async facturar(idInfLiq: string, fecha: string, cuitEmpresa: number): Promise<string | null> {
+  /** Vincula la factura de prueba al emitido con el gesto real de su origen
+   *  (B8): vincularFactura (QR), vincularFacturaManual (los mismos datos,
+   *  tipeados) o facturarSinComprobante. Devuelve el mensaje de error o null. */
+  private async facturar(
+    idInfLiq: string, fecha: string, cuitEmpresa: number, plan: FacturaPlaneada,
+  ): Promise<string | null> {
+    if (plan.origen === 'sinComprobante') {
+      const res = await this.informeLiqServ.facturarSinComprobante(idInfLiq);
+      return res.exito ? null : res.mensaje;
+    }
     const liq = await this.informeLiqServ.obtenerPorId(idInfLiq);
     if (!liq) return `No se encontró el informe ${idInfLiq} recién emitido.`;
-    const datosQr = this.datosQr(liq, fecha, cuitEmpresa);
-    const textoQr = `https://www.afip.gob.ar/fe/qr/?p=${btoa(JSON.stringify(datosQr))}`;
-    const archivo = await this.pdfFactura(liq, datosQr);
-    // Declaración neutra hasta B5b (TF-17 corrige el generador en el frente).
-    const res = await this.informeLiqServ.vincularFactura(idInfLiq, archivo, textoQr, declaracionNeutra(datosQr));
+    const { datos, declaracion } = facturaDePrueba({
+      liq, fecha, cuitEmpresa,
+      perfil: plan.perfil, perfilesDeLaEntidad: plan.perfilesDeLaEntidad, condFiscal: plan.condFiscal,
+    });
+    const archivo = await this.pdfFactura(liq, datos);
+    // La guarda del plan mira el CUIT de la entidad; ésta, los dos del comprobante.
+    const res = plan.origen === 'manual' && cargaManualPosible(datos)
+      ? await this.informeLiqServ.vincularFacturaManual(idInfLiq, archivo, cargaManualDePrueba(datos), declaracion)
+      : await this.informeLiqServ.vincularFactura(
+        idInfLiq, archivo, `https://www.afip.gob.ar/fe/qr/?p=${btoa(JSON.stringify(datos))}`, declaracion,
+      );
     return res.exito ? null : res.mensaje;
   }
 
-  /** Datos del QR AFIP sintético (RG 4291: `cuit` = emisor, `nroDocRec` =
-   *  receptor). Número de comprobante = número del informe (LQCL/LQCH/LQPR
-   *  son series propias) → la clave de unicidad no se repite. */
-  private datosQr(liq: InformeLiqNuevo, fecha: string, cuitEmpresa: number): DatosQrAfip {
-    const nro = Number((liq.numeroInterno ?? '').split('-')[1]) || 1;
-    const esCliente = liq.tipo === 'cliente';
-    const cuitEntidad = Number(liq.entidad.cuit) || 0;
-    return {
-      ver: 1,
-      fecha,
-      cuit: esCliente ? cuitEmpresa : cuitEntidad,
-      ptoVta: esCliente ? 1 : 2,
-      tipoCmp: liq.tipo === 'chofer' ? 11 : 1,     // chofer: Factura C (monotributo); resto: Factura A
-      nroCmp: nro,
-      importe: liq.valores.total,
-      moneda: 'PES',
-      ctz: 1,
-      tipoDocRec: 80,
-      nroDocRec: esCliente ? cuitEntidad : cuitEmpresa,
-      tipoCodAut: 'E',
-      codAut: 70000000000000 + nro,
-    };
+  /** La factura planeada de un grupo (B8). Los perfiles: los de la entidad
+   *  viva, o los que el circuito le va a agregar —a la primera entidad de
+   *  cada tipo que factura sin tener ninguno—. El perfil, al azar entre los
+   *  suyos. El origen, por PCT_ORIGEN; una carga a mano cuyo CUIT de la
+   *  entidad no pasa el módulo 11 (rechazoCargaManual lo exige) va por QR. */
+  private planearFactura(
+    inf: ConId<InformeOpNuevo>, azar: Azar, vivas: EntidadesVivas, perfilesNuevos: PerfilesPlaneados[],
+  ): FacturaPlaneada {
+    const tipo = inf.tipo as TipoLiqCircuito;
+    const viva: EntidadConPerfiles | null = entidadVivaDelInforme({ tipo, entidad: inf.entidad } as Pick<InformeLiqNuevo, 'tipo' | 'entidad'>, vivas);
+    let perfiles = viva?.perfilesFacturacion ?? [];
+    if (perfiles.length === 0 && viva) {
+      const planeados = perfilesNuevos.find(pn => pn.tipo === tipo && pn.idEntidad === inf.entidad.id);
+      if (planeados) {
+        perfiles = planeados.perfiles;
+      } else if (!perfilesNuevos.some(pn => pn.tipo === tipo)) {
+        const nombre = nombreEntidadRef(inf.entidad);
+        perfiles = perfilesDePrueba(tipo, nombre, Number(inf.entidad.cuit) || null, perfilesNuevos.length + 1);
+        perfilesNuevos.push({ tipo, idEntidad: inf.entidad.id, nombre, perfiles });
+      }
+    }
+    const perfil = perfiles.length > 0 ? azar.elegir(perfiles) : null;
+    const r = azar.entero(1, 100);
+    let origen: OrigenFacturaDePrueba = r <= this.PCT_ORIGEN.manual ? 'manual'
+      : r <= this.PCT_ORIGEN.manual + this.PCT_ORIGEN.sinComprobante ? 'sinComprobante' : 'qr';
+    if (origen === 'manual' && !cuitValido(perfil?.cuit ?? (Number(inf.entidad.cuit) || null))) origen = 'qr';
+    return { origen, perfil, perfilesDeLaEntidad: [...perfiles], condFiscal: viva?.condFiscal ?? null };
+  }
+
+  private agregarPerfil(tipo: TipoLiqCircuito, id: string, perfil: PerfilFacturacion) {
+    switch (tipo) {
+      case 'cliente': return this.clienteServ.agregarPerfilFacturacion(id, perfil);
+      case 'chofer': return this.choferServ.agregarPerfilFacturacion(id, perfil);
+      case 'proveedor': return this.proveedorServ.agregarPerfilFacturacion(id, perfil);
+    }
   }
 
   /** PDF mínimo de una página que dice que es una factura de PRUEBA.
@@ -498,6 +596,11 @@ export class GeneradorCircuitoService {
       gruposSinLiquidar,
       pendientesPorFecha,
       sinFacturaPorFecha,
+      porOrigen: {
+        qr: liquidaciones.filter(l => l.factura?.origen === 'qr').length,
+        manual: liquidaciones.filter(l => l.factura?.origen === 'manual').length,
+        sinComprobante: liquidaciones.filter(l => l.factura?.origen === 'sinComprobante').length,
+      },
       liquidaciones: liquidaciones.length,
       partidas: liquidaciones.filter(l => l.partida).length,
       porTipo,

@@ -33,6 +33,21 @@ diseño) la retiró el frente compensaciones fuera de las liquidaciones
   `aplicarImporte`, que no llama a `saldoDe`— y cada copia tiene sus propios
   tests con cobrado y ajustado distintos de cero; consolidarlas es deuda
   (`CLAUDE.md`, "Deuda abierta").
+- **`valoresFinancieros.total` es el total facturado, no la base** (frente tipos
+  de factura, TF-6): lo que la contraparte debe, o sea el total del comprobante
+  (`totalFacturado(factura.fiscal)` = base + Σ impuestos declarados). Coincide
+  con `valores.total` (la base imponible, que no se toca) en una factura sin
+  impuestos, sin comprobante, o mientras el informe está emitido; difiere por el
+  IVA en una A. Lo escriben los gestos de vincular de `InformeLiqService` y lo
+  devuelve a la base `desvincularFactura`, con `recalcularValoresFinancieros`, que
+  no pisa lo imputado. **Por lo tanto el saldo de un facturado es lo que falta
+  cobrar o pagar del comprobante, IVA incluido.** Ningún lector de Finanzas
+  cambió: todos pasan por `valoresFinancieros` + `normalizarValoresFinancieros`, y
+  así el informe dice lo mismo que `ValoresFinancierosComprobante.total` del
+  comprobante externo, que ya era el total con impuestos. Los dos renglones del
+  Mayor (base a la emisión, impuestos a la factura) están en "Consultas y
+  pantallas", cuenta de la entidad. Vincular y desvincular **no** escriben
+  `estadoFinanciero` (TF-6, decidido en B5a).
 - `movimientosFin` (`interfaces/movimiento-fin.ts`): `tipo` cobro | pago |
   ajuste, número `RC-000001` / `OPG-000001` / `AJ-000001`
   (`NumeradorService.leerProximoNumeroMovimientoFin`, dentro de la
@@ -788,8 +803,29 @@ propósito** (decisión de B8; no "arreglarlo"):
 
 ### Generadores de demo (`/migracion`, solo demo + rol dev)
 - **Generador de circuito** (`GeneradorCircuitoService`): sobre los
-  InformeOp activos de un rango, liquida con `InformeLiqService` y vincula
-  facturas de prueba (PDF + QR AFIP sintético) con `vincularFactura` real.
+  InformeOp activos de un rango, liquida con `InformeLiqService` y factura con
+  los gestos reales.
+  **Desde B8 del frente tipos de factura (TF-17)** factura como lo haría un
+  usuario, con la lógica pura en `shared/utils/factura-de-prueba.util.ts` (con
+  spec):
+  - la **letra** sale de `tipoEsperado`: del perfil elegido, si no de la
+    `condFiscal` de la entidad, si no Factura A (`TIPO_SIN_EXPECTATIVA`), nunca
+    de `liq.tipo`;
+  - el **importe** sigue el tratamiento del tipo: con IVA discriminado, la
+    declaración lleva una línea de IVA al 21 % (`ALICUOTA_IVA_DE_PRUEBA`, del
+    catálogo `ALICUOTAS_IVA`) y el importe es `totalFacturado`, así que las A
+    quedan con `importeOk: true` **porque el invariante cierra**, no porque el
+    importe sea la base;
+  - **perfiles de prueba** (`perfilesDePrueba`): a la primera entidad de cada
+    tipo sin perfiles le agrega perfiles con `agregarPerfilFacturacion` antes de
+    facturar —un cliente con dos razones sociales, un chofer con un segundo
+    perfil monotributista, un proveedor con uno—, con CUIT válidos por módulo 11
+    (`cuitSintetico`). Las demás entidades facturan sin perfil;
+  - **los tres orígenes**: ~15 % sin comprobante (`facturarSinComprobante`,
+    fecha = emisión), ~15 % carga manual (`vincularFacturaManual`; cae a QR si
+    algún CUIT no pasa el módulo 11) y el resto por QR (`vincularFactura`, PDF +
+    QR AFIP sintético). El panel muestra el reparto por origen, los perfiles a
+    agregar y el origen y perfil de cada liquidación.
   **Liquida y factura por el total**: no toca los anticipos ni los movimientos
   (no paga; el que paga es el generador de cobros). Fechas
   realistas (G4): emisión = fin del período + 1–15 días

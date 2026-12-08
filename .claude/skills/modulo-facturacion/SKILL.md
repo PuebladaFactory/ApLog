@@ -1,6 +1,6 @@
 ---
 name: modulo-facturacion
-description: Facturación de ApLog sobre InformeLiqNuevo (colección informesLiq) — estados emitido/facturado/revertido, vincular y desvincular facturas por QR (FacturaQrService, facturasVinculadas), los orquestadores de InformeLiqService, la máquina de estados del InformeLiq (de borrador a revertido, con el contrato con Finanzas) y la UI de raiz/nueva-facturacion. Leer antes de trabajar sobre facturación, facturas, emitidos, facturados, revertidos o la vinculación de comprobantes.
+description: Facturación de ApLog sobre InformeLiqNuevo (colección informesLiq) — estados emitido/facturado/revertido, vincular y desvincular facturas por QR, cargadas a mano o sin comprobante (FacturaLiq, declaración de tipo, perfil y bloque fiscal, FacturaQrService, facturasVinculadas), los orquestadores de InformeLiqService, la máquina de estados del InformeLiq (de borrador a revertido, con el contrato con Finanzas) y la UI de raiz/nueva-facturacion. Leer antes de trabajar sobre facturación, facturas, emitidos, facturados, revertidos o la vinculación de comprobantes.
 ---
 
 ## Frente Facturación — InformeLiqNuevo (Septiembre 2026)
@@ -12,6 +12,13 @@ al viejo (Supabase no se tocó; los componentes viejos
 Finanzas, F9). Todo se hizo y probó en demo. Diseño y decisiones D1–D19: doc de
 proyecto `claude/diseno-facturacion-nueva.md`; instrucciones por bloque:
 `claude/instruccion-f0…f5-facturacion.md`.
+
+Frente tipos de factura y validación (Diciembre 2026; spec y registro:
+`docs/disenos/tipos-de-factura-y-validacion.md`, TF-1…TF-23, §11): la factura pasó a ser una
+unión con tres orígenes, el usuario declara tipo, perfil y bloque fiscal al vincular,
+`importeOk` es el invariante fiscal y `valoresFinancieros.total` es el total facturado. Lo
+que cambió está integrado en "Modelo", "Orquestadores" y la máquina de estados, abajo; el
+lado de Finanzas (el Mayor fecha el IVA en la factura, TF-23) en la skill `modulo-finanzas`.
 
 ### Estados y gestos
 > **Estado de la operación:** qué hace cada gesto sobre `op.estado` (y sobre la baja y la
@@ -46,11 +53,43 @@ proyecto `claude/diseno-facturacion-nueva.md`; instrucciones por bloque:
   persistido al crear y nunca editado. Índice `informesLiq (estado ASC,
   periodoClave DESC)`: históricos por rango de períodos, aunque crucen años
   (con `periodo.anio`/`mes` separados no se puede). Demo: backfill manual.
-- `FacturaElectronicaLiq` normalizada: `cuitEmisor`, `cuitReceptor`
-  (strings), `puntoVenta`/`tipoComprobante`/`numero` (number), `cae`,
-  `fecha` ('YYYY-MM-DD'), `importe`, `qrData`, `origen: 'qr'|'manual'` (hoy
-  solo 'qr'), `validacion {importeOk, cuitOk}` (sin `base`: hay una sola,
-  el `total`), `vinculadaPor`, `fechaVinculacion`.
+- **`factura: FacturaLiq | null`, unión discriminada por `origen`** (frente tipos de factura,
+  TF-8; antes `FacturaElectronicaLiq`, con un solo origen). Tres miembros:
+  - `'qr'` y `'manual'` (`FacturaConComprobante`): la identidad fiscal normalizada,
+    `cuitEmisor`/`cuitReceptor` (11 dígitos, sin guiones), `puntoVenta`/`tipoComprobante`/
+    `numero`, `cae` y `qrData` (`''` en `'manual'`). La manual tiene la misma clave de
+    unicidad que daría su QR: no se puede vincular dos veces cambiando de método.
+  - `'sinComprobante'` (`FacturaSinComprobante`): sin identidad fiscal, sin PDF y sin
+    índice. `importe` es la base, `impuestos` vacío, los tres ejes de validación en
+    verdadero (no hay nada contra qué contrastar), y **`fecha` = `fechaEmision`** del
+    informe (TF-11): denormalizada y no ausente, porque
+    `FinanzasConsultaService.observarFacturadosPorFechaFactura` consulta por rango sobre
+    `'factura.fecha'` y un documento sin ese campo quedaría afuera en silencio.
+
+  Comunes a los tres (`FacturaLiqBase`): `fecha`, `importe` (total del comprobante),
+  **`fiscal: BloqueFiscalFactura {base, impuestos: LineaImpuesto[]}`** (el bloque fiscal
+  declarado, con el catálogo compartido de `interfaces/valores-fiscales.ts`),
+  **`perfil: RefPerfilFacturacion | null`** (el perfil de facturación congelado; null si la
+  entidad no tiene perfiles), `validacion {importeOk, cuitOk, tipoOk}`, `vinculadaPor`,
+  `fechaVinculacion`. Las facturas anteriores a TF-8 no traen `fiscal`, `perfil` ni
+  `tipoOk`, y una sin `origen` se lee como QR: los lectores no lo tratan como
+  discrepancia. Las vinculadas antes de CF-3 pueden traer un `base` suelto que nadie lee.
+- **`DeclaracionFactura {tipoComprobante, perfil, impuestos}`**: lo que el usuario declara al
+  vincular. Parámetro **obligatorio** de `validarFacturaContraInforme`, `facturaDesdeQr` y
+  los métodos de vincular: opcional sería renunciar en silencio a la protección (la lección
+  de la `base` de `cerrarOperacion`). `declaracionNeutra(qr)` arma la que no declara nada.
+- **`valoresFinancieros.total` es el total facturado** (TF-6): `totalFacturado(fiscal)` =
+  base + Σ impuestos, a centavos. `valores.total` sigue siendo la base imponible y
+  `errorTotalLiq` sigue operando sobre ella. Lo escriben los tres gestos de vincular con
+  `recalcularValoresFinancieros` (no pisa lo imputado) y lo devuelve a la base
+  `desvincularFactura`. **No administran `estadoFinanciero`**, a propósito (TF-6): ver la
+  deuda de `editarInformeOp` en CLAUDE.md.
+- **Perfiles de facturación** (`PerfilFacturacion {cuit, razonSocial, condicionIva}`,
+  `perfilesFacturacion` en Cliente, Chofer y Proveedor; reglas en
+  `validarPerfilesFacturacion`): una entidad puede facturar con más de una razón social. El
+  modal de vincular puede agregar uno con `agregarPerfilFacturacion` del servicio de la
+  entidad (transaccional, escritura parcial). Ver la deuda "El alta de una entidad pisa un
+  perfil agregado desde Facturación" en CLAUDE.md.
 - **El InformeLiq es pre-fiscal, con un solo importe** (`valores.total`), que
   es la base imponible: los InformeLiq son todos sin IVA, y el IVA se resuelve
   del lado de la factura, donde está la razón social. Es lo que hace posible
@@ -79,24 +118,63 @@ proyecto `claude/diseno-facturacion-nueva.md`; instrucciones por bloque:
 | Gesto | Lee en tx | Escribe | Log |
 |---|---|---|---|
 | `revertirEmitido(id, motivo)` | liq (emitido, cobrado 0, ajustado 0), InformeOp ×N (liquidado, de este informe), operaciones | liq {estado 'revertido', reversion}; InformeOp parcial ×N (activo, idInfLiq null); Operación parcial ×N; snapshot | REVERTIR (diff) |
-| `vincularFactura(id, pdf, textoQr)` | liq (emitido), `facturasVinculadas/{clave}` | liq {estado 'facturado', factura, facturaUrl}; crea índice | FACTURAR (diff; el detalle nota las discrepancias) |
+| `vincularFactura(id, pdf, textoQr, declaracion)` / `vincularFacturaManual(id, pdf, carga, declaracion)` / `facturarSinComprobante(id)` | liq (emitido), `facturasVinculadas/{clave}` si hay clave | liq {estado 'facturado', factura, facturaUrl, valoresFinancieros}; crea índice si hay clave | FACTURAR (diff; el detalle nota las discrepancias) |
 | `desvincularFactura(id, motivo)` | liq (facturado, cobrado 0, ajustado 0) | liq {estado 'emitido', factura null, facturaUrl null}; borra índice | DESVINCULAR (diff; detalle con path del PDF y motivo) |
-- `vincularFactura`: decodifica el QR (puro) → pre-chequeos con lecturas
-  sueltas (solo para no subir un PDF en vano) → sube el PDF (storage-first,
-  lo reversible primero) → transacción → si la transacción falla, borra el
-  PDF (best-effort). La validación se recalcula dentro de la tx con el
-  informe fresco; confirmar discrepancias es responsabilidad de la UI (D8:
-  se permite, queda registrado en `factura.validacion` y en el log).
+- **Tres métodos, uno por gesto, sobre un núcleo privado `vincularComprobante`** (frente
+  tipos de factura, B6):
+  - `vincularFactura(id, pdf, textoQr, declaracion)`: el miembro `'qr'`.
+  - `vincularFacturaManual(id, pdf, carga: CargaManualComprobante, declaracion)`: el miembro
+    `'manual'`, para cuando el QR no se lee o no es conforme (D9: la factura A de YPF trae
+    un QR de dos campos). Revalida la carga en el servicio (`rechazoCargaManual`, CUIT por
+    módulo 11) en vez de confiar en el formulario. PDF obligatorio, índice normal.
+  - `facturarSinComprobante(id)`: el miembro `'sinComprobante'`. Sin PDF, sin índice.
+  
+  El núcleo: pre-chequeos con lecturas sueltas (sólo para no subir un PDF en vano) → sube el
+  PDF si hay archivo (storage-first, lo reversible primero) → transacción → si la
+  transacción falla, borra el PDF (best-effort). Storage y el índice de unicidad corren sólo
+  si hay archivo y clave (`claveDeFactura`, el mismo criterio que usa desvincular). La
+  validación se recalcula dentro de la tx con el informe fresco y la declaración;
+  confirmar discrepancias es responsabilidad de la UI (D8: nunca bloquea, queda registrado
+  en `factura.validacion` y en el log).
 - `desvincularFactura` conserva el PDF en Storage (D18).
 - Lecturas: `InformeLiqConsultaService` (solo lectura): `observarPorEstado`
   (en vivo, una igualdad, sin índice), `consultarPorPeriodo(estados, desde, hasta)`
   (`DbFirestoreService.consultarPorInYRango`), `obtenerFacturaVinculada(clave)`.
-- Util puro `shared/utils/factura-electronica.util.ts`: `decodificarQrAfip`,
-  `validarFacturaContraInforme` (importe vs `valores.total` ±0,01, **única
-  base**; CUIT receptor si es cliente, emisor si es chofer/proveedor),
-  `facturaDesdeQr`, `claveComprobante`/`claveComprobanteQr`,
-  `descripcionTipoComprobante`, `numeroComprobante`,
-  `fechaComprobanteLegible`, `listarDiscrepancias`.
+- Util puro `shared/utils/factura-electronica.util.ts` (con spec propio desde B1):
+  - `decodificarQrAfip` (endurecido en B5a, TF-22), `datosParcialesDelQr`,
+    `textoQrParaDiagnostico`, y `lecturaDelQr` (toda falla da `ok: false`: decide si se
+    ofrece la carga manual).
+  - **`validarFacturaContraInforme(qr, liq, declaracion)`**, tres ejes:
+    - `importeOk` es **el invariante** (TF-4): `valores.total + Σ impuestos declarados =
+      importe`, por `rechazoTotales` de `valores-fiscales.util`, con la tolerancia única
+      del proyecto (medio centavo). No es igualdad contra la base: una A con IVA cierra si
+      se declaró el IVA.
+    - `cuitOk`: el CUIT del lado de la entidad (`cuitDelComprobante`: receptor si es
+      cliente, emisor si es chofer/proveedor) contra el perfil declarado o, sin perfil,
+      contra `entidad.cuit`. Sin un valor conocido del lado esperado da verdadero (TF-21:
+      una discrepancia es un desacuerdo entre dos valores conocidos).
+    - `tipoOk`: el tipo declarado contra el `tipoCmp` del comprobante.
+  - Armado: `facturaDesdeQr`, `facturaManual`, `facturaSinComprobante`, `totalFacturado`,
+    `declaracionNeutra`; carga manual: `rechazoCargaManual`, `datosDeCargaManual`,
+    `cargaManualInicial`.
+  - Exhibición: `etiquetaComprobante`, `comprobanteDeInforme`, `rotulosCuit`,
+    `descripcionTipoComprobante`, `numeroComprobante`, `fechaComprobanteLegible`,
+    `listarDiscrepancias`.
+  - Catálogo: `tratamientoIva` (`'conIva'`/`'sinIva'`/`'noAplica'`, o null fuera del
+    catálogo: "sin decisión"), `ivaDiscriminado`, `letraComprobante`,
+    `CODIGOS_COMPROBANTE_SIN_LETRA`. `TIPOS_COMPROBANTE` está reconciliado con la tabla
+    oficial de ARCA (B4b).
+  - Unicidad: `claveComprobante`/`claveComprobanteQr`/`claveDeFactura` (null sin
+    comprobante).
+- Util puro `shared/utils/declaracion-factura.util.ts` (B5b): `entidadVivaDelInforme` y
+  `perfilesDeLaEntidad` (sólo el catálogo del tipo del informe, por id: nunca una búsqueda
+  global, TF-13), `preseleccionarPerfil`, **`tipoEsperado`** (la letra sale del perfil, si
+  no de `condFiscal`, si no del propio comprobante —con lo que `tipoOk` da verdadero
+  trivialmente—; la clase de documento sale siempre del comprobante), `ofreceBloqueFiscal`
+  (`'conIva'` y "sin decisión", no `'sinIva'`).
+- `ImpuestosFacturaComponent` (`shared/impuestos-factura/`): el editor de líneas de impuesto
+  del modal, con la base del informe y el total del comprobante como inputs y el cuadre en
+  vivo (`cuadreTotales`).
 - `StorageArchivosService`: `subirYObtenerPath` y `urlDescarga` nuevos.
   `subir()`/`subirVarios()`/`ArchivoSubido` quedaron intactos a propósito:
   Legajos (`cargar-documentos`) y Operaciones (`modal-detalle-op`) persisten
@@ -190,7 +268,8 @@ Todas las transiciones de `estado` viven en `InformeLiqService`. Finanzas
 (`MovimientoFinService`) escribe en el informe sólo `valoresFinancieros` y
 `estadoFinanciero`, nunca `estado`. Todas corren en `commitEnTransaccion`: el informe se relee
 dentro de la transacción y la guarda de estado se evalúa ahí (`leerBorrador`, `leerEmitido`,
-`leerFacturado`). `vincularFactura` además pre-chequea afuera, para no subir un PDF en vano.
+`leerFacturado`). Los tres gestos de vincular además pre-chequean afuera, para no subir un PDF en
+vano. **Excepción: `editarInformeOp`**, ver la tabla de transiciones y la deuda en CLAUDE.md.
 
 ```
 (nuevo) ──crearBorrador──► borrador ──eliminarBorrador──► (borrado físico)
@@ -213,7 +292,7 @@ anulado: en el tipo, RESERVADO. Ningún flujo lo escribe.
 |---|---|---|
 | `borrador` | Liquidación armada, sin número. Sus InformeOp en 'proforma' con `idInfLiq` | `editarDatos`, `editarInformeOp`, emitir, eliminar |
 | `emitido` | Emitida, con número. Sus InformeOp en 'liquidado'. Sin nada de Finanzas imputado | `editarDatos`, `editarInformeOp`, vincular factura, revertir |
-| `facturado` | Factura electrónica vinculada. **Única puerta de Finanzas**: cobros, pagos y ajustes se imputan y se anulan sólo acá | Desvincular la factura. Desde Finanzas: imputar o anular movimientos |
+| `facturado` | **"Cerrado para Finanzas"**, no "tiene factura" (TF-10): tiene un comprobante vinculado (QR o cargado a mano) **o se facturó sin comprobante** (TF-9: no es un estado nuevo). **Única puerta de Finanzas**: cobros, pagos y ajustes se imputan y se anulan sólo acá | Desvincular la factura. Desde Finanzas: imputar o anular movimientos |
 | `revertido` | Registro histórico; sus InformeOp volvieron a 'activo' (re-liquidables) | Nada: sin transición de salida |
 | `anulado` | Reservado (también el campo `anulacion`) | — |
 
@@ -226,7 +305,7 @@ anulado: en el tipo, RESERVADO. Ningún flujo lo escribe.
 | `borrador` → `emitido` | `emitirBorrador` | 'borrador' y sus InformeOp en 'proforma' apuntando a él | Otro estado; InformeOp inconsistentes; total negativo (`errorTotalLiq`). Sin chequeos de cobrado/ajustado (en borrador son 0 por construcción) |
 | `borrador` → (borrado) | `eliminarBorrador` | 'borrador' | Otro estado; InformeOp inconsistentes; operación inexistente |
 | `borrador`/`emitido` → igual | `editarDatos`, `editarInformeOp` | 'borrador' o 'emitido' | Otro estado; total negativo (`errorTotalLiq`). Recalculan total y saldo sin pisar lo imputado. `editarInformeOp` NO es transaccional (`commitBatch` con lecturas previas) |
-| `emitido` → `facturado` | `vincularFactura` | 'emitido'; comprobante libre | Otro estado; comprobante ya vinculado (`facturasVinculadas`). Sin chequeos financieros |
+| `emitido` → `facturado` | `vincularFactura`, `vincularFacturaManual`, `facturarSinComprobante` | 'emitido'; comprobante libre (si tiene clave) | Otro estado; comprobante ya vinculado (`facturasVinculadas`); carga manual inválida. Sin chequeos financieros; las discrepancias no bloquean (D8) |
 | `facturado` → `emitido` | `desvincularFactura` | 'facturado', motivo | `totalCobrado !== 0`; `totalAjustado !== 0` ("anulalos antes de desvincular la factura"); facturado sin `factura` (inconsistencia) |
 | `emitido` → `revertido` | `revertirEmitido` | 'emitido', motivo, InformeOp 'liquidado' apuntando a él | `totalCobrado !== 0`; `totalAjustado !== 0` (**defensiva**, ver abajo); InformeOp inconsistentes |
 
@@ -282,19 +361,12 @@ sale nada). Ver "El ajuste atrapado" en la skill `modulo-finanzas`.
 ## Deuda abierta — Facturación (camino InformeLiqNuevo)
 - ~~Excel/PDF en Emitidos/Facturados/Revertidos + vistas previas~~ —
   RESUELTO en el Frente Excel/PDF (Septiembre 2026).
-- **Toda factura A se vincula con `importeOk` en falso** — precondición del frente
-  de factura A/C y razones sociales. `validarFacturaContraInforme` compara
-  `qr.importe` contra `liq.valores.total`, y el `importe` del QR de AFIP es el
-  **importe total del comprobante**: en una factura A trae el IVA, mientras que
-  el `total` del informe es la base imponible (CF-3, los InformeLiq son sin IVA).
-  No bloquea: por D8 vincular con discrepancia está permitido, con confirmación,
-  y queda registrado. Lo que se rompe es la utilidad de la señal, que queda en
-  falso siempre justo en el caso que debería detectar. **No es una regresión**
-  (antes la validación aceptaba `total` o `neto`, y ninguno era base + IVA), pero
-  CF-3 lo vuelve explícito, y es lo primero que ese frente tiene que resolver.
-  Detalle: `docs/disenos/compensaciones-fuera-de-liquidacion.md` §9.
-- Carga manual de la factura cuando el QR no se puede leer (D9;
-  `origen: 'manual'` ya previsto en el tipo).
+- ~~**Toda factura A se vincula con `importeOk` en falso**~~ — RESUELTO en el frente tipos de
+  factura (B5a/B5b): `importeOk` es el invariante base + Σ impuestos declarados = importe
+  (TF-4), y el modal declara el bloque fiscal. El generador de circuito de demo produce
+  facturas A que cierran por el invariante (B8).
+- ~~Carga manual de la factura cuando el QR no se puede leer (D9)~~ — RESUELTO en B6:
+  `vincularFacturaManual`, y además `facturarSinComprobante`.
 - ~~Cascada de Finanzas sobre InformeLiqNuevo~~ — RESUELTO en el Frente
   Finanzas: cobros/pagos sobre 'facturado', incobrable como ajuste; revertir
   y desvincular exigen `totalCobrado === 0` y `totalAjustado === 0`.
@@ -306,8 +378,10 @@ sale nada). Ver "El ajuste atrapado" en la skill `modulo-finanzas`.
 - `'anulado'` + `anulacion` reservados sin escritor (ver "Frente
   Facturación → Estados y gestos").
 - Prueba con una factura REAL que coincida en importe y CUIT con un emitido
-  de demo (camino "todo coincide"): pendiente por falta de un PDF adecuado.
-  El camino con discrepancias, unicidad, ver PDF y desvincular sí se probaron.
+  de demo (camino "todo coincide"): el frente tipos de factura lo dejó posible
+  (§7 de su spec: facturas C con el perfil cargado; A con una liquidación cuyo
+  `valores.total` sea el neto de la factura, por la carga manual si el QR no es
+  conforme). El camino con discrepancias, unicidad, ver PDF y desvincular sí se probaron.
 - ~~`FacturaQrService`: deja un `console.log` con el texto del QR~~ — RESUELTO
   en B6 del frente tipos de factura: ya no loguea. Cuando el payload no valida,
   el modal de vincular muestra el texto detectado, recortado

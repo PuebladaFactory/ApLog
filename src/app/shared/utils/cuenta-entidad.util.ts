@@ -416,7 +416,7 @@ export function armarMayor(
       : sobreSaldo
         ? `Devolución — contra el saldo de ${origen}`
         : `${ETIQUETA_MOV[m.tipo] ?? m.tipo}${ETIQUETA_CONCEPTO_MAYOR[m.concepto] ?? ''}` +
-          (m.sinImputar > 0 ? ` — sin imputar $ ${m.sinImputar.toFixed(2)}` : '');
+          (m.sinImputar > 0 ? ` — sin imputar ${pesos(m.sinImputar)}` : '');
     base.push({
       fecha: m.fecha, orden: 2, tipo: m.tipo, concepto: esDevolucion(m) ? 'devolucion' : m.concepto,
       referencia: m.numero, detalle,

@@ -64,7 +64,7 @@
       <div class="alert mt-3 mb-0" [class.alert-success]="resultado.errores.length === 0" [class.alert-warning]="resultado.errores.length > 0">
         <b>Circuito terminado</b> (lote {{ resultado.idLote }}):
         {{ resultado.emitidas }} emitidas, {{ resultado.borradores }} borradores,
-        {{ resultado.facturadas }} facturadas, {{ resultado.errores.length }} error(es).
+        {{ resultado.facturadas }} facturadas, {{ resultado.perfilesAgregados }} perfil(es) agregados, {{ resultado.errores.length }} error(es).
         @if (resultado.errores.length > 0) {
           <ul class="mb-0 mt-2">
             @for (x of resultado.errores.slice(0, MAX_ERRORES_VISIBLES); track $index) {
@@ -104,6 +104,18 @@
           <li>
             {{ plan.resumen.sinFacturaPorFecha }} emitidas quedan sin factura (la factura caería después de hoy).
           </li>
+          <li>
+            Facturas por origen: {{ plan.resumen.porOrigen.qr }} por QR, {{ plan.resumen.porOrigen.manual }} cargadas a mano,
+            {{ plan.resumen.porOrigen.sinComprobante }} sin comprobante.
+          </li>
+          @for (pn of plan.perfilesNuevos; track pn.idEntidad) {
+            <li>
+              Perfiles de facturación que se agregan a {{ pn.nombre }} ({{ pn.tipo }}):
+              @for (pf of pn.perfiles; track pf.cuit; let ultimo = $last) {
+                {{ pf.razonSocial }} — {{ formatearCuit(pf.cuit) }}{{ ultimo ? '.' : ';' }}
+              }
+            </li>
+          }
           <li>
             CUIT de la empresa en las facturas: {{ formatearCuit(plan.cuitEmpresa) }}
             ({{ plan.cuitEmpresaDeConfiguracion ? 'Datos de la empresa' : 'ficticio de demo: Datos de la empresa no tiene un CUIT válido' }}).
@@ -146,6 +158,7 @@
               <th>Período</th>
               <th>Modo</th>
               <th>Factura</th>
+              <th>Origen · perfil</th>
               <th class="text-end">Total estimado</th>
             </tr>
           </thead>
@@ -158,6 +171,7 @@
                 <td>{{ l.periodo.mes }}/{{ l.periodo.anio }}{{ l.periodo.tramo === 'mes' ? '' : ' · ' + l.periodo.tramo }}</td>
                 <td>{{ l.modo }}</td>
                 <td>{{ l.fechaFactura ?? '—' }}</td>
+                <td>{{ l.factura ? l.factura.origen + (l.factura.perfil ? ' · ' + l.factura.perfil.razonSocial : '') : '—' }}</td>
                 <td class="text-end">{{ l.totalEstimado | formatearValor: '$' }}</td>
               </tr>
             }

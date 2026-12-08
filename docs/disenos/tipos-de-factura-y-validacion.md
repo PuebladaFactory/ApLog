@@ -816,27 +816,42 @@ leyendo el código. Queda una, y no bloquea el diseño:
 1. **Si los documentos de `resumenLiq` en Vantruck tienen `factura` con la forma `FacturaQRData`,
    y cuántos la tienen.** Es de la migración, no de este frente. Se contesta el día que se diseñe
    la apertura de saldos, con una lectura de producción que hoy no está autorizada.
-2. **Si los QR reales traen base64 estándar con `+` sin escapar** (TF-22, primer agujero). Se
-   contesta mirando el `console.log` de `FacturaQrService.decodificarQRdesdePDF` con uno de los
-   PDF reales del usuario. No bloquea: el arreglo se aplica igual, porque es de riesgo nulo; la
-   respuesta sólo dice si el bug estaba vivo.
 
 Cerradas: no hay clientes monotributistas (TF-3); no hay valores de `condFiscal` fuera de las dos
 opciones del select (TF-16); las facturas vinculadas de demo no se conservan, así que su cantidad
 exacta no cambia ninguna decisión (§7); `cuitOk` con `entidad.cuit = 0` da falso y por eso existe
 TF-21; `armarEvolucion` ya normaliza y no necesita cambios (TF-19).
 
+**El `+` sin escapar de TF-22 era inalcanzable para un QR de AFIP**, y se cerró por estructura y
+no por muestreo. Un `+` o un `/` sólo pueden salir del base64 cuando el tercer byte de un triple
+es `>`, `?` o `~`; el alfabeto de un payload AFIP —JSON ASCII con llaves, comillas, dos puntos,
+comas, guiones, puntos, dígitos y letras— no contiene ninguno de los tres, verificado sobre los
+256 bytes en las tres posiciones. El endurecimiento se conserva igual, porque
+`decodificarQrAfip` puede recibir un payload que no sea de AFIP —que es lo que hace la factura de
+YPF—, pero queda registrado como preventivo y no como un bug que estuviera vivo. El método que
+esta pregunta proponía para contestarla, el `console.log` del lector, ya no existe: B6 lo
+convirtió en el texto detectado dentro del mensaje de error del modal.
+
 ---
 
 ## 11. Registro de avance
 
-| Bloque | Estado | Commit | Notas |
-|---|---|---|---|
-| B1 | pendiente | — | |
-| B2 | pendiente | — | |
-| B3 | pendiente | — | |
-| B4 | pendiente | — | |
-| B5 | pendiente | — | |
-| B6 | pendiente | — | |
-| B7 | pendiente | — | |
-| B8 | pendiente | — | |
+El plan de §8 tenía ocho bloques y se ejecutaron catorce. §8 queda como se escribió, para que
+la diferencia se vea: los bloques "b" y la partición de B5 salieron de hallazgos de la ejecución,
+no de un plan nuevo.
+
+| Bloque | Estado | Commit | Suite | Notas |
+|---|---|---|---|---|
+| B1 | hecho | `ff243842` | 742 → 800 | La red: 58 casos sobre `factura-electronica.util`. Dos marcados "COMPORTAMIENTO ACTUAL" (A con IVA → `importeOk` falso; `entidad.cuit = 0` → `cuitOk` falso) que el frente da vuelta después. Hallazgos: el `+` sin escapar en la URL del QR y la coerción sin validar (pasan a TF-22). |
+| B2 | hecho | `2d968679` | 800 → 800 | El catálogo fiscal a `interfaces/valores-fiscales.ts` y `shared/utils/valores-fiscales.util.ts`. `ValoresComprobante` queda como alias. `reglasIdentificacion` no se movió: depende de la unión del comprobante externo. |
+| **B2b** | hecho | `49d464bc` | 800 → 810 | **No planeado.** B2 encontró que `sumaDeValores` y `rechazoTotales` no tenían spec propio. Se cubrieron con YPF y Pan American reales antes de que B5 apoyara el frente en ellas; el mensaje de `rechazoTotales` pasó al locale argentino. |
+| B3 | hecho | `bd4e2a2f` | 810 → 857 | `PerfilFacturacion`, el array en las tres entidades, `validarPerfilesFacturacion` una sola vez y `PerfilesFacturacionComponent` compartido. |
+| **B3b** | hecho | `a8bcec14` | 857 | **No planeado**, salido de la prueba manual de B3: el editor de perfiles a lo ancho y con el tamaño de letra del formulario. Registró la deuda "Tamaños de letra copiados por componente". |
+| B4 | hecho | `24629c24` | 857 → 869 | La unión `FacturaLiq` con sus tres miembros, `BloqueFiscalFactura`, `tipoOk` y `tratamientoIva`. El escritor siguió produciendo sólo `'qr'`. |
+| **B4b** | hecho | `6658c29f` | 869 → 872 | **No planeado.** B4 notó que faltaba la familia M y destapó que `TIPOS_COMPROBANTE` estaba desviado de la tabla oficial de ARCA: se reconcilió (41 entradas, factura de crédito MiPyME en 201-213, familia 51-55 con descripción doble). |
+| **B5a** | hecho | `5cac3de5` | 872 → 909 | **B5 partido en dos.** La maquinaria con una declaración neutra: `DeclaracionFactura` obligatoria, `importeOk` por invariante (TF-4, más estricto: medio centavo), `cuitOk` contra perfiles y TF-21, `tipoOk`, y TF-6 (`valoresFinancieros.total` = total facturado). Se decidió que vincular no administra `estadoFinanciero` (TF-6) y se registró la deuda de `editarInformeOp`. |
+| **B5b** | hecho | `0305870a` | 909 → 934 | El gesto: el modal declara tipo, perfil y bloque fiscal (`declaracion-factura.util`, `ImpuestosFacturaComponent`), y `agregarPerfilFacturacion` desde la vinculación. Deudas: el editor de líneas duplicado y el alta que pisa un perfil agregado desde Facturación. |
+| B6 | hecho | `9a9ae083` | 934 → 976 | `vincularFacturaManual` y `facturarSinComprobante` sobre el núcleo `vincularComprobante`; `lecturaDelQr`. D9 dejó de ser hipotética con YPF (QR de dos campos). **Adenda dentro del bloque, por corrección del usuario:** los CUIT tipeados se validan por módulo 11, no sólo por formato. Deuda: `jsQR` devuelve un solo código. |
+| B7 | hecho | `4376d958` | 976 → 995 | El comprobante en la cuenta, sus exportaciones y los modales de Finanzas (`comprobanteDeInforme`); `etiquetaComprobante` distingue la carga manual; `rotulosCuit`; el mixin `tipografia-formulario`. Foto recapturada. |
+| **B7b** | hecho | `c4cb46e0` | 995 → 1013 | **No planeado.** Con TF-6, el renglón de emisión del Mayor mostraba base + IVA con fecha anterior a la factura y se movía al vincular y desvincular. `partesDelTotalLiq`: la emisión lleva la base y los impuestos van en su propio renglón a la fecha de la factura (TF-23). Cerró de paso la deuda del orden intradía. |
+| B8 | hecho, sin commit | — | 1013 → 1024 | El generador de circuito: importe por tratamiento con una línea de IVA al 21 %, letra por perfil o `condFiscal`, perfiles de prueba (un cliente con dos razones sociales, un chofer con un segundo perfil monotributista) y los tres orígenes. Su lógica pura en `factura-de-prueba.util`, con spec; la mutación "importe = base" hace caer el caso de la A con `importeOk` falso. Cierre documental. **Arreglo de cierre, en el mismo commit:** el renglón "sin imputar" del Mayor pasó al locale argentino con el helper `pesos` que dejó B7b — tercera aparición del mismo defecto en el frente, después de `rechazoTotales` (B2b) y del renglón "Factura vinculada" (B7b) —; la foto se movió en 15 líneas y en ninguna otra, y la mutación `pesos(m.sinImputar + 1)` hace caer los casos de no regresión del Mayor nombrando el renglón. **La regeneración del circuito en demo la hace el usuario desde `/migracion`.** |
