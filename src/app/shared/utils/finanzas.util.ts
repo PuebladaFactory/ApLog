@@ -68,9 +68,12 @@ export function importesIguales(a: number, b: number): boolean {
  *  deja bajo cero.
  *  Es el ÚNICO rechazo de ese caso: ninguna otra guarda lo cubre. La llaman
  *  los cuatro orquestadores de InformeLiqService que fijan o cambian el
- *  total (crearNuevo, emitirBorrador, editarDatos, editarInformeOp), y
- *  ningún test los recorre: no quitar una llamada creyendo que otra cosa
- *  la cubre. Las réplicas de UI llaman a esta misma función. CF-8 de
+ *  total (crearNuevo, emitirBorrador, editarDatos, editarInformeOp). Un
+ *  solo test recorre una de las cuatro llamadas, la de editarInformeOp
+ *  (informe-liq.service.editar-informe-op.spec.ts); las de crearNuevo,
+ *  emitirBorrador y editarDatos no tienen red: borrarlas no hace fallar
+ *  nada, y no hay que quitar ninguna creyendo que otra cosa la cubre. Las
+ *  réplicas de UI llaman a esta misma función. CF-8 de
  *  `docs/disenos/compensaciones-fuera-de-liquidacion.md`. */
 export function errorTotalLiq(total: number): string | null {
   if (redondear2(total) < -TOLERANCIA_IMPORTE) {

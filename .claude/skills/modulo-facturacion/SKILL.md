@@ -82,8 +82,9 @@ lado de Finanzas (el Mayor fecha el IVA en la factura, TF-23) en la skill `modul
   base + Σ impuestos, a centavos. `valores.total` sigue siendo la base imponible y
   `errorTotalLiq` sigue operando sobre ella. Lo escriben los tres gestos de vincular con
   `recalcularValoresFinancieros` (no pisa lo imputado) y lo devuelve a la base
-  `desvincularFactura`. **No administran `estadoFinanciero`**, a propósito (TF-6): ver la
-  deuda de `editarInformeOp` en CLAUDE.md.
+  `desvincularFactura`. **No administran `estadoFinanciero`**, a propósito (TF-6): quien lo
+  deriva cuando una edición mueve el total de un emitido es la edición misma (ver "Contrato
+  con Finanzas", abajo).
 - **Perfiles de facturación** (`PerfilFacturacion {cuit, razonSocial, condicionIva}`,
   `perfilesFacturacion` en Cliente, Chofer y Proveedor; reglas en
   `validarPerfilesFacturacion`): una entidad puede facturar con más de una razón social. El
@@ -269,7 +270,8 @@ Todas las transiciones de `estado` viven en `InformeLiqService`. Finanzas
 `estadoFinanciero`, nunca `estado`. Todas corren en `commitEnTransaccion`: el informe se relee
 dentro de la transacción y la guarda de estado se evalúa ahí (`leerBorrador`, `leerEmitido`,
 `leerFacturado`). Los tres gestos de vincular además pre-chequean afuera, para no subir un PDF en
-vano. **Excepción: `editarInformeOp`**, ver la tabla de transiciones y la deuda en CLAUDE.md.
+vano. Las dos ediciones también: `editarDatos` y, desde el frente editarInformeOp,
+`editarInformeOp`, que era la excepción (`docs/disenos/editar-informe-op-en-liquidacion.md`).
 
 ```
 (nuevo) ──crearBorrador──► borrador ──eliminarBorrador──► (borrado físico)
@@ -304,7 +306,7 @@ anulado: en el tipo, RESERVADO. Ningún flujo lo escribe.
 | (nuevo) → `emitido` | `emitir` (→ `crearNuevo`) | Ídem | Lo anterior; fecha de emisión inválida, anterior al fin del período o posterior a hoy; total negativo (`errorTotalLiq`) |
 | `borrador` → `emitido` | `emitirBorrador` | 'borrador' y sus InformeOp en 'proforma' apuntando a él | Otro estado; InformeOp inconsistentes; total negativo (`errorTotalLiq`). Sin chequeos de cobrado/ajustado (en borrador son 0 por construcción) |
 | `borrador` → (borrado) | `eliminarBorrador` | 'borrador' | Otro estado; InformeOp inconsistentes; operación inexistente |
-| `borrador`/`emitido` → igual | `editarDatos`, `editarInformeOp` | 'borrador' o 'emitido' | Otro estado; total negativo (`errorTotalLiq`). Recalculan total y saldo sin pisar lo imputado. `editarInformeOp` NO es transaccional (`commitBatch` con lecturas previas) |
+| `borrador`/`emitido` → igual | `editarDatos`, `editarInformeOp` | 'borrador' o 'emitido' | Otro estado; total negativo (`errorTotalLiq`). Recalculan total y saldo sin pisar lo imputado y, en un 'emitido', derivan `estadoFinanciero` (`editarDatos` cuando cambian los ajustes; `editarInformeOp` siempre). Las dos transaccionales. `editarInformeOp` además rechaza una carrera con el editor abierto: el InformeOp salió de la liquidación o pasó a otra, la liquidación se facturó o cambió de estado, la operación o la contraparte cambiaron (skill `modulo-liquidacion`) |
 | `emitido` → `facturado` | `vincularFactura`, `vincularFacturaManual`, `facturarSinComprobante` | 'emitido'; comprobante libre (si tiene clave) | Otro estado; comprobante ya vinculado (`facturasVinculadas`); carga manual inválida. Sin chequeos financieros; las discrepancias no bloquean (D8) |
 | `facturado` → `emitido` | `desvincularFactura` | 'facturado', motivo | `totalCobrado !== 0`; `totalAjustado !== 0` ("anulalos antes de desvincular la factura"); facturado sin `factura` (inconsistencia) |
 | `emitido` → `revertido` | `revertirEmitido` | 'emitido', motivo, InformeOp 'liquidado' apuntando a él | `totalCobrado !== 0`; `totalAjustado !== 0` (**defensiva**, ver abajo); InformeOp inconsistentes |
@@ -357,6 +359,26 @@ transacción) y la única salida de 'facturado' (`desvincularFactura`) exige `to
 0`. Por eso la guarda de `totalAjustado` en `revertirEmitido` es defensiva: está porque, si el
 invariante se rompe, el ajuste queda atrapado (`anular` exige 'facturado' y de 'revertido' no
 sale nada). Ver "El ajuste atrapado" en la skill `modulo-finanzas`.
+
+**Quién escribe `estadoFinanciero` del lado de Liquidación y Facturación.** El invariante es
+que, a partir de 'emitido', `estadoFinanciero` es `estadoFinancieroDe(valoresFinancieros)`:
+
+| Gesto | `estadoFinanciero` |
+|---|---|
+| `crearNuevo` (factory) | Lo deriva al emitir directo; en un borrador nace con el literal `'pendiente'` |
+| `emitirBorrador` | Lo deriva |
+| `editarDatos` | Lo deriva en un 'emitido' cuando cambian los ajustes (lo único que mueve el total) |
+| `editarInformeOp` | Lo deriva en un 'emitido', siempre (frente editarInformeOp, EIL-8) |
+| `revertirEmitido` | Lo deriva sobre los valores post-reversión |
+| `vincularFactura`, `vincularFacturaManual`, `facturarSinComprobante`, `desvincularFactura` | **No lo escriben, a propósito** (TF-6): mueven `valoresFinancieros.total` entre la base y el total facturado, pero con lo imputado en cero el estado que le corresponde al informe no cambia salvo con un total cero |
+
+**Por qué importa que las ediciones lo deriven.** Antes del frente editarInformeOp, editar un
+InformeOp de un emitido movía el total y el saldo sin tocar `estadoFinanciero`. Como vincular
+no lo corrige (tabla de arriba), el estado viejo viajaba intacto hasta 'facturado', que es
+donde Finanzas lo lee: un `'cobrado'` con saldo positivo quedaba fuera de la lista de
+abiertos y no se podía cobrar. Ese era el hueco: ningún gesto entre la edición y la factura
+recalculaba el estado. Cómo pesa un estado desfasado en Finanzas: skill `modulo-finanzas`,
+"`estadoFinanciero` desfasado: dónde pesa".
 
 ## Deuda abierta — Facturación (camino InformeLiqNuevo)
 - ~~Excel/PDF en Emitidos/Facturados/Revertidos + vistas previas~~ —

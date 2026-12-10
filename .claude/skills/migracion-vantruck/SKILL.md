@@ -529,3 +529,32 @@ agregan acá cuando se cierre el frente.
    se decide si los datos se corrigen **antes del corte**; el arreglo del validador (módulo 11
    sólo con el control `dirty`) no los bloquea, pero un CUIT inválido no matchea nunca contra
    un comprobante.
+
+## Checklist — migración a Vantruck: frente editarInformeOp
+
+Diseño y registro: `docs/disenos/editar-informe-op-en-liquidacion.md`. Relevamiento:
+`docs/auditorias/editar-informe-op-en-liquidacion.md`.
+
+1. **No hay nada que deployar por este frente.** No toca `firestore.rules`, índices ni Cloud
+   Functions: `InformeLiqService.editarInformeOp` pasó a `commitEnTransaccion` y escribe
+   `estadoFinanciero`, las dos cosas en el cliente.
+2. **Ningún `InformeLiq` puede entrar a Vantruck sin `estadoFinanciero`, o con uno desfasado**
+   (EIL-9). `informesLiq` es del modelo de `refactor` (`main` liquida con `facturaCliente` /
+   `facturaChofer`), así que en `pf-logistics` esos documentos los va a crear la propia
+   migración, con la apertura de saldos o con lo que se decida para los impagos anteriores al
+   corte ("Hipótesis sin verificar", arriba). La herramienta que los cargue tiene que escribir,
+   en todo 'emitido' o 'facturado', `estadoFinanciero: estadoFinancieroDe(valoresFinancieros)`.
+   El código nuevo **tolera** un documento sin el campo en vez de asumirlo
+   (`estadoFinancieroDe(vf, undefined)` deriva igual, y en un borrador el gesto no lo lee), pero
+   eso sólo corrige el campo cuando un gesto lo vuelve a derivar, y un 'facturado' ya no se
+   edita: sin el campo, o en `'cobrado'` con saldo positivo, no entra en la lista de abiertos
+   de Finanzas y **no se puede cobrar**. Cómo
+   pesa cada desfase: skill `modulo-finanzas`, "`estadoFinanciero` desfasado: dónde pesa".
+3. **Verificación después de la carga:** ningún `informesLiq` en 'emitido' o 'facturado' sin
+   `estadoFinanciero` o con un valor distinto de `estadoFinancieroDe(valoresFinancieros)`. Si al
+   relevar resultara que `pf-logistics` ya tiene documentos en `informesLiq` (no debería), se
+   cuentan con el mismo criterio antes del corte; lo cuenta quien tenga acceso a producción, no
+   una sesión de Claude (producción: nada, ni lecturas).
+4. **La medición en demo que proponía la deuda vieja ya no sirve.** El circuito de demo se
+   limpió y se regeneró el 09/12/2026, así que todo lo que hay en demo lo escribió el código
+   actual: no aporta datos sobre documentos viejos.

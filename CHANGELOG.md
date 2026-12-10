@@ -3027,3 +3027,54 @@ manuales en demo por bloque.
 saldo; el alta de una entidad pisa un perfil agregado desde Facturación; dos validadores de
 CUIT con el mismo nombre; `jsQR` lee un solo código por imagen; el editor de líneas de impuesto
 existe dos veces.
+
+## Frente editarInformeOp en transacción (Diciembre 2026)
+
+`efd32999`–`c2e4fa4c` más B7 (el cierre documental). Una sola entrada para todo el frente, con
+el criterio del cierre en lote. Diseño, decisiones EIL-1 a EIL-12 y registro por bloque:
+`docs/disenos/editar-informe-op-en-liquidacion.md`; relevamiento:
+`docs/auditorias/editar-informe-op-en-liquidacion.md`. Salda la deuda "`editarInformeOp`: la
+migración a transacción que quedó sin terminar", que había dejado el frente tipos de factura.
+
+El gesto es editar un InformeOp que está dentro de una liquidación en `'borrador'` o
+`'emitido'` (`InformeLiqService.editarInformeOp`). Era el último de su familia que escribía
+desde una lectura previa con `commitBatch`, con dos síntomas: una factura con IVA vinculada con
+el editor abierto perdía el IVA del saldo, y `estadoFinanciero` no se actualizaba al mover el
+total.
+
+- **El gesto es transaccional, con cinco guardas sobre lo releído** (B3b): el InformeOp sigue
+  en la liquidación (G1), sigue apuntando a la misma (G2, guarda nueva), la liquidación sigue en
+  `'borrador'`/`'emitido'` (G3), la operación no cambió (G4) y la contraparte sigue en el estado
+  de su modo de escritura (G5), en ese orden. **Siete mensajes propios**, con "no se guardó
+  nada" y una rama para la liquidación que se facturó, que dice cómo salir. Un rechazo no lanza:
+  vuelve con su texto y pasa una vez por `registrarError`. El caller recarga el detalle también
+  después de un rechazo (B4).
+- **`estadoFinanciero` derivado sólo a partir de `'emitido'`** (EIL-8): en un emitido, con los
+  mismos dos argumentos que `editarDatos`; en un borrador no se escribe, porque ahí es un literal
+  que deriva `emitirBorrador`. Un documento sin el campo se tolera (EIL-9).
+- **Los campos de la máquina de estados, del releído** (B2, EIL-5):
+  `CAMPOS_DEL_INFORME_OP_TOMADOS_DEL_DOCUMENTO` (`estado`, `idInfLiq`,
+  `bloqueadoPorContraparte`) y `tomarDelInformeReleido`, en `cierre-op.util.ts`. Sin esto, un
+  borrador emitido con el editor abierto dejaba su InformeOp en `'proforma'` y la liquidación
+  no se podía revertir.
+- **La regla de la contraparte, compartida** (B1): `syncEsperadoContraparte` y
+  `mensajeContraparteCambio` salen de `InformeOpService.rechazoEdicion` a `cierre-op.util.ts`, y
+  los dos gestos de edición la llaman. El texto no cambió ni un carácter.
+- **Un doble en memoria que no finge los `increment`** (B3a): el de
+  `informe-liq.service.editar-informe-op.spec.ts`, validado con sus propios casos antes de
+  juzgar nada. Detecta el `FieldValue` antes de clonar, no lo aplica, lo anota y lanza donde
+  Firestore lanzaría; B3a midió que `structuredClone(increment(5))` no lanza y devuelve un objeto
+  plano con el operando en una propiedad minificada.
+- **`InformeLiqService` ya no usa `commitBatch` en ningún lado.**
+
+**Verificación.** Por bloque: `tsc` app y spec en 0, `test:ci` y `build:demo` en verde;
+mutaciones restauradas con `cp` y la suite en verde entre una y otra. B5 barrió el gesto con 15
+mutaciones: mordieron todas salvo una equivalente por construcción, y el barrido agregó el caso
+en que G1 es la única red. Suite: 1024 → 1071. Las tres pruebas manuales de §4.3 (la carrera de
+la factura con IVA, el `estadoFinanciero` en las dos direcciones y emitir con el editor abierto)
+pasaron en demo el 10/12/2026.
+
+**Deuda nueva** (CLAUDE.md → "Deuda abierta"): los dobles en memoria anteriores al frente tratan
+mal los `increment`; `InformeOpNuevo` no tiene chequeo de clasificación de campos. La deuda de
+`observacionInforme` sigue abierta, con su alcance acotado en este caller. Corregido de paso: la
+nota de que ningún spec recorre los orquestadores de `errorTotalLiq` (hoy uno de cuatro).

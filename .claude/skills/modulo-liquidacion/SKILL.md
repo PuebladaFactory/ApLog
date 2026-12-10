@@ -75,14 +75,48 @@ Ediciones:
 - `editarDatos(id, CambiosDatosLiq)` (descuentos/observaciones/columnas,
   borrador o emitido): recalcula `descuentoTotal`/`total`/`valoresFinancieros`
   sin pisar `totalCobrado`.
-- `editarInformeOp(resultado)`: toma `InformeOpService.armarEscriturasEdicion`
-  SIN commitear, recalcula por delta el InformeLiq propio y hace un solo
-  `commitBatch`. El `totalContraParte` del InformeLiq de la **contraparte** lo
-  arma el armador (frente vigencia de tarifas, bloque 2): `increment` del delta,
-  con el monto espejo de la contraparte **leído al guardar**
-  (`InformeOpService.conContraparteReleida`), y un EDITAR sin diff con el delta
-  en el texto. No es transaccional: la ventana de carrera es la del editor
-  abierto. La operación se escribe parcial (`CAMPOS_DE_LA_EDICION_DE_INFORME_OP`).
+- `editarInformeOp(resultado)`: editar un InformeOp que está dentro de una
+  liquidación ('proforma' en un borrador, 'liquidado' en un emitido). **Es
+  transaccional** (`commitEnTransaccion`; frente editarInformeOp, diseño y
+  registro en `docs/disenos/editar-informe-op-en-liquidacion.md`, decisiones
+  EIL-1 a EIL-12):
+  - **Relee cuatro documentos:** el InformeOp editado, el InformeLiq, la
+    operación y la contraparte. **La liquidación se lee con el `idInfLiq` de
+    la copia del editor**, que es la que el detalle mostraba, no con el del
+    releído: con ése, la guarda G2 sería una tautología.
+  - **Cinco guardas sobre lo releído, en este orden**, todas en
+    `rechazoEdicionEnLiquidacion`: **G1** el InformeOp existe y sigue en
+    'proforma'/'liquidado'; **G2** sigue apuntando a la misma liquidación que
+    la copia; **G3** la liquidación existe y sigue en 'borrador'/'emitido', con
+    rama propia si se facturó, que manda a desvincular la factura; **G4** la
+    operación existe y no cambió en `CAMPOS_DE_LA_EDICION`
+    (`mensajeOperacionCambio`); **G5** la contraparte sigue en el estado que
+    corresponde a su modo de escritura (`syncEsperadoContraparte` y
+    `mensajeContraparteCambio`, en `cierre-op.util.ts`, compartidos con
+    `InformeOpService.editar`). Después, `errorTotalLiq` sobre el total
+    recalculado. Un rechazo no lanza: vuelve como `Resultado` con su texto
+    (los literales están en EIL-7), sin escribir nada, y pasa una vez por
+    `registrarError`.
+  - **Escribe con `InformeOpService.armarEscriturasEdicion`** (política
+    `'porPieza'`) y le pasa **siempre `anteriores`** con lo releído (EIL-3). El
+    tipo lo deja opcional, pero sin él `agregarAlBatch` lee con `getById`,
+    fuera de la transacción, y nada avisa.
+  - **`estado`, `idInfLiq` y `bloqueadoPorContraparte`** de los dos InformeOp
+    se toman del releído (`tomarDelInformeReleido`, EIL-5): el armador los
+    reescribe enteros y la copia del editor puede tenerlos viejos. Sin esto, un
+    borrador emitido con el editor abierto dejaba su InformeOp en 'proforma'.
+  - **El InformeLiq propio se recalcula por valor absoluto sobre el releído:**
+    el delta es editado − InformeOp **releído**, no la copia. El
+    `totalContraParte` del InformeLiq de la **contraparte**, que no se relee,
+    sigue yendo por `increment` (lo arma el armador; frente vigencia de
+    tarifas, bloque 2).
+  - **`estadoFinanciero` se deriva sólo con la liquidación en 'emitido'**
+    (`estadoFinancieroDe(vf, liq.estadoFinanciero)`, EIL-8), igual que
+    `editarDatos`. En 'borrador' no se escribe: ahí es un literal y lo deriva
+    `emitirBorrador`. Un documento sin el campo no se rechaza (EIL-9).
+  - El caller (`InformeLiqNuevoDetalleComponent.editarInformeOp`) recarga el
+    detalle **también después de un rechazo** (EIL-11).
+  - La operación se escribe parcial (`CAMPOS_DE_LA_EDICION_DE_INFORME_OP`).
 - **Total negativo: `errorTotalLiq`** (`shared/utils/finanzas.util.ts`) es
   el **único** rechazo de una liquidación con `total` negativo (un ajuste
   negativo mayor que el servicio). La llaman los cuatro orquestadores que
@@ -91,14 +125,18 @@ Ediciones:
   misma función (getter `errorTotal` de `LiquidacionNuevaComponent`, que
   muestra el mensaje e impide confirmar, y el de
   `InformeLiqNuevoDetalleComponent`, que lo muestra e impide guardar). Ni `validarDatos` ni `recalcularTotal`
-  rechazan un total negativo por otra vía. **Ningún test recorre esos cuatro
-  orquestadores**: `finanzas.util.spec.ts` prueba la función, pero si una de
-  las cuatro llamadas se borra o queda mal puesta no falla nada.
-  `InformeLiqService` y su factory no tienen ningún spec (armarle un arnés es
-  trabajo propio: escriben con `commitEnTransaccion`). Al tocar un
+  rechazan un total negativo por otra vía. **Un test recorre una sola de las
+  cuatro llamadas**, la de `editarInformeOp`
+  (`informe-liq.service.editar-informe-op.spec.ts`, caso "errorTotalLiq: un
+  total negativo rechaza sin escribir, con su texto"). **Las de `crearNuevo`,
+  `emitirBorrador` y `editarDatos` siguen sin red:** `finanzas.util.spec.ts`
+  prueba la función, pero si una de esas tres llamadas se borra o queda mal
+  puesta no falla nada. `InformeLiqService` tiene dos specs, ninguno sobre
+  esos tres caminos (`informe-liq.service.spec.ts`, vincular y desvincular;
+  el de `editarInformeOp`), y su factory no tiene ninguno. Al tocar un
   orquestador, contar que `errorTotalLiq` siga apareciendo cuatro veces en
   `informe-liq.service.ts` y probar a mano en demo un ajuste negativo mayor
-  que el total por cada camino.
+  que el total por cada uno de los tres caminos sin red.
 - Ruteo de UI: un InformeOp 'activo' se edita en InformeOpListado
   (`InformeOpService.editar`: transaccional, relee la operación y los dos
   InformeOp, rechaza una edición concurrente —"La operación N cambió desde que la
@@ -118,8 +156,11 @@ misma firma set/update/delete). Reglas:
   escrituras se aplican recién cuando `armar` termina: lecturas antes que
   escrituras por construcción.
 - Sin chunking (rompe la atomicidad); límite 500 escrituras.
-- Transacción para crear/emitir/eliminar (leen fresco, verifican estados,
-  reservan número). `commitBatch` para ediciones (el caller ya leyó).
+- Todo `InformeLiqService` escribe con `commitEnTransaccion`: crear, emitir,
+  eliminar, revertir, vincular y desvincular, y también las dos ediciones
+  (leen fresco, verifican estados, reservan número). **Ya no usa
+  `commitBatch` en ningún lado:** la última edición que lo hacía,
+  `editarInformeOp`, pasó a transacción en el frente editarInformeOp.
   `lockLiquidacion` no se usa en el camino nuevo.
 Helpers síncronos en el servicio dueño, divididos por mecanismo:
 `agregarEscrituraInformeLiqCompleto` / `Parcial` / `agregarEliminacionInformeLiq`,

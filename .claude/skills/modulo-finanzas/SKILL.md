@@ -48,6 +48,44 @@ diseño) la retiró el frente compensaciones fuera de las liquidaciones
   Mayor (base a la emisión, impuestos a la factura) están en "Consultas y
   pantallas", cuenta de la entidad. Vincular y desvincular **no** escriben
   `estadoFinanciero` (TF-6, decidido en B5a).
+- **`estadoFinanciero` desfasado: dónde pesa.** Invariante: a partir de
+  'emitido', `estadoFinanciero` es `estadoFinancieroDe(valoresFinancieros)`
+  (quién lo escribe del lado de Liquidación y Facturación: skill
+  `modulo-facturacion`, "Contrato con Finanzas"). Si se desfasa, **no se nota
+  mientras el informe está 'emitido' y empieza a pesar cuando pasa a
+  'facturado'**, por cómo están armadas las dos lecturas que deciden:
+  - `FinanzasConsultaService.observarInformesAbiertos` junta los 'emitido'
+    **sin filtro de `estadoFinanciero`** con los 'facturado' filtrados por
+    `estadoFinanciero in ['pendiente', 'parcial']`. Esa segunda mitad es la
+    única consulta que usa el índice `informesLiq (estado, estadoFinanciero)`,
+    y el campo no tiene otro lector que decida algo (ni `firestore.rules` ni
+    `functions/src` lo leen).
+  - `documentosAbiertosDe` (`documentos-imputables.util`), que arma la lista de
+    los modales, se queda con los 'facturado' **y** con `saldo > 0`. Un
+    informe con saldo 0 no llega a imputarse aunque esté en la lista de
+    abiertos.
+
+  Las consecuencias, un caso por desfase:
+  - **`'cobrado'` con saldo positivo (el caso grave):** facturado, queda fuera
+    de `observarInformesAbiertos`, así que **no aparece para cobrar ni para
+    imputar un saldo**: Registrar cobro/pago e Imputar saldo listan desde esa
+    consulta. Lo único que todavía lo alcanza es el ajuste desde la cuenta de
+    la entidad (`RegistrarAjusteComponent` recibe los informes de
+    `observarCuentaEntidad`, que no filtra por `estadoFinanciero`), y
+    `registrarAjuste` deriva el estado de nuevo. Es una salida de casualidad,
+    no un camino: cobrarla exige registrar un ajuste que no ocurrió, o
+    desvincular la factura, mover el total con una edición y volver a
+    vincular.
+  - **`'pendiente'` con saldo 0 (el fantasma):** aparece en la lista de
+    abiertos pero `documentosAbiertosDe` lo descarta, así que no llega a los
+    modales. Ensucia la lista, no rompe nada.
+
+  El desfase que dejaba la app lo producía `InformeLiqService.editarInformeOp`
+  al editar un InformeOp de un emitido, y lo cerró el frente editarInformeOp
+  (`docs/disenos/editar-informe-op-en-liquidacion.md`). **Una versión anterior
+  de la deuda en CLAUDE.md lo describía mal:** decía que el informe "no entra
+  en `observarInformesAbiertos` y no se puede cobrar" sin aclarar que eso
+  recién pasa en 'facturado'; un emitido entra siempre.
 - `movimientosFin` (`interfaces/movimiento-fin.ts`): `tipo` cobro | pago |
   ajuste, número `RC-000001` / `OPG-000001` / `AJ-000001`
   (`NumeradorService.leerProximoNumeroMovimientoFin`, dentro de la
