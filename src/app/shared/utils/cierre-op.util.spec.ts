@@ -5,9 +5,10 @@ import {
   CAMPOS_TOMADOS_DEL_DOCUMENTO, MENSAJE_SIN_VALORES, camposNumericosInvalidos, camposQueDifieren,
   avisosDeCierre, contarPorMotivo, marcaHeredadaSePierde, marcaResultante, mensajeInformeOpExistente,
   mensajeContraparteCambio, mensajeOperacionCambio, rechazoRecalculo, RechazoCierre, syncEsperadoContraparte,
-  tomarDelDocumento, valoresNoFinitos,
+  tomarDelDocumento, tomarDelInformeReleido, valoresNoFinitos,
 } from './cierre-op.util';
 import { InformeOpNuevo } from 'src/app/interfaces/informe-op-nuevo';
+import { ConId } from 'src/app/interfaces/conId';
 
 /** Lo que hace rechazoCierre en 1.1: recalcular sobre un clon y comparar. */
 function recalcularYComparar(recibida: Operacion, valores = motor()): RechazoCierre | null {
@@ -538,6 +539,76 @@ describe('cierre-op.util', () => {
 
     it('el texto del pre-chequeo de InformeOp es el de siempre', () => {
       expect(mensajeInformeOpExistente('abc')).toBe('Ya existe un InformeOp para la operación abc.');
+    });
+  });
+
+  describe('tomarDelInformeReleido (EIL-5: los campos del InformeOp que no son del editor)', () => {
+    const ENTIDAD = { id: 'cl1' } as InformeOpNuevo['entidad'];
+    const informe = (cambios: Partial<ConId<InformeOpNuevo>> = {}): ConId<InformeOpNuevo> => ({
+      id: 'infCl', idInfOp: 'infCl', idOperacion: 'op1', tipo: 'cliente', entidad: ENTIDAD, fecha: '2026-12-01',
+      valores: { tarifaBase: 100, acompaniante: 0, kmMonto: 0, adExtra: 0, total: 100 } as InformeOpNuevo['valores'],
+      datosOperacion: { km: 10 } as InformeOpNuevo['datosOperacion'],
+      estado: 'proforma', bloqueadoPorContraparte: false,
+      contraParte: { idInfOp: 'infCh', monto: 80, entidad: ENTIDAD }, idInfLiq: 'liq1',
+      observacionInforme: 'nota de la copia',
+      ...cambios,
+    });
+
+    it('los tres campos salen del releído aunque la copia traiga otros valores', () => {
+      const copia = informe({ estado: 'proforma', idInfLiq: 'liqVieja', bloqueadoPorContraparte: false });
+      const releido = informe({ estado: 'liquidado', idInfLiq: 'liq1', bloqueadoPorContraparte: true });
+      const r = tomarDelInformeReleido(copia, releido);
+      expect(r.estado).toBe('liquidado');
+      expect(r.idInfLiq).toBe('liq1');
+      expect(r.bloqueadoPorContraparte).toBeTrue();
+    });
+
+    it('lo que el editor posee sobrevive: valores, datosOperacion, observacionInforme y contraParte.monto', () => {
+      const copia = informe({
+        valores: { tarifaBase: 150, acompaniante: 5, kmMonto: 20, adExtra: 0, total: 175 } as InformeOpNuevo['valores'],
+        datosOperacion: { km: 42 } as InformeOpNuevo['datosOperacion'],
+        observacionInforme: 'editada',
+        contraParte: { idInfOp: 'infCh', monto: 90, entidad: ENTIDAD },
+      });
+      const releido = informe({ estado: 'liquidado' });
+      const r = tomarDelInformeReleido(copia, releido);
+      expect(r.valores).toEqual(copia.valores);
+      expect(r.datosOperacion).toEqual(copia.datosOperacion);
+      expect(r.observacionInforme).toBe('editada');
+      expect(r.contraParte.monto).toBe(90);
+      expect(r.idInfOp).toBe('infCl');
+    });
+
+    it('no muta ninguna de las dos entradas', () => {
+      const copia = informe({ estado: 'proforma', bloqueadoPorContraparte: false });
+      const releido = informe({ estado: 'liquidado', bloqueadoPorContraparte: true, observacionInforme: 'del doc' });
+      const copiaAntes = structuredClone(copia);
+      const releidoAntes = structuredClone(releido);
+      const r = tomarDelInformeReleido(copia, releido);
+      expect(copia).toEqual(copiaAntes);
+      expect(releido).toEqual(releidoAntes);
+      expect(r).not.toBe(copia);
+    });
+
+    it("la contraparte en sync 'completo' (un InformeOp completo, activo) pasa por la misma función", () => {
+      const copiaContra = informe({
+        id: 'infCh', idInfOp: 'infCh', tipo: 'chofer', estado: 'activo', idInfLiq: null,
+        bloqueadoPorContraparte: true, contraParte: { idInfOp: 'infCl', monto: 175, entidad: ENTIDAD },
+      });
+      const releidoContra = informe({
+        id: 'infCh', idInfOp: 'infCh', tipo: 'chofer', estado: 'activo', idInfLiq: null,
+        bloqueadoPorContraparte: false, contraParte: { idInfOp: 'infCl', monto: 100, entidad: ENTIDAD },
+      });
+      const r = tomarDelInformeReleido(copiaContra, releidoContra);
+      expect(r.bloqueadoPorContraparte).toBeFalse();
+      expect(r.estado).toBe('activo');
+      expect(r.idInfLiq).toBeNull();
+      expect(r.contraParte.monto).toBe(175);
+    });
+
+    it("copia 'proforma' y releído 'liquidado' (borrador emitido con el editor abierto) devuelve 'liquidado'", () => {
+      const r = tomarDelInformeReleido(informe({ estado: 'proforma' }), informe({ estado: 'liquidado' }));
+      expect(r.estado).toBe('liquidado');
     });
   });
 

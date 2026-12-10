@@ -155,6 +155,68 @@ export function camposEdicionDeInformeOp(op: Operacion): Partial<Pick<Operacion,
   return camposDe(op, CAMPOS_DE_LA_EDICION_DE_INFORME_OP);
 }
 
+/** Campos del InformeOp que la edición desde una liquidación
+ *  (InformeLiqService.editarInformeOp) NO posee: los toma del documento
+ *  releído en la transacción, no de la copia del editor
+ *  (docs/disenos/editar-informe-op-en-liquidacion.md, EIL-5).
+ *
+ *  **Por qué estos tres.** Son de la máquina de estados de la liquidación
+ *  (los escriben crearNuevo, emitirBorrador, eliminarBorrador y
+ *  revertirEmitido), no del editor. El editor edita km, acompañantes,
+ *  observaciones y los valores.
+ *
+ *  **Qué pasa sin esto.** armarEscriturasEdicion escribe el InformeOp con
+ *  agregarEscrituraInformeOpCompleto, que es modo 'reemplazar' y sólo saca
+ *  id/idInfOp: todo lo demás sale de la copia del editor. En
+ *  InformeOpService.editar eso es inofensivo, porque sus guardas R4a–c
+ *  (activo, sin idInfLiq, sin bloqueo) garantizan que estos tres campos de la
+ *  copia coinciden con el documento. En editarInformeOp esas guardas no se
+ *  portan (EIL-4: rechazarían todos los casos) y nada ocupa su lugar. Dos
+ *  daños concretos, los dos con el editor abierto, que es una ventana de
+ *  minutos:
+ *   - Emitir el borrador devuelve el InformeOp a 'proforma' dentro de una
+ *     liquidación 'emitido'. Desde ahí validarInformesDelEmitido lanza, y
+ *     revertirEmitido —el único camino de vuelta desde 'emitido'— queda
+ *     cerrado para siempre.
+ *   - bloqueadoPorContraparte se pisa en las dos direcciones: o se apaga y se
+ *     rompe la regla de bloqueo de proformas, o se vuelve a prender y el
+ *     informe queda bloqueado sin nadie que lo desbloquee.
+ *
+ *  **No hay chequeo de omisión**, a diferencia de CamposSinClasificar para
+ *  Operacion: un campo nuevo de InformeOpNuevo que sea de la máquina de
+ *  estados y no entre en esta lista se va a escribir igual desde la copia. El
+ *  `satisfies` sólo ataja un nombre mal escrito. Clasificar todo
+ *  InformeOpNuevo es el trabajo de pasar el InformeOp a escritura parcial,
+ *  que es la deuda de observacionInforme (CLAUDE.md) y queda fuera de
+ *  alcance.
+ *
+ *  **No se generaliza a InformeOpService.editar:** ahí R4a–c ya fijan estos
+ *  tres campos iguales al documento, así que sería un no-op, y unificarlo
+ *  borraría la razón por la que existe acá. */
+export const CAMPOS_DEL_INFORME_OP_TOMADOS_DEL_DOCUMENTO = [
+  'estado',
+  'idInfLiq',
+  'bloqueadoPorContraparte',
+] as const satisfies readonly (keyof InformeOpNuevo)[];
+
+/** La copia del editor con los CAMPOS_DEL_INFORME_OP_TOMADOS_DEL_DOCUMENTO
+ *  del releído. No muta ninguna de las dos entradas. `releido` es no nulo a
+ *  propósito: cuando corre, la guarda del documento inexistente (G1) ya
+ *  rechazó. Un campo ausente en el releído queda ausente (Firestore rechaza
+ *  undefined), como en tomarDelDocumento. Sirve igual para la contraparte en
+ *  sync 'completo', que también es un InformeOp completo. */
+export function tomarDelInformeReleido<T extends InformeOpNuevo>(copia: T, releido: InformeOpNuevo): T {
+  const resultado: T = { ...copia };
+  CAMPOS_DEL_INFORME_OP_TOMADOS_DEL_DOCUMENTO.forEach(campo => {
+    if (releido[campo] === undefined) {
+      delete (resultado as Partial<InformeOpNuevo>)[campo];
+    } else {
+      (resultado as InformeOpNuevo)[campo] = releido[campo] as never;
+    }
+  });
+  return resultado;
+}
+
 /** Campos de la Operación que escribe el recálculo por vigencia sobre una
  *  ABIERTA (OperacionService.recalcularPorVigencia, frente vigencia de
  *  tarifas, bloque 3): escritura parcial, sólo estos. Las dos referencias
