@@ -130,11 +130,13 @@ describe('InformeLiqService — vincular y desvincular factura (B5a, B6)', () =>
     expect(base['facturasVinculadas']).toEqual({});
   });
 
-  // Ninguno de los dos gestos administra estadoFinanciero. Para que el caso
-  // afirme la NO-escritura y no un valor, el informe arranca con un estado que
-  // estadoFinancieroDe no daría para su vf ('cobrado' con saldo positivo: el
-  // estado viejo que deja editarInformeOp, deuda en CLAUDE.md). Si vincular o
-  // desvincular lo recalcularan, pasaría a 'pendiente'.
+  // Ninguno de los dos gestos administra estadoFinanciero, a propósito (TF-6):
+  // lo derivan las ediciones de un emitido (editarInformeOp, EIL-8). Este caso
+  // está para que vincular no empiece a escribirlo. Para que afirme la
+  // NO-escritura y no un valor, el informe arranca con un estado que
+  // estadoFinancieroDe no daría para su vf ('cobrado' con saldo positivo, un
+  // dato sembrado a mano). Si vincular o desvincular lo recalcularan, pasaría
+  // a 'pendiente'.
   it('vincular y desvincular dejan estadoFinanciero igual que antes del gesto (no lo escriben)', async () => {
     emitido('L1');
     base['informesLiq']['L1']['estadoFinanciero'] = 'cobrado';

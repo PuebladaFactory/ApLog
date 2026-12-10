@@ -783,9 +783,10 @@ export class InformeLiqService {
         const factura = p.armarFactura(liq, vinculadaPor, fechaVinculacion);
         // TF-6: valoresFinancieros.total pasa a ser el total facturado (base +
         // Σ impuestos), sin pisar lo imputado; valores.total sigue siendo la base.
-        // estadoFinanciero no se escribe: este gesto no lo administra (con el
-        // bloque vacío el vf es el de la emisión; su desincronización conocida
-        // viene de editarInformeOp y se arregla ahí — deuda en CLAUDE.md).
+        // estadoFinanciero no se escribe, a propósito: vincular y desvincular no
+        // lo administran (B5a del frente tipos de factura lo sacó de acá). Lo
+        // derivan los gestos que mueven el total de un emitido: editarDatos y
+        // editarInformeOp (EIL-8 de docs/disenos/editar-informe-op-en-liquidacion.md).
         const vf = this.factory.recalcularValoresFinancieros(liq.valoresFinancieros, totalFacturado(factura.fiscal));
 
         this.agregarEscrituraInformeLiqParcial(escrituras, idInfLiq, {
