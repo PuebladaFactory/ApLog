@@ -344,9 +344,9 @@ export class InformeOpService {
   /** El resultado con el idInfLiq y el contraParte.monto de la contraparte
    *  tomados de una lectura hecha AL GUARDAR, no de la que hizo el editor al
    *  abrirse: el delta del totalContraParte es un increment, y un montoPrevio
-   *  viejo lo dejaría mal para siempre. Lo usan editar (con la relectura de
-   *  su transacción) y InformeLiqService.editarInformeOp (con una lectura al
-   *  guardar). Sin contraparte en el resultado, no cambia nada; sin la
+   *  viejo lo dejaría mal para siempre. Lo usan editar e
+   *  InformeLiqService.editarInformeOp, los dos con la relectura de su
+   *  transacción. Sin contraparte en el resultado, no cambia nada; sin la
    *  lectura (no existe), queda sin InformeLiq: no hay delta que escribir. */
   conContraparteReleida(
     resultado: ResultadoEdicionInformeOp,

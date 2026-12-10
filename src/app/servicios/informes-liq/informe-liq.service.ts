@@ -26,6 +26,10 @@ import { errorTotalLiq, estadoFinancieroDe } from 'src/app/shared/utils/finanzas
 import { esFechaNegocio } from 'src/app/shared/utils/fecha.util';
 import { ResultadoEdicionInformeOp } from 'src/app/interfaces/edicion-informe-op';
 import { InformeLiqFactoryService } from './informe-liq-factory.service';
+import {
+  CAMPOS_DE_LA_EDICION, camposQueDifieren, etiquetaOp, mensajeContraparteCambio, mensajeOperacionCambio,
+  syncEsperadoContraparte, tomarDelInformeReleido,
+} from 'src/app/shared/utils/cierre-op.util';
 
 /** Lo que manda la UI para crear un InformeLiqNuevo (borrador o emitido).
  *  Solo ids de InformeOp: los datos se releen frescos dentro de la
@@ -355,18 +359,31 @@ export class InformeLiqService {
   }
 
   /** Edita un InformeOp que está DENTRO de un InformeLiq ('proforma' o
-   *  'liquidado'). Reutiliza InformeOpService.armarEscriturasEdicion (misma
-   *  lógica que editar: Operación, InformeOp, contraparte, logs, resúmenes, y
-   *  el delta del valores.totalContraParte del InformeLiq de la contraparte
-   *  cuando está en 'proforma'/'liquidado' — desde el frente vigencia de
-   *  tarifas, bloque 2 (d), lo arma el armador, con increment) y suma, en el
-   *  MISMO commitBatch, el InformeLiq propio: delta de los 4 totales base
-   *  (valores viejos del InformeOp releídos vs. valores editados) + delta de
-   *  totalContraParte (si cambió el contraParte.monto propio, caso
-   *  contraparte 'activo'), total recalculado con sus descuentos,
-   *  valoresFinancieros.
-   *  Lecturas previas no transaccionales (la ventana de carrera es la del
-   *  editor abierto). */
+   *  'liquidado'), en una transacción
+   *  (docs/disenos/editar-informe-op-en-liquidacion.md, §3).
+   *
+   *  Relee cuatro documentos (EIL-2): el InformeOp editado, el InformeLiq —con
+   *  el idInfLiq de la COPIA del editor, que es la liquidación que el detalle
+   *  mostraba; con el del releído, G2 sería una tautología—, la Operación y la
+   *  contraparte. Decide con rechazoEdicionEnLiquidacion sobre lo releído
+   *  (EIL-4); un rechazo vuelve como Resultado con el texto tal cual, sin
+   *  escribir nada.
+   *
+   *  Escribe con InformeOpService.armarEscriturasEdicion (Operación parcial,
+   *  InformeOp, contraparte, logs por pieza, resúmenes, comisiones y el
+   *  increment del totalContraParte del InformeLiq de la contraparte), con:
+   *   - `anteriores` releídos, siempre (EIL-3): sin ellos agregarAlBatch lee
+   *     con getById, fuera de la transacción, sin que nada avise;
+   *   - estado, idInfLiq y bloqueadoPorContraparte de los dos InformeOp
+   *     tomados del releído (EIL-5, tomarDelInformeReleido): el armador los
+   *     escribe enteros, y la copia del editor puede tenerlos viejos.
+   *  Y suma el InformeLiq propio por valor ABSOLUTO sobre el releído (EIL-10):
+   *  los cuatro totales base y el totalContraParte propio más el delta
+   *  editado − InformeOp releído, el total con sus descuentos y
+   *  valoresFinancieros sin pisar lo imputado; con la liquidación 'emitido',
+   *  también estadoFinanciero (EIL-8: en borrador es un literal, lo deriva
+   *  emitirBorrador). Todo rechazo pasa por registrarError, una vez, afuera
+   *  de la transacción (adentro dejaría una entrada por reintento). */
   async editarInformeOp(
     resultado: ResultadoEdicionInformeOp,
     msj: string = 'Edición de InformeOp en liquidación',
@@ -375,74 +392,95 @@ export class InformeLiqService {
     const idInfOp = editado.idInfOp;
 
     try {
-      // — Lecturas (estado previo a la edición) —
-      const previo = await this.informeOpServ.obtenerPorId(idInfOp);
-      if (!previo) return { exito: false, mensaje: `No existe el informe ${idInfOp}.` };
-      if ((previo.estado !== 'proforma' && previo.estado !== 'liquidado') || !previo.idInfLiq) {
-        return {
-          exito: false,
-          mensaje: `El informe ${idInfOp} no está dentro de una liquidación (estado '${previo.estado}'). Editalo desde el listado de informes.`,
+      const rechazo = await this.db.commitEnTransaccion<string | null>(async (tx) => {
+        // — Lecturas (EIL-2), todas en la transacción —
+        const infActual = await this.informeOpServ.leerEnTransaccion(tx, idInfOp);
+        const idLiqAncla = editado.idInfLiq;
+        const liqLeida = idLiqAncla
+          ? await this.db.leerEnTransaccion<InformeLiqNuevo>(tx, this.COLECCION, idLiqAncla)
+          : null;
+        const liq: ConId<InformeLiqNuevo> | null = liqLeida && idLiqAncla
+          ? { ...liqLeida, id: idLiqAncla, idInfLiq: idLiqAncla }
+          : null;
+        const idOperacion = resultado.operacionVieja.idOperacion;
+        const opLeida = await this.db.leerEnTransaccion<Operacion>(tx, 'operaciones', idOperacion);
+        const actual: Operacion | null = opLeida ? { ...opLeida, idOperacion } : null;
+        const idContra = editado.contraParte?.idInfOp;
+        const contraActual = idContra ? await this.informeOpServ.leerEnTransaccion(tx, idContra) : null;
+        // — fin de lecturas —
+
+        const motivo = this.rechazoEdicionEnLiquidacion(resultado, infActual, liq, actual, contraActual);
+        if (motivo) return { escrituras: [], resultado: motivo };
+        // Después de las guardas, los tres existen.
+        const infRel = infActual!;
+        const liqRel = liq!;
+        const opRel = actual!;
+
+        // EIL-5: lo que el editor no posee, del releído. La contraparte en
+        // 'completo' también se escribe entera; en 'soloMonto', sólo su monto
+        // y el delta del InformeLiq de la contraparte (conContraparteReleida).
+        const contraparte = resultado.contraparte;
+        const conReleidos: ResultadoEdicionInformeOp = {
+          ...resultado,
+          informeEditado: tomarDelInformeReleido(editado, infRel),
+          contraparte: contraparte?.sync === 'completo' && contraActual
+            ? { ...contraparte, informe: tomarDelInformeReleido(contraparte.informe as ConId<InformeOpNuevo>, contraActual) }
+            : contraparte,
         };
-      }
-      const liq = await this.obtenerPorId(previo.idInfLiq);
-      if (!liq) return { exito: false, mensaje: `No existe el informe de liquidación ${previo.idInfLiq}.` };
-      if (liq.estado !== 'borrador' && liq.estado !== 'emitido') {
-        return { exito: false, mensaje: `El informe de liquidación está en estado '${liq.estado}' y no se puede editar.` };
-      }
+        const escrituras = await this.informeOpServ.armarEscriturasEdicion(
+          contraparte?.sync === 'soloMonto' ? this.informeOpServ.conContraparteReleida(conReleidos, contraActual) : conReleidos,
+          msj, 'porPieza',
+          { operacion: opRel, informeEditado: infRel, contraparte: contraActual },
+        );
 
-      // El monto espejo vigente de la contraparte, leído AL GUARDAR y no el que
-      // vio el editor al abrirse: el armador corrige el totalContraParte de su
-      // InformeLiq con un increment, que con un monto viejo quedaría mal para
-      // siempre (frente vigencia de tarifas, bloque 2 (d)).
-      const contraReleida = resultado.contraparte?.sync === 'soloMonto'
-        ? await this.informeOpServ.obtenerPorId(resultado.contraparte.idInfOp)
-        : null;
+        // — InformeLiq propio: absoluto sobre el releído (EIL-10) —
+        const d = {
+          tarifaBase: (editado.valores.tarifaBase ?? 0) - (infRel.valores.tarifaBase ?? 0),
+          acompaniante: (editado.valores.acompaniante ?? 0) - (infRel.valores.acompaniante ?? 0),
+          kmMonto: (editado.valores.kmMonto ?? 0) - (infRel.valores.kmMonto ?? 0),
+          adExtra: (editado.valores.adExtra ?? 0) - (infRel.valores.adExtra ?? 0),
+          contraParte: (editado.contraParte?.monto ?? 0) - (infRel.contraParte?.monto ?? 0),
+        };
+        const valores = this.factory.recalcularTotal({
+          ...liqRel.valores,
+          totalTarifaBase: liqRel.valores.totalTarifaBase + d.tarifaBase,
+          totalAcompaniante: liqRel.valores.totalAcompaniante + d.acompaniante,
+          totalKmMonto: liqRel.valores.totalKmMonto + d.kmMonto,
+          totalAdExtra: liqRel.valores.totalAdExtra + d.adExtra,
+          totalContraParte: liqRel.valores.totalContraParte + d.contraParte,
+        }, liqRel.descuentos);
+        const errTotal = errorTotalLiq(valores.total);
+        if (errTotal) return { escrituras: [], resultado: errTotal };
+        const vf = this.factory.recalcularValoresFinancieros(liqRel.valoresFinancieros, valores.total);
 
-      // — Escrituras de la edición del InformeOp (misma lógica que editar,
-      //   incluido el totalContraParte del InformeLiq de la contraparte) —
-      const escrituras = await this.informeOpServ.armarEscriturasEdicion(
-        resultado.contraparte?.sync === 'soloMonto' ? this.informeOpServ.conContraparteReleida(resultado, contraReleida) : resultado,
-        msj,
-      );
-
-      // — InformeLiq propio —
-      const d = {
-        tarifaBase: (editado.valores.tarifaBase ?? 0) - (previo.valores.tarifaBase ?? 0),
-        acompaniante: (editado.valores.acompaniante ?? 0) - (previo.valores.acompaniante ?? 0),
-        kmMonto: (editado.valores.kmMonto ?? 0) - (previo.valores.kmMonto ?? 0),
-        adExtra: (editado.valores.adExtra ?? 0) - (previo.valores.adExtra ?? 0),
-        contraParte: (editado.contraParte?.monto ?? 0) - (previo.contraParte?.monto ?? 0),
-      };
-      const valores = this.factory.recalcularTotal({
-        ...liq.valores,
-        totalTarifaBase: liq.valores.totalTarifaBase + d.tarifaBase,
-        totalAcompaniante: liq.valores.totalAcompaniante + d.acompaniante,
-        totalKmMonto: liq.valores.totalKmMonto + d.kmMonto,
-        totalAdExtra: liq.valores.totalAdExtra + d.adExtra,
-        totalContraParte: liq.valores.totalContraParte + d.contraParte,
-      }, liq.descuentos);
-      const errTotal = errorTotalLiq(valores.total);
-      if (errTotal) return { exito: false, mensaje: errTotal };
-      const vf = this.factory.recalcularValoresFinancieros(liq.valoresFinancieros, valores.total);
-
-      this.agregarEscrituraInformeLiqParcial(escrituras, liq.idInfLiq, {
-        'valores.totalTarifaBase': valores.totalTarifaBase,
-        'valores.totalAcompaniante': valores.totalAcompaniante,
-        'valores.totalKmMonto': valores.totalKmMonto,
-        'valores.totalAdExtra': valores.totalAdExtra,
-        'valores.total': valores.total,
-        'valores.totalContraParte': valores.totalContraParte,
-        'valoresFinancieros.total': vf.total,
-        'valoresFinancieros.saldo': vf.saldo,
+        const campos: Record<string, unknown> = {
+          'valores.totalTarifaBase': valores.totalTarifaBase,
+          'valores.totalAcompaniante': valores.totalAcompaniante,
+          'valores.totalKmMonto': valores.totalKmMonto,
+          'valores.totalAdExtra': valores.totalAdExtra,
+          'valores.total': valores.total,
+          'valores.totalContraParte': valores.totalContraParte,
+          'valoresFinancieros.total': vf.total,
+          'valoresFinancieros.saldo': vf.saldo,
+        };
+        // EIL-8: estadoFinanciero es derivado sólo a partir de 'emitido'.
+        if (liqRel.estado === 'emitido') campos['estadoFinanciero'] = estadoFinancieroDe(vf, liqRel.estadoFinanciero);
+        this.agregarEscrituraInformeLiqParcial(escrituras, liqRel.idInfLiq, campos);
+        const { id: _i1, idInfLiq: _l1, ...anteriorLiq } = liqRel as any;
+        await this.logRegistro.agregarAlBatch(
+          escrituras, 'EDITAR', this.COLECCION, liqRel.idInfLiq,
+          `Recálculo por edición del informe ${idInfOp} — ${liqRel.tipo} ${nombreEntidadRef(liqRel.entidad)}`,
+          anteriorLiq,
+        );
+        return { escrituras, resultado: null };
       });
-      const { id: _i1, idInfLiq: _l1, ...anteriorLiq } = liq as any;
-      await this.logRegistro.agregarAlBatch(
-        escrituras, 'EDITAR', this.COLECCION, liq.idInfLiq,
-        `Recálculo por edición del informe ${idInfOp} — ${liq.tipo} ${nombreEntidadRef(liq.entidad)}`,
-        anteriorLiq,
-      );
 
-      await this.db.commitBatch(escrituras);
+      if (rechazo) {
+        await this.logRegistro.registrarError(
+          'EDITAR', 'informesOp', idInfOp, `Edición de InformeOp en liquidación rechazada: ${rechazo}`,
+        );
+        return { exito: false, mensaje: rechazo };
+      }
       return { exito: true, mensaje: 'Informe editado y liquidación recalculada correctamente.' };
     } catch (e: any) {
       await this.logRegistro.registrarError(
@@ -450,6 +488,57 @@ export class InformeLiqService {
       );
       return { exito: false, mensaje: `Error al guardar la edición: ${e?.message ?? e}` };
     }
+  }
+
+  /** Guardas de editarInformeOp sobre lo releído (EIL-4, EIL-6), en este
+   *  orden: G1 → G2 → G3 → G4 → G5. Devuelve el texto del rechazo (EIL-7) o
+   *  null. Un solo método a propósito: un solo blanco para la mutación.
+   *  No se portan de InformeOpService.rechazoEdicion R1 (la operación puede
+   *  estar 'liquidada'), R4a/R4b (complemento exacto de este gesto) ni R4c
+   *  (la bandera puede estar en true dentro de una liquidación). */
+  private rechazoEdicionEnLiquidacion(
+    resultado: ResultadoEdicionInformeOp,
+    infActual: InformeOpNuevo | null,
+    liq: ConId<InformeLiqNuevo> | null,
+    actual: Operacion | null,
+    contraActual: InformeOpNuevo | null,
+  ): string | null {
+    const { informeEditado, operacionVieja, contraparte } = resultado;
+
+    // G1 — inexistente: inconsistencia de datos, no carrera (nada elimina un InformeOp).
+    if (!infActual) return `El informe de operación ${informeEditado.idInfOp} ya no existe. No se guardó nada.`;
+    // G1 — sigue dentro de una liquidación.
+    if (infActual.estado !== 'proforma' && infActual.estado !== 'liquidado') {
+      return `El informe de operación salió de la liquidación mientras lo editabas (ahora está '${infActual.estado}'), ` +
+        'así que no se guardó nada. Editalo desde el listado de informes.';
+    }
+    // G2 — sigue en la liquidación del ancla. Antes que G3: si se fue a otra
+    // y la del ancla quedó 'revertido', el mensaje útil es éste.
+    if (infActual.idInfLiq !== informeEditado.idInfLiq) {
+      return 'El informe de operación pasó a otra liquidación mientras lo editabas, así que no se guardó nada. ' +
+        'Volvé a abrirlo desde la liquidación nueva.';
+    }
+    // G3 — inexistente: inconsistencia (eliminarBorrador libera sus InformeOp: lo agarra G1).
+    if (!liq) return `No existe el informe de liquidación ${informeEditado.idInfLiq}.`;
+    // G3 — sigue en 'borrador' o 'emitido'. Arregla el síntoma 1.
+    if (liq.estado === 'facturado') {
+      return `La liquidación ${liq.numeroInterno} se facturó mientras editabas el informe, así que no se guardó nada. ` +
+        'Para corregir el informe hay que desvincular la factura primero.';
+    }
+    if (liq.estado !== 'borrador' && liq.estado !== 'emitido') {
+      return `La liquidación ${liq.numeroInterno} pasó a '${liq.estado}' mientras editabas el informe, así que no se guardó nada.`;
+    }
+    // G4 — la operación no cambió (R2 de rechazoEdicion). Inexistente:
+    // inconsistencia, con el texto de InformeOpService.editar.
+    if (!actual) return `La operación ${etiquetaOp(operacionVieja)} ya no existe.`;
+    const distintos = camposQueDifieren(operacionVieja, actual, CAMPOS_DE_LA_EDICION);
+    if (distintos.length > 0) return mensajeOperacionCambio(actual, distintos);
+    // G5 — el modo de escritura de la contraparte sigue correspondiendo a su estado.
+    const syncResultado = contraparte?.sync ?? null;
+    if (syncEsperadoContraparte(contraActual) !== syncResultado) {
+      return mensajeContraparteCambio(informeEditado.contraParte?.idInfOp, syncResultado, contraActual);
+    }
+    return null;
   }
 
   /** Revierte un InformeLiq EMITIDO (gesto de Facturación). Transacción:

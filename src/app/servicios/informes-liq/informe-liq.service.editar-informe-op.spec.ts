@@ -6,6 +6,14 @@ import { NumeradorService } from 'src/app/servicios/numerador/numerador.service'
 import { ProveedorService } from 'src/app/servicios/proveedores/proveedor.service';
 import { StorageArchivosService } from 'src/app/servicios/storage-archivos/storage-archivos.service';
 import { UsuarioSesionService } from 'src/app/servicios/usuario-sesion/usuario-sesion.service';
+import { ConId } from 'src/app/interfaces/conId';
+import { InformeLiqNuevo } from 'src/app/interfaces/informe-liq-nuevo';
+import { InformeOpNuevo } from 'src/app/interfaces/informe-op-nuevo';
+import { Operacion } from 'src/app/interfaces/operacion';
+import { ResultadoContraparteEdicion, ResultadoEdicionInformeOp } from 'src/app/interfaces/edicion-informe-op';
+import { op } from 'src/app/shared/utils/cierre-op.fixtures';
+import { errorTotalLiq } from 'src/app/shared/utils/finanzas.util';
+import { InformeLiqService } from './informe-liq.service';
 
 /**
  * InformeLiqService.editarInformeOp en transacción
@@ -290,6 +298,349 @@ describe('InformeLiqService.editarInformeOp — el doble en memoria (B3a: valida
       );
       expect(doble.getById).not.toHaveBeenCalled();
       expect(escrituras.length).toBe(2);
+    });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// B3b — el gesto sobre el doble validado. Los increment se afirman sobre
+// doble.commits, nunca sobre la base (B3a: el doble no los aplica).
+// ---------------------------------------------------------------------------
+
+const VALORES_OP = {
+  cliente: { acompValor: 0, kmAdicional: 0, tarifaBase: 1000, aCobrar: 1000, adExtraValor: 0 },
+  chofer: { acompValor: 0, kmAdicional: 0, tarifaBase: 800, aPagar: 800, adExtraValor: 0 },
+};
+
+/** La operación de un informe liquidado de los dos lados. */
+function operacion(km: number): ConId<Operacion> {
+  return {
+    ...op({
+      km,
+      valoresNuevos: structuredClone(VALORES_OP),
+      informeOpCliente: 'infCl', informeOpChofer: 'infCh',
+      estado: { ciclo: 'cerrada', liquidacion: { cliente: true, chofer: false }, proforma: { cliente: false, chofer: false } },
+    }),
+    id: 'op1',
+  } as ConId<Operacion>;
+}
+
+function informe(
+  id: 'infCl' | 'infCh', tarifaBase: number, montoContra: number, cambios: Partial<InformeOpNuevo> = {},
+): ConId<InformeOpNuevo> {
+  const cliente = id === 'infCl';
+  return {
+    id, idInfOp: id, idOperacion: 'op1', tipo: cliente ? 'cliente' : 'chofer',
+    entidad: { id: cliente ? 'cl1' : 'ch1' } as InformeOpNuevo['entidad'], fecha: '2026-11-10',
+    valores: { tarifaBase, acompaniante: 0, kmMonto: 0, adExtra: 0, total: tarifaBase } as InformeOpNuevo['valores'],
+    datosOperacion: {} as InformeOpNuevo['datosOperacion'],
+    estado: cliente ? 'liquidado' : 'activo', bloqueadoPorContraparte: false,
+    contraParte: { idInfOp: cliente ? 'infCh' : 'infCl', monto: montoContra, entidad: {} as InformeOpNuevo['entidad'] },
+    idInfLiq: cliente ? 'liq1' : null, observacionInforme: '',
+    ...cambios,
+  };
+}
+
+/** Liquidación de cliente emitida: tarifa base 1000, un ajuste de −100. */
+function liquidacion(cambios: Partial<InformeLiqNuevo> = {}): Partial<InformeLiqNuevo> {
+  return {
+    tipo: 'cliente', entidad: { id: 'cl1', razonSocial: 'Cliente', cuit: 1 } as InformeLiqNuevo['entidad'],
+    estado: 'emitido', numeroInterno: 'LQCL-00000007', informesOp: ['infCl'],
+    valores: {
+      totalTarifaBase: 1000, totalAcompaniante: 0, totalKmMonto: 0, totalAdExtra: 0,
+      descuentoTotal: -100, total: 900, totalContraParte: 800,
+    } as InformeLiqNuevo['valores'],
+    descuentos: [{ concepto: 'Ajuste', valor: -100 }],
+    valoresFinancieros: { total: 900, totalCobrado: 0, totalAjustado: 0, saldo: 900 },
+    estadoFinanciero: 'pendiente',
+    ...cambios,
+  };
+}
+
+
+describe('InformeLiqService.editarInformeOp — en transacción (B3b)', () => {
+  let doble: DobleDb;
+  let servicio: InformeLiqService;
+  let registrarError: jasmine.Spy;
+
+  /** La base como la dejó la liquidación: infCl liquidado en liq1 (tarifa
+   *  base 1000, espejo 800), infCh activo (800, espejo 1000), la operación. */
+  function sembrar(c: {
+    infCl?: Partial<InformeOpNuevo>; infCh?: Partial<InformeOpNuevo>; liq?: Partial<InformeLiqNuevo>;
+  } = {}): void {
+    const { id: _a, idInfOp: _b, ...cl } = informe('infCl', 1000, 800, c.infCl);
+    const { id: _c, idInfOp: _d, ...ch } = informe('infCh', 800, 1000, c.infCh);
+    const { id: _e, idOperacion: _f, ...o } = operacion(50);
+    doble.base['informesOp/infCl'] = cl;
+    doble.base['informesOp/infCh'] = ch;
+    doble.base['operaciones/op1'] = o;
+    doble.base['informesLiq/liq1'] = liquidacion(c.liq);
+  }
+
+  /** Lo que devuelve el editor: km 50 → 60, tarifa base del cliente 1000 →
+   *  1200, chofer 800 → 850; la contraparte (activa) completa. */
+  function resultado(c: {
+    copia?: Partial<InformeOpNuevo>; contra?: Partial<InformeOpNuevo>; contraparte?: ResultadoContraparteEdicion | null;
+  } = {}): ResultadoEdicionInformeOp {
+    const contraparte: ResultadoContraparteEdicion | null = c.contraparte !== undefined ? c.contraparte : {
+      idInfOp: 'infCh', sync: 'completo', informe: informe('infCh', 850, 1200, c.contra),
+      idInfLiq: null, montoPrevio: 1000,
+    };
+    return {
+      operacionVieja: operacion(50), operacion: operacion(60),
+      informeEditado: informe('infCl', 1200, 850, c.copia),
+      contraparte,
+    };
+  }
+
+  const liq1 = () => doble.base['informesLiq/liq1'];
+  const escrituraLiq1 = () => doble.commits[0].find(e => e.coleccion === 'informesLiq' && e.id === 'liq1')!;
+
+  beforeEach(() => {
+    doble = crearDobleDb();
+    configurarModulo(doble);
+    servicio = TestBed.inject(InformeLiqService);
+    registrarError = spyOn(TestBed.inject(LogRegistroService), 'registrarError').and.resolveTo();
+  });
+
+  describe('camino feliz (emitido)', () => {
+    it('totales absolutos sobre la relectura, valoresFinancieros y estadoFinanciero derivado', async () => {
+      sembrar({ liq: { estadoFinanciero: 'cobrado' } });   // desfasado a propósito: tiene que derivarse
+      const r = await servicio.editarInformeOp(resultado(), 'msj');
+      expect(r).toEqual({ exito: true, mensaje: 'Informe editado y liquidación recalculada correctamente.' });
+      expect(liq1()['valores']).toEqual({
+        totalTarifaBase: 1200, totalAcompaniante: 0, totalKmMonto: 0, totalAdExtra: 0,
+        descuentoTotal: -100, total: 1100, totalContraParte: 850,
+      });
+      expect(liq1()['valoresFinancieros']).toEqual({ total: 1100, totalCobrado: 0, totalAjustado: 0, saldo: 1100 });
+      expect(liq1()['estadoFinanciero']).toBe('pendiente');
+      expect(escrituraLiq1().modo).toBe('actualizar');
+      expect(doble.base['informesOp/infCl']['valores']['tarifaBase']).toBe(1200);
+      expect(doble.base['operaciones/op1']['km']).toBe(60);
+      expect(registrarError).not.toHaveBeenCalled();
+    });
+
+    it('la base del delta es el InformeOp RELEÍDO, no la copia del editor', async () => {
+      // Entre la copia (1000) y el guardado, el informe y la liquidación pasaron a 1100.
+      sembrar({
+        infCl: { valores: { tarifaBase: 1100, acompaniante: 0, kmMonto: 0, adExtra: 0, total: 1100 } as InformeOpNuevo['valores'] },
+        liq: {
+          valores: { totalTarifaBase: 1100, totalAcompaniante: 0, totalKmMonto: 0, totalAdExtra: 0, descuentoTotal: -100, total: 1000, totalContraParte: 800 } as InformeLiqNuevo['valores'],
+          valoresFinancieros: { total: 1000, totalCobrado: 0, totalAjustado: 0, saldo: 1000 },
+        },
+      });
+      await servicio.editarInformeOp(resultado(), 'msj');
+      // 1100 + (1200 − 1100), no 1100 + (1200 − 1000).
+      expect(liq1()['valores']['totalTarifaBase']).toBe(1200);
+      expect(liq1()['valores']['total']).toBe(1100);
+    });
+
+    it('no pisa lo imputado: el saldo descuenta lo cobrado y lo ajustado', async () => {
+      sembrar({ liq: { valoresFinancieros: { total: 900, totalCobrado: 300, totalAjustado: 100, saldo: 500 } } });
+      await servicio.editarInformeOp(resultado(), 'msj');
+      expect(liq1()['valoresFinancieros']).toEqual({ total: 1100, totalCobrado: 300, totalAjustado: 100, saldo: 700 });
+      expect(liq1()['estadoFinanciero']).toBe('parcial');
+    });
+  });
+
+  describe('estadoFinanciero (EIL-8)', () => {
+    it("el total baja a 0: queda 'cobrado'", async () => {
+      sembrar();
+      await servicio.editarInformeOp(resultado({
+        copia: { valores: { tarifaBase: 100, acompaniante: 0, kmMonto: 0, adExtra: 0, total: 100 } as InformeOpNuevo['valores'] },
+      }), 'msj');
+      expect(liq1()['valores']['total']).toBe(0);
+      expect(liq1()['valoresFinancieros']['saldo']).toBe(0);
+      expect(liq1()['estadoFinanciero']).toBe('cobrado');
+    });
+
+    it("el total sube desde 0: vuelve a 'pendiente' (la dirección que importa)", async () => {
+      sembrar({
+        infCl: { valores: { tarifaBase: 100, acompaniante: 0, kmMonto: 0, adExtra: 0, total: 100 } as InformeOpNuevo['valores'] },
+        liq: {
+          valores: { totalTarifaBase: 100, totalAcompaniante: 0, totalKmMonto: 0, totalAdExtra: 0, descuentoTotal: -100, total: 0, totalContraParte: 800 } as InformeLiqNuevo['valores'],
+          valoresFinancieros: { total: 0, totalCobrado: 0, totalAjustado: 0, saldo: 0 },
+          estadoFinanciero: 'cobrado',
+        },
+      });
+      await servicio.editarInformeOp(resultado(), 'msj');
+      expect(liq1()['valores']['total']).toBe(1100);
+      expect(liq1()['estadoFinanciero']).toBe('pendiente');
+    });
+
+    it("en 'borrador' no se escribe estadoFinanciero", async () => {
+      sembrar({ infCl: { estado: 'proforma' }, liq: { estado: 'borrador', numeroInterno: null as unknown as string } });
+      const r = await servicio.editarInformeOp(resultado({ copia: { estado: 'proforma' } }), 'msj');
+      expect(r.exito).toBeTrue();
+      expect('estadoFinanciero' in escrituraLiq1().data).toBeFalse();
+      expect(liq1()['estadoFinanciero']).toBe('pendiente');
+      expect(liq1()['valores']['total']).toBe(1100);
+    });
+
+    it('un documento sin estadoFinanciero se deriva igual (EIL-9)', async () => {
+      sembrar();
+      delete liq1()['estadoFinanciero'];
+      await servicio.editarInformeOp(resultado(), 'msj');
+      expect(liq1()['estadoFinanciero']).toBe('pendiente');
+    });
+  });
+
+  describe('las guardas (EIL-4), con su texto (EIL-7)', () => {
+    /** Corre el gesto y afirma un rechazo sin ninguna escritura. */
+    async function rechaza(res: ResultadoEdicionInformeOp = resultado()): Promise<string> {
+      const antes = structuredClone(doble.base);
+      const r = await servicio.editarInformeOp(res, 'msj');
+      expect(r.exito).toBeFalse();
+      expect(doble.commits).toEqual([[]]);
+      expect(doble.base).toEqual(antes);
+      expect(registrarError).toHaveBeenCalledTimes(1);
+      return r.mensaje;
+    }
+
+    it('G1, inexistente (inconsistencia): su propio texto, con el id', async () => {
+      sembrar();
+      delete doble.base['informesOp/infCl'];
+      expect(await rechaza()).toBe('El informe de operación infCl ya no existe. No se guardó nada.');
+    });
+
+    it("G1: el informe salió de la liquidación (borrador eliminado: 'activo')", async () => {
+      sembrar({ infCl: { estado: 'activo', idInfLiq: null } });
+      expect(await rechaza()).toBe(
+        "El informe de operación salió de la liquidación mientras lo editabas (ahora está 'activo'), " +
+        'así que no se guardó nada. Editalo desde el listado de informes.',
+      );
+    });
+
+    it("G2: el informe pasó a otra liquidación y la del ancla quedó 'revertido': sale G2, no G3", async () => {
+      sembrar({ infCl: { estado: 'proforma', idInfLiq: 'liq2' }, liq: { estado: 'revertido' } });
+      expect(await rechaza()).toBe(
+        'El informe de operación pasó a otra liquidación mientras lo editabas, así que no se guardó nada. ' +
+        'Volvé a abrirlo desde la liquidación nueva.',
+      );
+    });
+
+    it('G3, inexistente (inconsistencia): el texto de siempre', async () => {
+      sembrar();
+      delete doble.base['informesLiq/liq1'];
+      expect(await rechaza()).toBe('No existe el informe de liquidación liq1.');
+    });
+
+    it('G3a: la liquidación se facturó con el editor abierto (la carrera del síntoma 1)', async () => {
+      sembrar({ liq: { estado: 'facturado' } });
+      expect(await rechaza()).toBe(
+        'La liquidación LQCL-00000007 se facturó mientras editabas el informe, así que no se guardó nada. ' +
+        'Para corregir el informe hay que desvincular la factura primero.',
+      );
+    });
+
+    it("G3b: la liquidación pasó a otro estado ('revertido')", async () => {
+      sembrar({ liq: { estado: 'revertido' } });
+      expect(await rechaza()).toBe(
+        "La liquidación LQCL-00000007 pasó a 'revertido' mientras editabas el informe, así que no se guardó nada.",
+      );
+    });
+
+    it('G4, operación inexistente (inconsistencia): el texto de InformeOpService.editar', async () => {
+      sembrar();
+      delete doble.base['operaciones/op1'];
+      expect(await rechaza()).toBe('La operación 101 ya no existe.');
+    });
+
+    it('G4: la operación cambió con el editor abierto (mensajeOperacionCambio)', async () => {
+      sembrar();
+      doble.base['operaciones/op1']['km'] = 55;
+      expect(await rechaza()).toBe('La operación 101 cambió desde que la abriste (km). Volvé a abrirla para ver los cambios.');
+    });
+
+    it('G4 no salta por las banderas de estado que escribe Liquidación', async () => {
+      sembrar();
+      doble.base['operaciones/op1']['estado'] = {
+        ciclo: 'liquidada', liquidacion: { cliente: true, chofer: true }, proforma: { cliente: false, chofer: false },
+      };
+      expect((await servicio.editarInformeOp(resultado(), 'msj')).exito).toBeTrue();
+    });
+
+    it('G5: la contraparte pasó a un borrador con el editor abierto (el texto extraído en B1)', async () => {
+      sembrar({ infCh: { estado: 'proforma', idInfLiq: 'liqCh' } });
+      expect(await rechaza()).toBe(
+        'La contraparte (InformeOp infCh) cambió de estado desde que abriste el editor ' +
+        "(estaba 'activo', ahora 'proforma'). Volvé a abrirlo para ver los cambios.",
+      );
+    });
+
+    it('errorTotalLiq: un total negativo rechaza sin escribir, con su texto', async () => {
+      sembrar();
+      const mensaje = await rechaza(resultado({
+        copia: { valores: { tarifaBase: 0, acompaniante: 0, kmMonto: 0, adExtra: 0, total: 0 } as InformeOpNuevo['valores'] },
+      }));
+      expect(mensaje).toBe(errorTotalLiq(-100)!);
+    });
+  });
+
+  describe('EIL-5: lo que el editor no posee sale del releído', () => {
+    it("borrador emitido con el editor abierto: copia 'proforma', releído 'liquidado' → escribe 'liquidado'", async () => {
+      sembrar({ infCl: { estado: 'liquidado' } });
+      const r = await servicio.editarInformeOp(resultado({ copia: { estado: 'proforma' } }), 'msj');
+      expect(r.exito).toBeTrue();
+      expect(doble.base['informesOp/infCl']['estado']).toBe('liquidado');
+      expect(doble.base['informesOp/infCl']['idInfLiq']).toBe('liq1');
+    });
+
+    it('bloqueadoPorContraparte del releído, en las dos direcciones', async () => {
+      sembrar({ infCl: { bloqueadoPorContraparte: true } });
+      await servicio.editarInformeOp(resultado({ copia: { bloqueadoPorContraparte: false } }), 'msj');
+      expect(doble.base['informesOp/infCl']['bloqueadoPorContraparte']).toBeTrue();
+
+      doble.commits.length = 0;
+      sembrar({ infCl: { bloqueadoPorContraparte: false } });
+      await servicio.editarInformeOp(resultado({ copia: { bloqueadoPorContraparte: true } }), 'msj');
+      expect(doble.base['informesOp/infCl']['bloqueadoPorContraparte']).toBeFalse();
+    });
+
+    it("la contraparte en 'completo' también: su bandera del releído, lo demás de la copia", async () => {
+      sembrar({ infCh: { bloqueadoPorContraparte: false } });
+      await servicio.editarInformeOp(resultado({ contra: { bloqueadoPorContraparte: true } }), 'msj');
+      const ch = doble.base['informesOp/infCh'];
+      expect(ch['bloqueadoPorContraparte']).toBeFalse();
+      expect(ch['contraParte']['monto']).toBe(1200);
+      expect(ch['valores']['tarifaBase']).toBe(850);
+    });
+  });
+
+  describe('lecturas y escrituras', () => {
+    it('EIL-3: getById en cero durante todo el gesto (los EDITAR salen de lo releído)', async () => {
+      sembrar();
+      await servicio.editarInformeOp(resultado(), 'msj');
+      expect(doble.getById).not.toHaveBeenCalled();
+      const logs = doble.commits[0].filter(e => e.coleccion === 'registroLog').map(e => [e.data.coleccion, e.data.idObjet]);
+      expect(logs).toEqual([['operaciones', 'op1'], ['informesOp', 'infCl'], ['informesOp', 'infCh'], ['informesLiq', 'liq1']]);
+    });
+
+    it("contraparte en 'soloMonto': su monto parcial y el increment del InformeLiq de la contraparte (sobre commits)", async () => {
+      sembrar({ infCh: { estado: 'proforma', idInfLiq: 'liqCh', contraParte: { idInfOp: 'infCl', monto: 1000, entidad: {} as InformeOpNuevo['entidad'] } } });
+      doble.base['informesLiq/liqCh'] = { valores: { totalContraParte: 1000 } };
+      const r = await servicio.editarInformeOp(resultado({
+        contraparte: { idInfOp: 'infCh', sync: 'soloMonto', informe: { contraParte: { monto: 1200 } }, idInfLiq: 'liqCh', montoPrevio: 999 },
+      }), 'msj');
+      expect(r.exito).toBeTrue();
+      expect(doble.getById).not.toHaveBeenCalled();
+      expect(doble.base['informesOp/infCh']['contraParte']['monto']).toBe(1200);
+      expect(doble.base['informesOp/infCh']['estado']).toBe('proforma');
+      const delta = doble.commits[0].find(e => e.coleccion === 'informesLiq' && e.id === 'liqCh')!;
+      // Δ con el monto releído (1000), no con el montoPrevio del editor (999).
+      expect((delta.data['valores.totalContraParte'] as { isEqual(o: unknown): boolean }).isEqual(increment(200))).toBeTrue();
+      expect(doble.fieldValuesNoAplicados).toContain('informesLiq/liqCh:valores.totalContraParte');
+    });
+
+    it('una excepción del armado vuelve como error con el prefijo de siempre y pasa por registrarError', async () => {
+      sembrar();
+      const r = resultado();
+      r.operacion.valoresNuevos = null;
+      const res = await servicio.editarInformeOp(r, 'msj');
+      expect(res.exito).toBeFalse();
+      expect(res.mensaje).toMatch(/^Error al guardar la edición: /);
+      expect(doble.commits).toEqual([]);
+      expect(registrarError).toHaveBeenCalledTimes(1);
     });
   });
 });
