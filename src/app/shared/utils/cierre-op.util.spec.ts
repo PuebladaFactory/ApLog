@@ -4,8 +4,10 @@ import {
   CAMPOS_AJENOS_AL_CIERRE, CAMPOS_CALCULADOS_EN_LA_EDICION, CAMPOS_DE_LA_EDICION,
   CAMPOS_TOMADOS_DEL_DOCUMENTO, MENSAJE_SIN_VALORES, camposNumericosInvalidos, camposQueDifieren,
   avisosDeCierre, contarPorMotivo, marcaHeredadaSePierde, marcaResultante, mensajeInformeOpExistente,
-  mensajeOperacionCambio, rechazoRecalculo, RechazoCierre, tomarDelDocumento, valoresNoFinitos,
+  mensajeContraparteCambio, mensajeOperacionCambio, rechazoRecalculo, RechazoCierre, syncEsperadoContraparte,
+  tomarDelDocumento, valoresNoFinitos,
 } from './cierre-op.util';
+import { InformeOpNuevo } from 'src/app/interfaces/informe-op-nuevo';
 
 /** Lo que hace rechazoCierre en 1.1: recalcular sobre un clon y comparar. */
 function recalcularYComparar(recibida: Operacion, valores = motor()): RechazoCierre | null {
@@ -536,6 +538,51 @@ describe('cierre-op.util', () => {
 
     it('el texto del pre-chequeo de InformeOp es el de siempre', () => {
       expect(mensajeInformeOpExistente('abc')).toBe('Ya existe un InformeOp para la operación abc.');
+    });
+  });
+
+  // La regla de la contraparte de una edición de InformeOp, extraída de
+  // InformeOpService.rechazoEdicion (docs/disenos/editar-informe-op-en-liquidacion.md, B1).
+  describe('syncEsperadoContraparte y mensajeContraparteCambio (EIL-7)', () => {
+    const contra = (estado: InformeOpNuevo['estado']) => ({ estado } as InformeOpNuevo);
+
+    it('el sync esperado por estado: activo → completo, proforma/liquidado → soloMonto, anulado → null', () => {
+      expect(syncEsperadoContraparte(contra('activo'))).toBe('completo');
+      expect(syncEsperadoContraparte(contra('proforma'))).toBe('soloMonto');
+      expect(syncEsperadoContraparte(contra('liquidado'))).toBe('soloMonto');
+      expect(syncEsperadoContraparte(contra('anulado'))).toBeNull();
+    });
+
+    it('una contraparte inexistente espera null', () => {
+      expect(syncEsperadoContraparte(null)).toBeNull();
+    });
+
+    it("el mensaje con sync 'completo' dice que estaba 'activo'", () => {
+      expect(mensajeContraparteCambio('infCh', 'completo', contra('proforma'))).toBe(
+        'La contraparte (InformeOp infCh) cambió de estado desde que abriste el editor ' +
+        "(estaba 'activo', ahora 'proforma'). Volvé a abrirlo para ver los cambios.",
+      );
+    });
+
+    it("el mensaje con sync 'soloMonto' dice que estaba 'proforma o liquidado'", () => {
+      expect(mensajeContraparteCambio('infCh', 'soloMonto', contra('activo'))).toBe(
+        'La contraparte (InformeOp infCh) cambió de estado desde que abriste el editor ' +
+        "(estaba 'proforma o liquidado', ahora 'activo'). Volvé a abrirlo para ver los cambios.",
+      );
+    });
+
+    it("el mensaje sin sync dice que estaba 'anulado'", () => {
+      expect(mensajeContraparteCambio('infCh', null, contra('liquidado'))).toBe(
+        'La contraparte (InformeOp infCh) cambió de estado desde que abriste el editor ' +
+        "(estaba 'anulado', ahora 'liquidado'). Volvé a abrirlo para ver los cambios.",
+      );
+    });
+
+    it("con la contraparte inexistente el estado actual es 'inexistente'", () => {
+      expect(mensajeContraparteCambio('infCh', 'soloMonto', null)).toBe(
+        'La contraparte (InformeOp infCh) cambió de estado desde que abriste el editor ' +
+        "(estaba 'proforma o liquidado', ahora 'inexistente'). Volvé a abrirlo para ver los cambios.",
+      );
     });
   });
 });

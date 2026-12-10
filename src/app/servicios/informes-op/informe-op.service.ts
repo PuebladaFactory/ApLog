@@ -16,7 +16,8 @@ import {
   AnterioresEdicionInformeOp, PoliticaLogEdicion, ResultadoEdicionInformeOp,
 } from 'src/app/interfaces/edicion-informe-op';
 import {
-  CAMPOS_DE_LA_EDICION, camposEdicionDeInformeOp, camposQueDifieren, etiquetaOp, mensajeOperacionCambio,
+  CAMPOS_DE_LA_EDICION, camposEdicionDeInformeOp, camposQueDifieren, etiquetaOp, mensajeContraparteCambio,
+  mensajeOperacionCambio, syncEsperadoContraparte,
 } from 'src/app/shared/utils/cierre-op.util';
 
 /** Coordinador de InformeOpNuevo — construcción del PAR cliente/contraparte
@@ -392,14 +393,11 @@ export class InformeOpService {
 
     // El modo en que se escribe la contraparte tiene que seguir correspondiendo
     // a su estado: 'completo' ⇔ 'activo', 'soloMonto' ⇔ 'proforma'/'liquidado',
-    // nada ⇔ 'anulado' (o inexistente).
-    const syncEsperado = !contraActual || contraActual.estado === 'anulado' ? null
-      : contraActual.estado === 'activo' ? 'completo' : 'soloMonto';
+    // nada ⇔ 'anulado' (o inexistente). Regla y texto en cierre-op.util, para
+    // compartirlos con InformeLiqService.editarInformeOp (EIL-7).
     const syncResultado = contraparte?.sync ?? null;
-    if (syncEsperado !== syncResultado) {
-      const antes = syncResultado === 'completo' ? 'activo' : syncResultado === 'soloMonto' ? 'proforma o liquidado' : 'anulado';
-      return `La contraparte (InformeOp ${informeEditado.contraParte?.idInfOp}) cambió de estado desde que abriste el editor ` +
-        `(estaba '${antes}', ahora '${contraActual?.estado ?? 'inexistente'}'). Volvé a abrirlo para ver los cambios.`;
+    if (syncEsperadoContraparte(contraActual) !== syncResultado) {
+      return mensajeContraparteCambio(informeEditado.contraParte?.idInfOp, syncResultado, contraActual);
     }
     return null;
   }

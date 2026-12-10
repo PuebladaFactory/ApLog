@@ -1,5 +1,6 @@
 import { MarcaListaParaCerrar, Operacion, Valores } from 'src/app/interfaces/operacion';
 import { AvisoCierre } from 'src/app/interfaces/cierre-lote';
+import { InformeOpNuevo } from 'src/app/interfaces/informe-op-nuevo';
 import { ResultadoCalculoTarifa } from 'src/app/servicios/tarifario/valores-tarifa.service';
 import { igualesPorContenido } from './igualdad.util';
 
@@ -300,6 +301,30 @@ export function marcaHeredadaSePierde(base: Operacion, nueva: Operacion): boolea
 export function mensajeOperacionCambio(op: Operacion, campos: (CampoAjenoAlCierre | CampoDeLaEdicion)[]): string {
   return `La operación ${etiquetaOp(op)} cambió desde que la abriste (${campos.map(c => ETIQUETA_CAMPO[c]).join(', ')}). ` +
     'Volvé a abrirla para ver los cambios.';
+}
+
+/** El sync con que se tiene que escribir la contraparte de un InformeOp
+ *  editado, según su estado releído: 'completo' ⇔ 'activo', 'soloMonto' ⇔
+ *  'proforma'/'liquidado', null ⇔ 'anulado' o inexistente. Es de
+ *  InformeOpService.editar y la va a compartir la edición desde una
+ *  liquidación (docs/disenos/editar-informe-op-en-liquidacion.md, EIL-7),
+ *  para que los dos gestos no puedan divergir en qué cuenta como "la
+ *  contraparte cambió". */
+export function syncEsperadoContraparte(contraActual: InformeOpNuevo | null): 'completo' | 'soloMonto' | null {
+  if (!contraActual || contraActual.estado === 'anulado') return null;
+  return contraActual.estado === 'activo' ? 'completo' : 'soloMonto';
+}
+
+/** Mensaje de rechazo cuando el sync del resultado del editor no es el que
+ *  corresponde al estado releído de la contraparte (syncEsperadoContraparte). */
+export function mensajeContraparteCambio(
+  idContraparte: string | undefined,
+  syncResultado: 'completo' | 'soloMonto' | null,
+  contraActual: InformeOpNuevo | null,
+): string {
+  const antes = syncResultado === 'completo' ? 'activo' : syncResultado === 'soloMonto' ? 'proforma o liquidado' : 'anulado';
+  return `La contraparte (InformeOp ${idContraparte}) cambió de estado desde que abriste el editor ` +
+    `(estaba '${antes}', ahora '${contraActual?.estado ?? 'inexistente'}'). Volvé a abrirlo para ver los cambios.`;
 }
 
 function esNumeroFinito(x: unknown): boolean {
