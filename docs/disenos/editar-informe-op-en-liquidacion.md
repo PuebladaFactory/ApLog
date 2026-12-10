@@ -507,15 +507,20 @@ Obstáculos conocidos, los tres resueltos en el doble:
 
 - **Notación de punto.** El doble A mergea plano y no la entiende. Este gesto escribe todo con
   campos punteados (el InformeLiq propio, `contraParte.monto`, la operación): guardaría una clave
-  literal `'valores.total'` y el objeto anidado no cambiaría. El doble nuevo toma la función
-  `aplicar` de `operacion.service.recalculo-vigencia.spec.ts`, el único doble del repo que la
+  literal `'valores.total'` y el objeto anidado no cambiaría. El doble nuevo toma el aplicador de
+  puntos de `operacion.service.recalculo-vigencia.spec.ts`, el único doble del repo que la
   maneja.
-- **`increment` y `structuredClone`.** Un `increment` pasado por `structuredClone` probablemente
-  **no lanza**: pierde el prototipo, queda un objeto plano que parece un valor y no incrementa
-  nada, en silencio. **Para las escrituras con `increment` (el `totalContraParte` de la
-  contraparte, `resumenesOp`, `comisionesVenta`), las afirmaciones van sobre el array de
-  `escrituras` grabado (`isEqual(increment(n))`), no sobre el estado final de la base.** Esto se
-  verifica con un caso antes de escribir los demás, no se asume (§6, pregunta 2).
+
+**Resultado de B3a: doble nuevo**, en `informe-liq.service.editar-informe-op.spec.ts`. Ninguno
+de los tres servía con un agregado. El de `armar-edicion` graba las escrituras sin aplicarlas, y
+B3b afirma sobre los documentos resultantes. El de `recalculo-vigencia` saltea los `increment` en
+silencio e ignora `'fusionar'`. El doble A mergea plano y stubea `InformeOpService`, que este
+gesto necesita real.
+- **`increment` y `structuredClone`.** Medido en B3a: un `increment` pasado por
+  `structuredClone` **no lanza**. Pierde el prototipo y queda un objeto plano que parece un valor
+  y no incrementa nada, en silencio (§6, pregunta 2). **Para las escrituras con `increment` (el
+  `totalContraParte` de la contraparte, `resumenesOp`, `comisionesVenta`), las afirmaciones van
+  sobre lo commiteado (`isEqual(increment(n))`), no sobre el estado final de la base.**
 - **La concurrencia se simula sembrando la base antes de la llamada**, no a mitad de la
   transacción. Alcanza para las cinco guardas y para EIL-5: lo que importa es lo que la
   transacción relee, no el momento.
@@ -692,9 +697,22 @@ consumidores de la lista de abiertos se contestaron y están en EIL-4 y §1.
    el `increment` sobre el InformeLiq de la contraparte y el absoluto sobre el propio caen en
    documentos distintos (EIL-10). No se verificó en datos. Si pasara, el absoluto y el
    `increment` caerían sobre el mismo documento en la misma transacción.
-2. **¿Qué hace un `increment` dentro del doble en memoria?** La inferencia es que
-   `structuredClone` lo copia como objeto plano sin lanzar; no se ejecutó. Se contesta con el
-   primer caso de B3a, y de eso depende cómo se afirma sobre esas escrituras (§4.1).
+2. ~~**¿Qué hace un `increment` dentro del doble en memoria?**~~ **Contestada en B3a,
+   ejecutando (2026-12-10).** `structuredClone(increment(5))` **no lanza**. Devuelve un objeto
+   plano (`Object.prototype`) con las propiedades propias de la instancia,
+   `{ "_methodName": "increment", "Cc": 5 }`, sin `isEqual`. El operando queda en `Cc`, una
+   propiedad **minificada** del SDK. Un doble que clona antes de mirar guarda ese objeto como si
+   fuera un valor y no incrementa nada, en silencio: es lo que habría pasado con el doble A.
+   - **El doble no puede representarlo con fidelidad.** Sumar el operando exigiría leer `Cc`,
+     que es justo lo que CLAUDE.md prohíbe ("NUNCA leyendo el valor interno de `increment()`:
+     propiedad minificada del SDK"). Así que el doble de B3a detecta el `FieldValue` **antes** de
+     clonar (por `isEqual`), **no lo aplica** (el campo conserva su valor anterior), lo anota en
+     `fieldValuesNoAplicados` y lanza si aparece en `'reemplazar'` o `'crear'`.
+   - **Regla para B3b:** toda escritura con `increment` (el `totalContraParte` del InformeLiq de
+     la contraparte, `resumenesOp`, `comisionesVenta`) se afirma sobre lo commiteado
+     (`doble.commits`, con `isEqual(increment(n))`), **nunca sobre la base resultante**: en la
+     base esos campos no se mueven. Lo que sí se afirma sobre la base es lo absoluto: el
+     InformeLiq propio, el InformeOp y la operación.
 3. **El texto de `mensajeOperacionCambio`** no se transcribió en la auditoría. G4 lo reusa tal
    cual, así que no bloquea; los specs de G4 afirman sobre su salida, no sobre una copia del texto.
 
@@ -735,7 +753,7 @@ consumidores de la lista de abiertos se contestaron y están en EIL-4 y §1.
 |---|---|---|---|
 | B1 — Extraer la regla de la contraparte | pendiente | — | |
 | B2 — La lista de campos del InformeOp | pendiente | — | |
-| B3a — El doble en memoria | pendiente | — | |
+| B3a — El doble en memoria | aplicado (2026-12-10) | — | Doble nuevo (§4.1). 11 casos de validación: notación de punto, hermanos, actualizar sobre inexistente (todo o nada), reemplazar, fusionar, increment medido (§6, pregunta 2), sembrado concurrente, getById contado con `agregarAlBatch` real. Mutaciones: clave literal con punto → fallan los dos casos del punto 1; getById sin contar → falla "SIN anterior". 1035 → 1046 |
 | B3b — La migración con sus specs | pendiente | — | |
 | B4 — El caller | pendiente | — | |
 | B5 — Mutación | pendiente | — | |
