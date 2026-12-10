@@ -429,6 +429,24 @@ pierde. Se asume. Que el editor quede abierto conservando los cambios invierte s
 escribe, devuelve el `ResultadoEdicionInformeOp`"), lo comparten dos callers y es un frente de UX
 propio. Lo que el mensaje garantiza es que el usuario sepa que no se guardó nada.
 
+**Recargar siempre es seguro en este gesto.** `editarInformeOp` del componente se niega a abrir
+el editor si hay cambios sin guardar en el detalle (`hayCambios`: "Guardá o descartá los cambios
+del informe antes de editar un informe de operación"). Por eso `cargar()`, que repone desde el
+documento los ajustes, las observaciones y las columnas, nunca descarta nada pendiente.
+
+**El gesto de ajustes del mismo componente queda como está (mirado en B4).**
+`InformeLiqNuevoDetalleComponent.guardarCambios` (→ `editarDatos`) tiene el mismo
+`if (res.exito) await this.cargar()`, y no entra:
+- es otro gesto, con sus propias guardas, y sus rechazos llegan por excepción, no con los
+  mensajes de concurrencia de EIL-7;
+- y sobre todo, **ahí recargar con un rechazo sería destructivo.** Lo que el usuario estaba
+  editando (ajustes, observaciones, columnas) sigue en pantalla, en el mismo modal. `cargar()`
+  lo pisaría con lo guardado, y un rechazo por total negativo, por ejemplo, le borraría los
+  ajustes que tiene que corregir.
+
+Si algún día ese gesto pide recargar ante un rechazo por concurrencia, tiene que distinguir ese
+rechazo de los otros y conservar lo tipeado. Es otro diseño, no esta línea.
+
 ### EIL-12 — Fuera de alcance
 
 - **La `observacionInforme` pisada por el editor** (deuda vecina). El arreglo natural vive en
@@ -761,7 +779,7 @@ consumidores de la lista de abiertos se contestaron y están en EIL-4 y §1.
 | B2 — La lista de campos del InformeOp | pendiente | — | |
 | B3a — El doble en memoria | aplicado (2026-12-10) | — | Doble nuevo (§4.1). 11 casos de validación: notación de punto, hermanos, actualizar sobre inexistente (todo o nada), reemplazar, fusionar, increment medido (§6, pregunta 2), sembrado concurrente, getById contado con `agregarAlBatch` real. Mutaciones: clave literal con punto → fallan los dos casos del punto 1; getById sin contar → falla "SIN anterior". 1035 → 1046 |
 | B3b — La migración con sus specs | aplicado (2026-12-10) | — | `editarInformeOp` en `commitEnTransaccion` con `rechazoEdicionEnLiquidacion`, `anteriores`, `tomarDelInformeReleido` en los dos InformeOp y `estadoFinanciero` en emitido. 24 casos sobre el doble de B3a (guardas con su texto, G2 antes de G3, delta sobre el releído, las dos direcciones de `estadoFinanciero`, borrador sin el campo, EIL-5, `getById` en cero, `increment` sobre commits). Agregado: el caso de la operación inexistente (EIL-4, G4). Sin mutaciones: van a B5. 1046 → 1070 |
-| B4 — El caller | pendiente | — | |
+| B4 — El caller | aplicado (2026-12-10) | — | `cargar()` siempre en `InformeLiqNuevoDetalleComponent.editarInformeOp`. Sin spec: lo que importa (la pantalla detrás del Swal con el estado nuevo) se ve en la prueba manual 1 de B6. `guardarCambios` mirado y fuera (EIL-11). Suite en 1071 sin cambios |
 | B5 — Mutación | hecho (2026-12-10) | — | 15 mutaciones sobre `editarInformeOp` y `rechazoEdicionEnLiquidacion`; todas mordieron salvo una equivalente. **m03 (leer la liquidación con el id del releído) es equivalente por construcción:** G2 compara el releído contra la copia del editor, no contra `liq.id`, así que siempre que G2 pasa los dos ids coinciden y la lectura es la misma; ningún caso puede matarla. Lo que prueba que G2 no es tautología es m03b (leer con el id del releído **y** comparar contra `liq.idInfLiq`), que falla el caso de G2. **Hallazgo en m01:** sin G1, el caso de G1 lo rechazaba G2 (falla sólo por el texto); se agregó un caso donde G1 es la única red (`'anulado'` con el `idInfLiq` del ancla), que con la mutación escribe. Antes del barrido, "No se guardó nada." en el rechazo de la operación inexistente. 1070 → 1071 |
 | B6 — Prueba manual en demo | pendiente | — | |
 | B7 — Documentación de cierre | pendiente | — | |

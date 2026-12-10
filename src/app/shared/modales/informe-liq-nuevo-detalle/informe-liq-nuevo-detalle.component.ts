@@ -244,7 +244,9 @@ export class InformeLiqNuevoDetalleComponent implements OnInit {
     try {
       const res = await this.informeLiqServ.editarInformeOp(resultado);
       Swal.fire({ icon: res.exito ? 'success' : 'error', text: res.mensaje });
-      if (res.exito) await this.cargar();
+      // Siempre, también con un rechazo (EIL-11): los rechazos dicen que algo
+      // cambió mientras se editaba, y la pantalla tiene que mostrar ese estado.
+      await this.cargar();
     } finally {
       this.guardando = false;
     }
