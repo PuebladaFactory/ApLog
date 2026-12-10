@@ -529,8 +529,9 @@ export class InformeLiqService {
       return `La liquidación ${liq.numeroInterno} pasó a '${liq.estado}' mientras editabas el informe, así que no se guardó nada.`;
     }
     // G4 — la operación no cambió (R2 de rechazoEdicion). Inexistente:
-    // inconsistencia, con el texto de InformeOpService.editar.
-    if (!actual) return `La operación ${etiquetaOp(operacionVieja)} ya no existe.`;
+    // inconsistencia, con el texto de InformeOpService.editar más el "No se
+    // guardó nada." de sus hermanos.
+    if (!actual) return `La operación ${etiquetaOp(operacionVieja)} ya no existe. No se guardó nada.`;
     const distintos = camposQueDifieren(operacionVieja, actual, CAMPOS_DE_LA_EDICION);
     if (distintos.length > 0) return mensajeOperacionCambio(actual, distintos);
     // G5 — el modo de escritura de la contraparte sigue correspondiendo a su estado.

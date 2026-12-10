@@ -188,7 +188,8 @@ Cinco guardas sobre lo releído. Se evalúan **en este orden: G1 → G2 → G3 �
     de una operación cerrada (`bajaOperacionCerrada`) exige sus InformeOp `'activo'` y sin
     `idInfLiq`, y los anula en la misma transacción: con el informe dentro de una liquidación no
     se alcanza, y si se alcanzara lo agarraría G1. Se evalúa al empezar G4, con el texto de
-    `InformeOpService.editar`: `` `La operación ${etiquetaOp(operacionVieja)} ya no existe.` ``.
+    `InformeOpService.editar` más el "No se guardó nada." de sus hermanos (agregado en B5):
+    `` `La operación ${etiquetaOp(operacionVieja)} ya no existe. No se guardó nada.` ``.
 - **G5 — El modo de escritura de la contraparte sigue correspondiendo a su estado:**
   `'completo'` ⇔ `'activo'`, `'soloMonto'` ⇔ `'proforma'`/`'liquidado'`, nada ⇔ `'anulado'` o
   inexistente. Es la rama de contraparte de `rechazoEdicion`, portada con el mismo mapeo.
@@ -761,6 +762,6 @@ consumidores de la lista de abiertos se contestaron y están en EIL-4 y §1.
 | B3a — El doble en memoria | aplicado (2026-12-10) | — | Doble nuevo (§4.1). 11 casos de validación: notación de punto, hermanos, actualizar sobre inexistente (todo o nada), reemplazar, fusionar, increment medido (§6, pregunta 2), sembrado concurrente, getById contado con `agregarAlBatch` real. Mutaciones: clave literal con punto → fallan los dos casos del punto 1; getById sin contar → falla "SIN anterior". 1035 → 1046 |
 | B3b — La migración con sus specs | aplicado (2026-12-10) | — | `editarInformeOp` en `commitEnTransaccion` con `rechazoEdicionEnLiquidacion`, `anteriores`, `tomarDelInformeReleido` en los dos InformeOp y `estadoFinanciero` en emitido. 24 casos sobre el doble de B3a (guardas con su texto, G2 antes de G3, delta sobre el releído, las dos direcciones de `estadoFinanciero`, borrador sin el campo, EIL-5, `getById` en cero, `increment` sobre commits). Agregado: el caso de la operación inexistente (EIL-4, G4). Sin mutaciones: van a B5. 1046 → 1070 |
 | B4 — El caller | pendiente | — | |
-| B5 — Mutación | pendiente | — | |
+| B5 — Mutación | hecho (2026-12-10) | — | 15 mutaciones sobre `editarInformeOp` y `rechazoEdicionEnLiquidacion`; todas mordieron salvo una equivalente. **m03 (leer la liquidación con el id del releído) es equivalente por construcción:** G2 compara el releído contra la copia del editor, no contra `liq.id`, así que siempre que G2 pasa los dos ids coinciden y la lectura es la misma; ningún caso puede matarla. Lo que prueba que G2 no es tautología es m03b (leer con el id del releído **y** comparar contra `liq.idInfLiq`), que falla el caso de G2. **Hallazgo en m01:** sin G1, el caso de G1 lo rechazaba G2 (falla sólo por el texto); se agregó un caso donde G1 es la única red (`'anulado'` con el `idInfLiq` del ancla), que con la mutación escribe. Antes del barrido, "No se guardó nada." en el rechazo de la operación inexistente. 1070 → 1071 |
 | B6 — Prueba manual en demo | pendiente | — | |
 | B7 — Documentación de cierre | pendiente | — | |

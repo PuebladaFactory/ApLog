@@ -511,6 +511,16 @@ describe('InformeLiqService.editarInformeOp — en transacción (B3b)', () => {
       );
     });
 
+    it("G1 es la única red cuando el informe sigue apuntando al ancla: 'anulado' con idInfLiq intacto (B5)", async () => {
+      // Dato inconsistente a propósito: G2 no lo ve (el id coincide), así que
+      // sin G1 el gesto escribiría sobre un informe anulado.
+      sembrar({ infCl: { estado: 'anulado', idInfLiq: 'liq1' } });
+      expect(await rechaza()).toBe(
+        "El informe de operación salió de la liquidación mientras lo editabas (ahora está 'anulado'), " +
+        'así que no se guardó nada. Editalo desde el listado de informes.',
+      );
+    });
+
     it("G2: el informe pasó a otra liquidación y la del ancla quedó 'revertido': sale G2, no G3", async () => {
       sembrar({ infCl: { estado: 'proforma', idInfLiq: 'liq2' }, liq: { estado: 'revertido' } });
       expect(await rechaza()).toBe(
@@ -543,7 +553,7 @@ describe('InformeLiqService.editarInformeOp — en transacción (B3b)', () => {
     it('G4, operación inexistente (inconsistencia): el texto de InformeOpService.editar', async () => {
       sembrar();
       delete doble.base['operaciones/op1'];
-      expect(await rechaza()).toBe('La operación 101 ya no existe.');
+      expect(await rechaza()).toBe('La operación 101 ya no existe. No se guardó nada.');
     });
 
     it('G4: la operación cambió con el editor abierto (mensajeOperacionCambio)', async () => {
