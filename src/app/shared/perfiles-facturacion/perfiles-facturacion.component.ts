@@ -3,7 +3,7 @@ import { AbstractControl, FormArray, FormControl, FormGroup, ValidationErrors, V
 import { CondicionIvaContraparte } from 'src/app/interfaces/configuracion-empresa';
 import { PerfilFacturacion } from 'src/app/interfaces/perfil-facturacion';
 import { ValidarService } from 'src/app/servicios/validar/validar.service';
-import { CONDICIONES_IVA_CONTRAPARTE, ETIQUETA_CONDICION_IVA, cuitValido, formatearCuit } from 'src/app/shared/utils/datos-empresa.util';
+import { CONDICIONES_IVA_CONTRAPARTE, ETIQUETA_CONDICION_IVA, cuitDeTexto, cuitValido, formatearCuit } from 'src/app/shared/utils/datos-empresa.util';
 import { PerfilFacturacionForm } from 'src/app/shared/utils/perfil-facturacion.util';
 
 /** Una fila del editor. */
@@ -57,7 +57,7 @@ export class PerfilesFacturacionComponent {
     return new FormGroup({
       cuit: new FormControl(p ? formatearCuit(p.cuit) : '', {
         nonNullable: true,
-        validators: [Validators.required, ValidarService.cuitValido, PerfilesFacturacionComponent.cuitConVerificador],
+        validators: [Validators.required, ValidarService.cuitFormato, PerfilesFacturacionComponent.cuitConVerificador],
       }),
       razonSocial: new FormControl(p?.razonSocial ?? '', { nonNullable: true, validators: [Validators.required] }),
       condicionIva: new FormControl<CondicionIvaContraparte | ''>(p?.condicionIva ?? '', {
@@ -67,11 +67,20 @@ export class PerfilesFacturacionComponent {
     });
   }
 
-  /** Dígito verificador: sólo cuando el formato ya es xx-xxxxxxxx-x. */
+  /** Dígito verificador: sólo cuando el formato ya es xx-xxxxxxxx-x.
+   *
+   *  Es uno de DOS validadores de dígito verificador, a propósito: el otro es
+   *  `ValidarService.cuitDigitoVerificador`, el de los formularios de entidad,
+   *  que valida sólo con el control `dirty` (protege CUIT legados) y devuelve
+   *  `cuitDigito`. Éste valida SIEMPRE: los perfiles nacieron con el frente
+   *  tipos de factura y no hay ninguno legado sin validar. No reemplazarlo por
+   *  el otro: el spec afirma sobre `setValue`, que deja el control pristine, y
+   *  con la guarda los perfiles perderían validación. El cálculo es uno solo
+   *  (`cuitDeTexto` + `cuitValido`). */
   static cuitConVerificador(control: AbstractControl): ValidationErrors | null {
-    const digitos = String(control.value ?? '').replace(/\D/g, '');
-    if (digitos.length !== 11) return null;
-    return cuitValido(Number(digitos)) ? null : { cuitVerificador: true };
+    const cuit = cuitDeTexto(control.value);
+    if (cuit === null) return null;
+    return cuitValido(cuit) ? null : { cuitVerificador: true };
   }
 
   static cuitsUnicos(control: AbstractControl): ValidationErrors | null {

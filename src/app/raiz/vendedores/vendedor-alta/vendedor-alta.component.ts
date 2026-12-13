@@ -49,7 +49,7 @@ export class VendedorAltaComponent implements OnInit {
     this.form = this.fb.group({
       nombre: ['', [Validators.required, Validators.maxLength(30)]],
       apellido: ['', [Validators.required, Validators.maxLength(30)]],
-      cuit: ['', [Validators.required, ValidarService.cuitValido]],
+      cuit: ['', [Validators.required, ValidarService.cuitFormato, ValidarService.cuitDigitoVerificador]],
       email: ['', [Validators.required, Validators.email]],
       celular: ['', [Validators.required, Validators.minLength(10), Validators.maxLength(10)]],
     });

@@ -83,6 +83,9 @@
                                         xx-xxxxxxxx-x.
                                     </div>
                                 }
+                                @if (hasError("cuit", "cuitDigito")) {
+                                    <div>El dígito verificador del CUIT no es válido.</div>
+                                }
                             </div>
                             <div class="form-group mb-2">
                                 <label for="Proveedor">Condición Fiscal</label>

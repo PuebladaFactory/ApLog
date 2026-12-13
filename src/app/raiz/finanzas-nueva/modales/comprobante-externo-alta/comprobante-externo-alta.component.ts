@@ -216,10 +216,14 @@ export class ComprobanteExternoAltaComponent implements OnInit, OnDestroy {
   // Validadores
   // ---------------------------------------------------------------------------
 
-  /** CUIT opcional: vacío es válido; si hay algo, formato xx-xxxxxxxx-x. El
-   *  dígito verificador lo valida el factory. */
+  /** CUIT opcional: vacío es válido; si hay algo, formato xx-xxxxxxxx-x y,
+   *  si el usuario lo tocó, el dígito verificador. El factory lo vuelve a
+   *  validar entero. */
   static cuitOpcional(control: AbstractControl): ValidationErrors | null {
-    return control.value ? ValidarService.cuitValido(control) : null;
+    // La guarda de `dirty` es inerte acá (el factory exige el módulo 11 desde siempre, no hay legado): va por uniformidad.
+    return control.value
+      ? ValidarService.cuitFormato(control) ?? ValidarService.cuitDigitoVerificador(control)
+      : null;
   }
 
   /** Fuera de factura y notas los dos pueden ir vacíos, pero punto de venta

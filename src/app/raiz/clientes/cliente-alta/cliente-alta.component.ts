@@ -58,7 +58,8 @@ export class ClienteAltaComponent implements OnInit {
           Validators.required,
           Validators.minLength(13),
           Validators.maxLength(13), // Ajustado para incluir los guiones
-          ValidarService.cuitValido,
+          ValidarService.cuitFormato,
+          ValidarService.cuitDigitoVerificador,
         ],
       ],
       direccionFiscal: [""],

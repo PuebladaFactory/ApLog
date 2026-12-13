@@ -57,6 +57,13 @@ export function cuitValido(cuit: number | null): boolean {
   return verificador === Number(s[10]);
 }
 
+/** Los 11 dígitos de un CUIT tipeado ('30-71234567-1') como número.
+ *  null si no hay exactamente 11: el formato lo informa otro validador. */
+export function cuitDeTexto(valor: unknown): number | null {
+  const digitos = String(valor ?? '').replace(/\D/g, '');
+  return digitos.length === 11 ? Number(digitos) : null;
+}
+
 /** "30-71111111-8". */
 export function formatearCuit(cuit: number | null): string {
   if (cuit === null) return '';

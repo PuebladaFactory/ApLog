@@ -521,14 +521,14 @@ Diseño y registro: `docs/disenos/tipos-de-factura-y-validacion.md`. Relevamient
 `docs/auditorias/tipos-de-factura-y-validacion.md`. Las restricciones de §9 de la spec se
 agregan acá cuando se cierre el frente.
 
-1. **Contar cuántas entidades tienen hoy un CUIT que no pasa el módulo 11.** Es el dato que
-   falta para la deuda "Dos validadores de CUIT con el mismo nombre" (CLAUDE.md): clientes,
-   choferes y proveedores de `pf-logistics` cuyo `cuit` (y `datosPersonales.cuit` en
-   choferes) falla `cuitValido` de `shared/utils/datos-empresa.util.ts`. Lo cuenta quien tenga
-   acceso a producción, no una sesión de Claude (producción: nada, ni lecturas). Con el conteo
-   se decide si los datos se corrigen **antes del corte**; el arreglo del validador (módulo 11
-   sólo con el control `dirty`) no los bloquea, pero un CUIT inválido no matchea nunca contra
-   un comprobante.
+1. **Contar cuántas entidades tienen hoy un CUIT que no pasa el módulo 11.** Clientes,
+   choferes, proveedores y vendedores de `pf-logistics` cuyo `cuit` (y `datosPersonales.cuit`
+   en choferes) falla `cuitValido` de `shared/utils/datos-empresa.util.ts`. Lo cuenta quien
+   tenga acceso a producción, no una sesión de Claude (producción: nada, ni lecturas). **El
+   dato no bloquea nada en la app:** el dígito verificador se valida sólo con el control
+   `dirty` (convención "Formularios" de CLAUDE.md), así que una entidad con un CUIT heredado
+   inválido se sigue pudiendo editar. Sirve sólo para decidir si esos CUIT se limpian **antes
+   del corte**, porque un CUIT inválido no matchea nunca contra un comprobante.
 
 ## Checklist — migración a Vantruck: frente editarInformeOp
 

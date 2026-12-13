@@ -5,6 +5,7 @@ import {
   ValidationErrors,
   Validators,
 } from '@angular/forms';
+import { cuitDeTexto, cuitValido } from 'src/app/shared/utils/datos-empresa.util';
 import { errorFechaNacimiento } from 'src/app/shared/utils/fecha-nacimiento.util';
 
 @Injectable({
@@ -28,10 +29,34 @@ export class ValidarService implements Validators {
     return valid ? null : { soloNumeros: true };
   }
 
-  static cuitValido(control: AbstractControl): ValidationErrors | null {
+  /** Sólo el FORMATO xx-xxxxxxxx-x; no el dígito verificador (para eso,
+   *  `cuitDigitoVerificador`). La clave de error sigue siendo `cuitInvalido`:
+   *  las plantillas la leen como string y el compilador no lo ve. */
+  static cuitFormato(control: AbstractControl): ValidationErrors | null {
     const regex = /^\d{2}-\d{8}-\d{1}$/; // 2 dígitos, guion, 8 dígitos, guion, 1 dígito
     const valid = regex.test(control.value);
     return valid ? null : { cuitInvalido: true };
+  }
+
+  /** Dígito verificador del CUIT (módulo 11), delegado en `cuitDeTexto` +
+   *  `cuitValido` de datos-empresa.util: no hay otra implementación. Va DESPUÉS
+   *  de `cuitFormato` y lo usan los seis formularios de entidad (cliente,
+   *  chofer, proveedor, vendedor, proveedor externo, comprobante externo).
+   *
+   *  Es uno de DOS validadores de dígito verificador, a propósito: el otro es
+   *  `PerfilesFacturacionComponent.cuitConVerificador`, que valida SIEMPRE (los
+   *  perfiles no tienen legado) y devuelve `cuitVerificador`. No unificarlos:
+   *  con la guarda de `dirty`, los perfiles perderían validación. Éste:
+   *  - sólo valida si el control está `dirty`: una entidad cargada hace años
+   *    con un CUIT que no pasa el módulo 11 tiene que poder guardarse si nadie
+   *    toca el CUIT (si no, no se le podría corregir ni el teléfono);
+   *  - sin 11 dígitos no opina: eso lo informa `cuitFormato`, y no hacen falta
+   *    dos mensajes para el mismo problema. */
+  static cuitDigitoVerificador(control: AbstractControl): ValidationErrors | null {
+    if (!control.dirty) return null;
+    const cuit = cuitDeTexto(control.value);
+    if (cuit === null) return null;
+    return cuitValido(cuit) ? null : { cuitDigito: true };
   }
 
   /** FI1c: fecha de nacimiento 'YYYY-MM-DD' entre 1900 y hoy. Vacío lo

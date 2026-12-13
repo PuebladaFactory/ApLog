@@ -146,10 +146,13 @@ export class ProveedorExternoAltaComponent implements OnInit, OnDestroy {
     return this.proveedor?.categoria ?? '';
   }
 
-  /** CUIT opcional: vacío es válido; si hay algo, formato xx-xxxxxxxx-x. El
-   *  dígito verificador lo valida el factory. */
+  /** CUIT opcional: vacío es válido; si hay algo, formato xx-xxxxxxxx-x y,
+   *  si el usuario lo tocó, el dígito verificador. El factory lo vuelve a
+   *  validar entero. */
   static cuitOpcional(control: AbstractControl): ValidationErrors | null {
-    return control.value ? ValidarService.cuitValido(control) : null;
+    return control.value
+      ? ValidarService.cuitFormato(control) ?? ValidarService.cuitDigitoVerificador(control)
+      : null;
   }
 
   // ── Dirección ───────────────────────────────────────────────────

@@ -53,6 +53,7 @@
               [ngClass]="{ 'is-invalid': form.get('cuit')?.invalid && form.get('cuit')?.touched }">
             @if (hasError('cuit', 'required')) { <div class="text-danger">El CUIT/CUIL es obligatorio.</div> }
             @if (hasError('cuit', 'cuitInvalido')) { <div class="text-danger">Formato xx-xxxxxxxx-x.</div> }
+            @if (hasError('cuit', 'cuitDigito')) { <div class="text-danger">El dígito verificador del CUIT no es válido.</div> }
           </div>
         </div>
       </div>
