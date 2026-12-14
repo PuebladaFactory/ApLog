@@ -214,6 +214,76 @@ hoy queda en `src/app` **es exactamente lo que falta hacer**, sin las filas ya r
   `node_modules/bootstrap/dist/css/bootstrap.min.css`: las 66 declaraciones de `font-size` con
   valor en `rem`, con la decisión de cada familia y su uso en el repo como dato.
 
+### 4.4 Los valores que se vuelven anomalía — re-derivada por módulo
+
+La tabla original se perdió; cada bloque de B5 la re-deriva para su módulo contra el código
+actual, antes de aplicar. Lo que queda en el módulo es exactamente lo que falta hacer.
+
+#### Tarifas (re-derivada en B5b)
+
+**Alcance:** 10 hojas de `src/app/raiz/tarifas/`: `tarifa-form`, `tarifa-aumento`,
+`tarifa-especial-form`, `tarifa-especial-aumento`, `tarifa-especial-viewer` y las cinco páginas
+(`tarifas-general`, `tarifas-personalizada`, `tarifas-especial`, `tarifas-historial`,
+`tarifas-eventual`). `tarifa-viewer` no tiene `font-size` desde B4a. Todos los componentes se
+embeben en las páginas, dentro de `#content`, y ninguno de sus hosts tiene un ancestro con
+tamaño propio: los px se calculan sobre la base (12,48 px). Fuera del alcance:
+`ficha-tarifa-detalle` (es de la ficha; su `.btn { 1em }` ya está en `em`), `operaciones-editor`
+(estilos de tarifa duplicados, B5c) y los interruptores de tarifa de las altas (B5a).
+
+`1.1rem` = 10,56 px · `1.2rem` = 11,52 px · `1.25rem` = 12,00 px.
+
+| Hoja | Selector | Valor | px hoy | Qué alcanza | Decisión | px después | Motivo |
+|---|---|---|---|---|---|---|---|
+| `tarifa-aumento` | `.tabla-categorias th, td` | `1.1rem` | 10,56 | 27 th + 29 td de las dos tablas (categorías y adicionales) | Borrar | 12,48 | Familia de celdas (TP-19) |
+| `tarifa-aumento` | `select, option, input` | `1.1rem` | 10,56 | 5 `.form-control` (fecha + 4 porcentajes en `input-group`), 1 checkbox, 1 `form-select-sm`, 4 option, 12 `form-control-sm` en celdas | Borrar | 12,48 los `.form-control` y el checkbox; 10,92 el select y los 12 de celda | Familia de controles (TP-19) |
+| `tarifa-especial-aumento` | `.tabla-categorias th, td` | `1.25rem` | 12,00 | 12 th + 11 td | Borrar | 12,48 | Familia de celdas |
+| `tarifa-especial-aumento` | `select, option, input` | `1.25rem` | 12,00 | 2 `.form-control` (fecha, %), 1 checkbox, 1 `form-select-sm`, 4 option, 4 `form-control-sm` en celdas | Borrar | 12,48 / 10,92 los `-sm` | Familia de controles |
+| `tarifa-especial-form` | `.tabla-categorias th, td` | `1.25rem` | 12,00 | 5 th + 5 td | Borrar | 12,48 | Familia de celdas |
+| `tarifa-especial-form` | `.tabla-categorias .col-numero input` | `1.25rem` | 12,00 | 3 `form-control-sm` | Borrar | 10,92 | Banda; sostenía el `-sm` al tamaño normal |
+| `tarifa-especial-form` | `.input-numero, input.ng-invalid` | `1.25rem` | 12,00 | 3 `.input-numero` (`.form-control`) y cualquier input mientras es inválido, también los `-sm` de la tabla | Borrar sólo el `font-size`; alineación y cifras tabulares quedan | 12,48 los `.input-numero`; un inválido mide lo que su clase | La clase existe por la alineación; el tamaño es compensación |
+| `tarifa-especial-form` | `select, option, input` | `1.25rem` | 12,00 | Fecha y nombre, 2 `form-select` con sus options, el checkbox de la tabla, los 3 `-sm` | Borrar | 12,48 / 10,92 los `-sm` | Familia de controles |
+| `tarifa-especial-viewer` | `.tabla-categorias th, td` | `1.25rem` | 12,00 | 6 th + 11 td | Borrar | 12,48 | Familia de celdas; lo iguala a `tarifa-viewer`, ya en 12,48 |
+| `tarifa-especial-viewer` | `p` | `1.2rem` | 11,52 | Los 3 `<p>` del encabezado (vigencia, nombre, alcance) | Borrar | 12,48 | Familia; en `tarifa-viewer` los mismos `<p>` no tienen regla y miden 12,48 |
+| `tarifa-form` | `.tabla-categorias th, td, input` | `1.2rem` | 11,52 | 14 th + 11 td; 10 `form-control-sm` de la tabla (nombre de la categoría + 9 valores) | Borrar | 12,48 las celdas; 10,92 los inputs | Familia (TP-19) |
+| `tarifa-form` | `select, option, input` | `1.25rem` | 12,00 | Fecha y nombre, 2 checkbox, 1 `form-control-sm w-auto` fuera de la tabla; `select` y `option` no existen en la plantilla | Borrar | 12,48 / 10,92 el `-sm` | Familia de controles; la parte `select, option` estaba muerta |
+| `tarifa-form` | `.input-numero` | `1.2rem` | 11,52 | 5 `.form-control` | Borrar sólo el `font-size` | 12,48 | Igual que en `tarifa-especial-form` |
+| `tarifas-general` | `select, option, th, td` | `1.2rem` | 11,52 | 7 th + 7 td de `.tabla-historial`; `select` y `option` no existen en la plantilla | Borrar | 12,48 | Familia |
+| `tarifas-personalizada` | `select, option, th, td` | `1.2rem` | 11,52 | 2 `form-select` (cliente y cliente destino) con sus options, 7 th + 7 td | Borrar | 12,48 | Familia |
+| `tarifas-especial` | `select, option, th, td, input` | `1.2rem` | 11,52 | 3 `form-select` con sus options, 6 th + 6 td; `input` no existe en la plantilla | Borrar | 12,48 | Familia; la parte `input` estaba muerta |
+| `tarifas-historial` | `select, option, th, td` | `1.2rem` | 11,52 | 2 `form-select`, 13 th + 13 td (dos tablas) | Borrar | 12,48 | Familia |
+| `tarifas-eventual` | `select, option, th, td` | `1.2rem` | 11,52 | 2 `form-select`, 4 th + 4 td | Borrar | 12,48 | Familia |
+
+**Longitudes del lado tipográfico (aclaración de TP-1): ninguna.** Revisadas y descartadas: el
+`padding` horizontal de `0.4rem` de `.col-numero` (no recorta texto si crece: layout); los
+`width` en `%` de las columnas del historial, el `padding: 16px` de `.panel-box` y los
+`max-width: 400px` en línea de los selects (layout); `.valor-nuevo { min-width: 15ch }`, que ya
+viaja con el texto.
+
+**Dudas resueltas:**
+
+- **`.input-numero`** (`tarifa-form` y `tarifa-especial-form`): ¿acento o compensación? Se
+  borra sólo el `font-size`; la alineación a la derecha, las cifras tabulares y la familia
+  quedan. Motivo: la misma clase tenía dos valores distintos en dos hojas (`1.2rem` y
+  `1.25rem`). Eso es sedimento, no un acento decidido.
+- **El `1.1rem` de `tarifa-aumento`**, sobre la tabla más ancha del módulo (27 columnas con
+  `nowrap`): ¿compensación o densidad elegida para que la tabla entrara a lo ancho? Se borra,
+  por TP-19: es una regla de familia. Si la tabla queda impracticable, la salida es una regla
+  deliberada en `em` sobre esa tabla, con su motivo escrito, **nunca restaurar el `rem`**. No se
+  agrega por las dudas: primero se mira.
+
+**Revisado a mano en demo (escritorio y 1366 px): no hizo falta corregir nada.** El salto del
+viewer al editor (valor en 12,48 en la celda y 10,92 en el input `-sm`) y el ancho de
+`tarifa-aumento` a 1366 px quedaron aceptados. Si alguna vez molestan, el par de reglas que los
+resuelve a la vez, **sin aplicar**: `.tabla-categorias { font-size: 0.9em }` para bajar la tabla,
+y adentro `.form-control-sm { font-size: 1em }` para igualar el valor editable al leído. Las dos
+soluciones se pelean entre sí —agrandar los inputs ensancha la tabla—, por eso van juntas o no
+van.
+
+**Identificados para otros bloques:** `.tab` y `.tab.active` de `tarifas-control` en `1.5rem`
+(pestañas de un shell) van a **B6**. El `:host { 1.2rem }` de `modal-recalculo-vigencia` va a
+**B7**, con sus reglas internas ya en `em` conservadas (`.btn`, `.table`, `.badge` y
+`.form-select` en `1em`, `.grupo-titulo` en `1.25em`, `.progress` con `height: 1.2em`).
+
 ### 5. El bloque global — PENDIENTE DE TRANSCRIBIR
 
 Se perdió el texto de la sección, pero **no el código**: el bloque global vive aplicado en
@@ -235,7 +305,7 @@ Cada bloque deja el build y los tests en verde y se mira aislado.
 | **B4a** | `1.3rem` idénticos — listados y tablas | 21 hojas, sólo `1.3rem`, más las reglas muertas de TP-17 | **Idéntica** | Aplicado |
 | **B4b** | `1.3rem` idénticos — formularios | La línea `input, tr, td, th, select, .form-check-label` de las cuatro altas de entidad; `proveedor-externo-alta`; `modal-vehiculo` (`input, select` y `#botonCollapse`); `input` de los dos `modal-contacto`; `carga-asignacion` (`input, select, option, label` y `.botonera`); `ajustes-liq` (`input, td, th`); `baja-objeto`; `perfiles-facturacion` (`input, select`) | **Idéntica** | Pendiente |
 | **B5a** | Altas y retiro del mixin | `label` `1.15rem`/`1.1rem`, `button`/`.azul` y `.form-check-label` de las altas y modales de contacto; `perfiles-facturacion`; `comprobante-externo-alta`; `@use` + `@include` de `ImpuestosFacturaComponent` y `VincularFacturaLiqComponent`; **se borra `_formulario.scss`**. **Las tres altas no coinciden hoy en el tamaño de los interruptores de tarifa** (`.form-check-label`): `cliente-alta` los tiene en `1.2rem` por una regla propia posterior, y `choferes-alta` y `proveedores-alta` en `1.3rem` (regla aislada en B4b). B5a tiene que unificarlos, y es una decisión de diseño, no una conversión de unidad. **Decidido al aplicar:** los `label` de los formularios (las cuatro altas de entidad, `proveedor-externo-alta`, `comprobante-externo-alta` y los dos modales de contacto), sus `.form-check-label` y los `button` se borran y heredan la base (12,48 px; los `label`, de 11,04 y 10,56). Los interruptores quedan unificados así en 12,48 px: cambia `cliente-alta`, que estaba en 11,52. Si hace falta jerarquía entre label y campo, va en una sola regla global en `em`, no por hoja. `.azul` existe por el color: su `font-size: 1.25rem` era compensación y se borra. `.cuadre` (en `impuestos-factura` y `comprobante-externo-alta`) existe por el borde y el fondo: su `1.2rem` se borra. En `comprobante-externo-alta`, los controles `-sm` de la tabla de impuestos bajan de 12,48 a 10,92 px; `.seccion` (título sobre `h2`) pasa a `1.08em` y `.ayuda` a `0.8em`, conservando los píxeles (TP-13: vecino compensado). `perfiles-facturacion` y `vincular-factura-liq` quedan con la hoja vacía | **Cambia** | Aplicado |
-| **B5b** | Tarifas | — | **Cambia** | Pendiente |
+| **B5b** | Tarifas | Las 10 hojas del censo de §4.4 "Tarifas": todas las declaraciones se borran, ninguna pasa a `em`. `.input-numero` conserva alineación y cifras tabulares. `tarifas-eventual` queda con la hoja vacía | **Cambia** | Aplicado |
 | **B5c** | Operaciones | Sin `tablero-op`, que salió en B2b. Incluye `nav.navbar { 1rem }` de `tablero-asignaciones`, que con TP-19 cae del lado de la base: **confirmar mirando** | **Cambia** | Pendiente |
 | **B5d** | Finanzas modales, Liquidación, Reportes, Ajustes | Los seis modales de Finanzas; `gestion-categorias-comprobante`; `liquidacion-nueva` e `informe-liq-nuevo-detalle`; `.panel-header`; `tabla-resumen`; `registro`; `ajustes-liq` | **Cambia** | Pendiente |
 | **B5e** | Legajos y compartidos | `cargar-documentos`, `consulta-legajos`, `gestion-categorias-documentacion`, `tablero-legajos`, `proveedores-listado`, `tablero-actividad`; `TablaGenericaComponent`, `visibilidad-listados`, `tablero-fechas`, `modal-objetos-activos`; los `styles:` de `btn-agregar`, `btn-editar` y `btn-leer` | **Cambia** | Pendiente |

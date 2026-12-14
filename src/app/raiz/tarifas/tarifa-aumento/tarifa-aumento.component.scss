@@ -1,9 +1,5 @@
 .tabla-categorias {
   th, td {
-    font-size: 1.1rem;
-  }
-
-  th, td {
     white-space: nowrap;
     vertical-align: middle;
   }
@@ -55,8 +51,4 @@
   .valor-nuevo {
     min-width: 15ch !important;
   }
-}
-
-select, option, input {
-  font-size: 1.1rem;
 }

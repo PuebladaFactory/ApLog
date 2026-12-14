@@ -1,6 +1,5 @@
 .tabla-categorias {
   th, td {
-    font-size: 1.25rem;
     white-space: nowrap;
     vertical-align: middle;
   }
@@ -21,7 +20,6 @@
     font-weight: 500 !important;
 
     input {
-      font-size: 1.25rem;
       text-align: right;
       font-variant-numeric: tabular-nums;
       font-family: "Inter", system-ui, sans-serif;
@@ -31,12 +29,7 @@
 
 
 .input-numero, input.ng-invalid {  
-  font-size: 1.25rem;
   text-align: right;
   font-variant-numeric: tabular-nums;
   font-family: "Inter", system-ui, sans-serif;
-}
-
-select, option, input {
-  font-size: 1.25rem;
 }
