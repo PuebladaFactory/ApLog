@@ -233,8 +233,8 @@ Cada bloque deja el build y los tests en verde y se mira aislado.
 | **B2b** | tablero-op | Adelantado desde B5c. Borra la regla de familia `1.5rem`, `.col-moneda`, `.pie-seleccion` y el `font-size` de `.boton-alta`. Origen de TP-19 | **Cambia** | Aplicado |
 | **B3** | Las otras pantallas de Finanzas con tarjetas | Antigüedad, Cuenta, Cuentas y Movimientos, mismo patrón que B2, más `.barra-tramos` a `1.6em` | **Cambia** | Aplicado |
 | **B4a** | `1.3rem` idénticos — listados y tablas | 21 hojas, sólo `1.3rem`, más las reglas muertas de TP-17 | **Idéntica** | Aplicado |
-| **B4b** | `1.3rem` idénticos — formularios | La línea `input, tr, td, th, select, .form-check-label` de las cuatro altas de entidad; `proveedor-externo-alta`; `modal-vehiculo`; `input` de los dos `modal-contacto`; `carga-asignacion`; `ajustes-liq`; `baja-objeto`; `perfiles-facturacion` | **Idéntica** | Pendiente |
-| **B5a** | Altas y retiro del mixin | `label` `1.15rem`/`1.1rem`, `button`/`.azul` y `.form-check-label` de las altas y modales de contacto; `perfiles-facturacion`; `comprobante-externo-alta`; `@use` + `@include` de `ImpuestosFacturaComponent` y `VincularFacturaLiqComponent`; **se borra `_formulario.scss`** | **Cambia** | Pendiente |
+| **B4b** | `1.3rem` idénticos — formularios | La línea `input, tr, td, th, select, .form-check-label` de las cuatro altas de entidad; `proveedor-externo-alta`; `modal-vehiculo` (`input, select` y `#botonCollapse`); `input` de los dos `modal-contacto`; `carga-asignacion` (`input, select, option, label` y `.botonera`); `ajustes-liq` (`input, td, th`); `baja-objeto`; `perfiles-facturacion` (`input, select`) | **Idéntica** | Pendiente |
+| **B5a** | Altas y retiro del mixin | `label` `1.15rem`/`1.1rem`, `button`/`.azul` y `.form-check-label` de las altas y modales de contacto; `perfiles-facturacion`; `comprobante-externo-alta`; `@use` + `@include` de `ImpuestosFacturaComponent` y `VincularFacturaLiqComponent`; **se borra `_formulario.scss`**. **Las tres altas no coinciden hoy en el tamaño de los interruptores de tarifa** (`.form-check-label`): `cliente-alta` los tiene en `1.2rem` por una regla propia posterior, y `choferes-alta` y `proveedores-alta` en `1.3rem` (regla aislada en B4b). B5a tiene que unificarlos, y es una decisión de diseño, no una conversión de unidad | **Cambia** | Pendiente |
 | **B5b** | Tarifas | — | **Cambia** | Pendiente |
 | **B5c** | Operaciones | Sin `tablero-op`, que salió en B2b. Incluye `nav.navbar { 1rem }` de `tablero-asignaciones`, que con TP-19 cae del lado de la base: **confirmar mirando** | **Cambia** | Pendiente |
 | **B5d** | Finanzas modales, Liquidación, Reportes, Ajustes | Los seis modales de Finanzas; `gestion-categorias-comprobante`; `liquidacion-nueva` e `informe-liq-nuevo-detalle`; `.panel-header`; `tabla-resumen`; `registro`; `ajustes-liq` | **Cambia** | Pendiente |
@@ -309,6 +309,17 @@ cualquier diferencia es un error.
 
 **Si una tanda idéntica muestra una diferencia, la tanda se detiene, la línea que la produjo
 pasa a B5 y se sigue.** No se "arregla" la diferencia con otro número.
+
+**Una diferencia predicha no es una diferencia encontrada.** La regla de parada es para la
+diferencia que aparece **al mirar**: ahí la línea se va entera a B5 sin tocar, porque el riesgo
+es tapar una sorpresa con otro número. Cuando en cambio el análisis **predice** que una parte del
+selector no cumple la condición 3, antes de aplicar, corresponde **partir el selector**: la parte
+que sí es compensación se borra, y la que no queda aislada en su propia regla y se difiere al
+bloque que la trate. En pantalla no cambia un pixel, que es la propiedad que la tanda preserva, y
+la regla aislada enuncia la decisión pendiente en vez de esconderla dentro de un selector de
+grupo. Caso de origen: `.form-check-label` en `choferes-alta` y `proveedores-alta` (B4b), que
+pierde contra `label { 1.15rem }` si se la saca del grupo, y quedó como regla propia camino a
+B5a.
 
 ### 7.2 Qué mirar en cada bloque
 
