@@ -1,10 +1,3 @@
-@use '../estilos/formulario' as *;
-
-// El modal que lo inserta está encapsulado y no alcanza este template: la
-// tipografía de formulario va acá también (B7; deuda "Tamaños de letra",
-// CLAUDE.md).
-@include tipografia-formulario;
-
 .col-importe {
   font-variant-numeric: tabular-nums;
   text-align: right;
@@ -17,7 +10,6 @@
 .cuadre {
   border: 1px solid #dee2e6;
   border-radius: 0.25rem;
-  font-size: 1.2rem;
 }
 
 .cuadre-ok {
