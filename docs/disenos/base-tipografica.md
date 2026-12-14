@@ -232,7 +232,7 @@ Cada bloque deja el build y los tests en verde y se mira aislado.
 | **B2** | Resumen de Finanzas | `finanzas-resumen.component.scss`: `.tarjeta-label` 0.85em, `.tarjeta-valor` 1.35em, `.tarjeta-detalle` 0.8em, `.eje` 0.8em | **Cambia** | Aplicado |
 | **B2b** | tablero-op | Adelantado desde B5c. Borra la regla de familia `1.5rem`, `.col-moneda`, `.pie-seleccion` y el `font-size` de `.boton-alta`. Origen de TP-19 | **Cambia** | Aplicado |
 | **B3** | Las otras pantallas de Finanzas con tarjetas | Antigüedad, Cuenta, Cuentas y Movimientos, mismo patrón que B2, más `.barra-tramos` a `1.6em` | **Cambia** | Aplicado |
-| **B4a** | `1.3rem` idénticos — listados y tablas | 21 hojas, sólo `1.3rem`, más las reglas muertas de TP-17 | **Idéntica** | Aplicado, sin commit original |
+| **B4a** | `1.3rem` idénticos — listados y tablas | 21 hojas, sólo `1.3rem`, más las reglas muertas de TP-17 | **Idéntica** | Aplicado |
 | **B4b** | `1.3rem` idénticos — formularios | La línea `input, tr, td, th, select, .form-check-label` de las cuatro altas de entidad; `proveedor-externo-alta`; `modal-vehiculo`; `input` de los dos `modal-contacto`; `carga-asignacion`; `ajustes-liq`; `baja-objeto`; `perfiles-facturacion` | **Idéntica** | Pendiente |
 | **B5a** | Altas y retiro del mixin | `label` `1.15rem`/`1.1rem`, `button`/`.azul` y `.form-check-label` de las altas y modales de contacto; `perfiles-facturacion`; `comprobante-externo-alta`; `@use` + `@include` de `ImpuestosFacturaComponent` y `VincularFacturaLiqComponent`; **se borra `_formulario.scss`** | **Cambia** | Pendiente |
 | **B5b** | Tarifas | — | **Cambia** | Pendiente |

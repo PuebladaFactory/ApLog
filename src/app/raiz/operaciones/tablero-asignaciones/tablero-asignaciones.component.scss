@@ -3,17 +3,6 @@ label, input, textarea, .chofer-item, .chofer-ubicado{
   font-size: 1.25rem;
 }
 
-.boton-flecha{
-  background: #002b5c;
-  color: white;
-  opacity: 0.8;
-  font-size: 1.25rem;
-}
-
-.boton-flecha{
-  background: #0d6efd;
-}
-
 .fecha{
   max-width:150px;
 }
@@ -24,34 +13,6 @@ label, input, textarea, .chofer-item, .chofer-ubicado{
 
 .caja-cliente{
   min-height: 50px;
-}
-
-.celeste-fijo{
-  background-color: lightblue;
-  color: white;
-  border-color: blue;
-  font-size: 1.3rem;
-}
-
-.celeste-fijo:hover{
-  background-color: rgb(121, 174, 192);;
-  color: white;
-  border-color: blue;
-  font-size: 1.3rem;
-}
-
-.gris-fijo{
-  background-color: rgb(167, 166, 166);
-  color: white;
-  border-color: blue;
-  font-size: 1.3rem;
-}
-
-.gris-fijo:hover{
-  background-color: grey;
-  color: white;
-  border-color: blue;
-  font-size: 1.3rem;
 }
 
 .botonera{
@@ -236,14 +197,5 @@ nav.navbar {
   ::ng-deep .modal-super-xl .modal-content {
     min-height: 80vh;         // Alto del 90% de la ventana
     overflow-y: auto;     // Scrolleable si se necesita
-  }
-}
-
-@media (max-width: 1366px) {
-  .celeste-fijo, .gris-fijo, .boton-choferes {
-    font-size: 1.18rem;
-  }
-  .celeste-fijo:hover, .gris-fijo:hover, .boton-choferes :hover {
-    font-size: 1.18rem;
   }
 }
