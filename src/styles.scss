@@ -6,7 +6,17 @@
 
 
 html {
-    font-size: 60%  /*adjust the size with percentage here. */
+    // Unidad de LONGITUD de toda la app, no tamaño de texto: 1rem ≈ 9,6 px.
+    // De acá cuelgan los rem de Bootstrap (compilado, no se puede tocar) y los
+    // de layout de las hojas. No se normaliza. El texto se regula con
+    // --bs-body-font-size (frente base tipográfica, docs/disenos/base-tipografica.md).
+    font-size: 60%;
+}
+
+// Tamaño del texto: lo lee `body` (Bootstrap) y `#content` (HomeComponent).
+// Es la única perilla del texto (TP-2): todo lo demás está en em y viaja con ella.
+:root {
+    --bs-body-font-size: 1.3rem;
 }
 
 
@@ -75,6 +85,134 @@ body.modal-open {
   .no-print {
     display: none !important;
   }
+}
+
+// ---------------------------------------------------------------------------
+// Base tipográfica (docs/disenos/base-tipografica.md, §5).
+//
+// Lo que Bootstrap fija en rem, rebasado a em para que viaje con
+// --bs-body-font-size. Sólo dentro de #content y de los modales (TP-8):
+// afuera (sidebar, login, /carga, /limbo, SweetAlert2) se hereda del <h1> de
+// index.html y no se toca. :where() aporta especificidad cero, así que cada
+// regla pesa lo mismo que la de Bootstrap (gana por orden) y sigue perdiendo
+// contra las hojas de componente. No cambiarlo por `#content …` ni agrupar
+// con :is(). Cada variante -sm / -lg va DESPUÉS de su base: si no, se pierde
+// por cascada (TP-9).
+// ---------------------------------------------------------------------------
+
+// Controles (TP-3, TP-9, TP-12)
+:where(#content, .modal) .form-control,
+:where(#content, .modal) .form-select,
+:where(#content, .modal) .input-group-text {
+  font-size: 1em;
+}
+:where(#content, .modal) .form-control-sm,
+:where(#content, .modal) .form-select-sm {
+  font-size: 0.875em;
+}
+:where(#content, .modal) .form-control-lg,
+:where(#content, .modal) .form-select-lg {
+  font-size: 1.25em;
+}
+// Bootstrap fija font-size directo (no por variable) en los hijos del input-group.
+:where(#content, .modal) .input-group-sm > .btn,
+:where(#content, .modal) .input-group-sm > .form-control,
+:where(#content, .modal) .input-group-sm > .form-select,
+:where(#content, .modal) .input-group-sm > .input-group-text {
+  font-size: 0.875em;
+}
+:where(#content, .modal) .input-group-lg > .btn,
+:where(#content, .modal) .input-group-lg > .form-control,
+:where(#content, .modal) .input-group-lg > .form-select,
+:where(#content, .modal) .input-group-lg > .input-group-text {
+  font-size: 1.25em;
+}
+
+// Botones (TP-3, TP-9)
+:where(#content, .modal) .btn {
+  --bs-btn-font-size: 1em;
+}
+:where(#content, .modal) .btn-sm,
+:where(#content, .modal) .btn-group-sm > .btn {
+  --bs-btn-font-size: 0.875em;
+}
+:where(#content, .modal) .btn-lg,
+:where(#content, .modal) .btn-group-lg > .btn {
+  --bs-btn-font-size: 1.25em;
+}
+
+// Otras clases de Bootstrap con tamaño en rem (TP-12)
+:where(#content, .modal) .dropdown-menu {
+  --bs-dropdown-font-size: 1em;
+}
+:where(#content, .modal) .progress,
+:where(#content, .modal) .progress-stacked {
+  --bs-progress-font-size: 0.75em;
+}
+
+// Encabezados (TP-10): em fijos, sin vw y sin @media. Ganan por orden también
+// sobre el override de Bootstrap desde 1200 px.
+:where(#content, .modal) h1, :where(#content, .modal) .h1 { font-size: 1.9em; }
+:where(#content, .modal) h2, :where(#content, .modal) .h2 { font-size: 1.55em; }
+:where(#content, .modal) h3, :where(#content, .modal) .h3 { font-size: 1.35em; }
+:where(#content, .modal) h4, :where(#content, .modal) .h4 { font-size: 1.2em; }
+:where(#content, .modal) h5, :where(#content, .modal) .h5 { font-size: 1.1em; }
+:where(#content, .modal) h6, :where(#content, .modal) .h6 { font-size: 1em; }
+
+// Utilidades (TP-11): misma escala, con !important como en Bootstrap.
+:where(#content, .modal) .fs-1 { font-size: 1.9em !important; }
+:where(#content, .modal) .fs-2 { font-size: 1.55em !important; }
+:where(#content, .modal) .fs-3 { font-size: 1.35em !important; }
+:where(#content, .modal) .fs-4 { font-size: 1.2em !important; }
+:where(#content, .modal) .fs-5 { font-size: 1.1em !important; }
+:where(#content, .modal) .fs-6 { font-size: 1em !important; }
+
+// El resto del barrido de Bootstrap (TP-18; la lista completa de las 66
+// declaraciones está en la spec, §4.6). Mismo alcance y mismo orden: base
+// primero, variantes después. Se rebasan aunque hoy no tengan uso: en rem se
+// romperían en silencio el día que alguien las use (criterio de TP-9).
+
+// Texto
+:where(#content, .modal) .lead,
+:where(#content, .modal) .blockquote { font-size: 1.25em; }
+:where(#content, .modal) legend { font-size: 1.15em; }   // h4 de Bootstrap: 14,4 px de escritorio
+:where(#content, .modal) .display-1 { font-size: 3.85em; }
+:where(#content, .modal) .display-2 { font-size: 3.46em; }
+:where(#content, .modal) .display-3 { font-size: 3.08em; }
+:where(#content, .modal) .display-4 { font-size: 2.69em; }
+:where(#content, .modal) .display-5 { font-size: 2.31em; }
+:where(#content, .modal) .display-6 { font-size: 1.92em; }
+
+// Formularios
+:where(#content, .modal) .col-form-label-sm { font-size: 0.875em; }
+:where(#content, .modal) .col-form-label-lg { font-size: 1.25em; }
+:where(#content, .modal) .valid-tooltip,
+:where(#content, .modal) .invalid-tooltip { font-size: 0.875em; }
+
+// Componentes
+:where(#content, .modal) .dropdown-header { font-size: 0.875em; }
+:where(#content, .modal) .navbar {
+  --bs-navbar-brand-font-size: 1.25em;
+  --bs-navbar-toggler-font-size: 1.25em;
+}
+:where(#content, .modal) .accordion-button { font-size: 1em; }
+:where(#content, .modal) .pagination { --bs-pagination-font-size: 1em; }
+:where(#content, .modal) .pagination-sm { --bs-pagination-font-size: 0.875em; }
+:where(#content, .modal) .pagination-lg { --bs-pagination-font-size: 1.25em; }
+:where(#content, .modal) .toast { --bs-toast-font-size: 0.875em; }
+
+// Flotantes. El JS de Bootstrap (angular.json, scripts) monta tooltips y
+// popovers como hijos directos de body: ahí heredan la base de body, no el
+// <h1> de index.html, así que el em es correcto también fuera de #content.
+// :where(body) deja la especificidad en (0,1,0), igual que el resto.
+:where(#content, .modal) .tooltip,
+:where(body) > .tooltip { --bs-tooltip-font-size: 0.875em; }
+:where(#content, .modal) .popover,
+:where(body) > .popover {
+  --bs-popover-font-size: 0.875em;
+  // El encabezado se resuelve contra el .popover (ya a 0.875em): para que mida
+  // como la base, igual que en Bootstrap (1rem), se divide por 0.875.
+  --bs-popover-header-font-size: calc(1em / 0.875);
 }
 
 
