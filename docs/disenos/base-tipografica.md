@@ -465,6 +465,127 @@ B5d se barrieron las plantillas de `src/app/raiz/tarifas` y `src/app/raiz/operac
   `carga-asignacion` y `tablero-asignaciones` (`getEstiloCategoria`) ponen fondo y color, y el
   de `tablero-op` (`getColWidthStyle`) ancho.
 
+#### Legajos y compartidos (re-derivada en B5e)
+
+**Alcance:** 9 hojas, los `styles:` de 3 componentes y 2 plantillas. Legajos
+(`cargar-documentos`, `consulta-legajos`, `gestion-categorias-documentacion`,
+`tablero-legajos`), `proveedores-listado`, `tablero-actividad` (Vendedores); los compartidos
+`TablaGenericaComponent` (hoja y un `style=`), `visibilidad-listados` y `tablero-fechas`; los
+tres `style=` de `modal-objetos-activos`; los `styles:` de `btn-agregar`, `btn-editar` y
+`btn-leer`. Se barrieron también `style=`, `[style.*]` y `[ngStyle]` de esas plantillas: sólo
+tienen `font-size` el `strong` de `tabla-generica` y los de `modal-objetos-activos`. Entraron
+además **dos huérfanos que no figuraban en ningún bloque**: el `label { 1.15rem }` de
+`modal-vehiculo` (B4b le sacó el `1.3rem`, pero B5a no lo listaba) y el archivo
+`src/app/app.component.scss`, que el componente no usa (`styleUrls` apunta a
+`app.component.css`) y que tenía una copia del `.button { 15px }` que B4a borró del `.css`.
+Casos de borde, fuera del alcance:
+
+- **Islas, a B7:** `ficha-entidad` (`:host { 1.3rem }` y `.btn { 1em }`). Sus hijas
+  `ficha-tarifas` y `ficha-tarifa-detalle` ya están en `1em` y quedan.
+- **A B6:** las pestañas de `legajos/control`, `proveedores-control` y `vendedor-control`, y el
+  `p { 1.7rem }` del spinner.
+- **Sin nada que hacer:** `btn-eliminar` (sin regla de tamaño), `tabla-acciones` (sin hoja),
+  `tabla-listado` (ya en `em`).
+- **Fuera de alcance (TP-8):** `#sidebar ul li a { 1.1em }` de `home.component.css`.
+
+`1rem` = 9,60 px · `0.85rem` = 8,16 · `1.15rem` = 11,04 · `1.2rem` = 11,52 · `1.25rem` = 12,00 ·
+`1.35rem` = 12,96 · `1.4rem` = 13,44.
+
+| Hoja, plantilla o `styles:` | Selector o elemento | Valor | px hoy | Qué alcanza | Decisión | px después | Motivo |
+|---|---|---|---|---|---|---|---|
+| `cargar-documentos` | `th, td, select, input` | `1.4rem` | 13,44 | th, td, los tres selects, los inputs de fecha y de archivo; por herencia, los hosts de `app-btn-agregar` y `app-btn-eliminar` en sus td | Borrar | 12,48 | Familia (TP-19) |
+| `cargar-documentos` | `button` | `1.2rem` | 11,52 | Sólo "Guardar": el `<button>` interno de los `app-btn-*` no lo alcanza | Borrar | 12,48 | Banda, botón |
+| `cargar-documentos` | `.card`, `.card img`, `.card button` (`12px`) | — | — | Nada: la plantilla no tiene `.card` | Borrar las tres (TP-17) | — | Reglas muertas |
+| `consulta-legajos` | `th, td, select, input` | `1.4rem` | 13,44 | El select de chofer y los td dentro de cada `li` de documento | Borrar | 12,48 | Familia |
+| `gestion-categorias-documentacion` | `th, td, input` | `1.4rem` | 13,44 | Input de alta, celdas, inputs de nombre, `btn-sm` en td (11,76), switch | Borrar | 12,48; `btn-sm` 10,92 | Decidido en B5d, igual que `gestion-categorias-comprobante` |
+| `tablero-legajos` | `th, td, input, li` | `1.4rem` | 13,44 | th (con el corte a dos líneas de las categorías), td, buscador, `li.dropdown-item` del filtro | Borrar | 12,48 | Familia |
+| `proveedores-listado` | `td, th` | `1.2rem` | 11,52 | Sólo las tablas del modal en `ng-template` (vehículos y choferes); a `TablaGenerica` no llega | Borrar | 12,48 | Familia |
+| `tablero-actividad` | `th, td, span, strong` | `1.35rem` | 12,96 | th y td; `strong`; todos los `span`, incluidos los `.badge` (`span[_ngcontent]` (0,1,1) le gana a `.badge`) | Borrar | 12,48; badges 9,36; `btn-sm` en td 11,34 → 10,92 | Familia; el 12,96 de los badges era arrastre del selector |
+| `tabla-generica` | `th, td` | `1.25rem` | 12,00 | Encabezados, celdas, enlaces, badge `fs-5` (1.1em del td), botones de `tabla-acciones` | Borrar | 12,48; badge 13,20 → 13,73 | Familia |
+| `tabla-generica` | `.th-filter input` | `1rem` | 9,60 | El filtro de cada columna (`<input>` sin `form-control`) | Borrar | 12,48 (hereda el th) | 9,61 quedaría debajo de `.small`, el piso del frente |
+| `tabla-generica` (`style=`) | `strong` "Columnas visibles" | `0.85rem` | 8,16 | Título del panel de columnas | `0.85em` | 10,61 | Igual que `.dato-label` de B5d |
+| `visibilidad-listados` | `th, td, input` | `1.4rem` | 13,44 | Buscador, th, td, switches | Borrar | 12,48 | Familia |
+| `tablero-fechas` | `select, option` (de `select, option, .fechas`) | `1.4rem` | 13,44 | El select de período (`form-select-sm`) | Borrar | 10,92 (su `-sm`) | Familia |
+| `tablero-fechas` | `.fechas` (de la misma regla) | `1.4rem` | 13,44 | La etiqueta "Rango activo" (también `.small`) | Regla propia en `1.08em` | 13,48 | Acento (ver dudas) |
+| `modal-objetos-activos` (`style=` ×3) | label de cada ítem, "Sin Datos", span de cada inactivo | `1.25rem` | 12,00 | Las listas Todos e Inactivos | Quitar | 12,48 | Banda |
+| `modal-vehiculo` | `label` | `1.15rem` | 11,04 | Los 15 labels del formulario | Borrar | 12,48 | Criterio de B5a |
+| `app.component.scss` | El archivo entero | — | — | Nada: no se compila | Borrar el archivo | — | Archivo muerto |
+| `btn-agregar` `styles:` | `.azul`, `.azul:hover`, `.verde:hover` | `1.25rem` | 12,00 | Ver el análisis de abajo | Borrar sólo el `font-size` | 12,48 | Banda, botón |
+| `btn-editar` `styles:` | `.celeste:hover`, `.celeste-fijo` y su `:hover`, `.azul` y su `:hover` | `1.25rem` | 12,00 | Ídem | Borrar sólo el `font-size` | 12,48 | Banda, botón |
+| `btn-leer` `styles:` | `.boton-alta` | `1.25rem` | 12,00 | Ídem | Borrar sólo el `font-size`; `width: 15rem` queda | 12,48 | Banda, botón |
+
+**Los tres `app-btn-*`.** Las reglas de tamaño están en sus `styles:` y aplican sobre el
+`<button>` interno, nunca sobre el host ni sobre el ícono (un SVG de 16×16 fijo). Son de dos
+tipos: fijas por clase de color (`.azul`, `.celeste-fijo`, `.boton-alta`, repetidas en su
+`:hover`) y sólo en `:hover` (`.celeste:hover`, `.verde:hover`: el botón cambiaba de tamaño al
+pasar el mouse).
+
+| Regla | Especificidad | Qué hace |
+|---|---|---|
+| `.azul[_ngcontent-btn]`, `.boton-alta`, `.celeste-fijo` | (0,2,0) | Fijaban `font-size` directo |
+| Sus `:hover`, `.celeste:hover`, `.verde:hover` | (0,3,0) | Lo mismo, al pasar el mouse |
+| `.btn` de Bootstrap (`font-size: var(--bs-btn-font-size)`) | (0,1,0) | Perdía contra las de arriba |
+| Global de B1 (`:where(#content, .modal) .btn { --bs-btn-font-size: 1em }`) | (0,1,0) | Sólo define la variable; con el `font-size` fijado directo, quedaba sin usar |
+| Reglas de la hoja que inserta el botón (`button[_ngcontent-consumidor]`) | — | No alcanzan el `<button>` interno, que lleva el atributo del componente botón. Ninguna hoja apunta a `app-btn-*` ni usa `::ng-deep` hacia `.btn` |
+
+Lo que sí llega desde afuera es la herencia: el host lleva el atributo del consumidor, así que
+una regla de `td` o un `*` de su hoja fija el tamaño del host, y el botón sin regla propia toma
+`1em` de eso. **La conclusión de B2b sigue en pie para `tablero-op`** (sus cuatro variantes no
+tienen regla de tamaño en ningún estado: los dimensiona la celda), pero no valía como regla
+general: en 17 llamados el contenedor no decidía nada, y en 3 decidía sólo en reposo.
+
+**Inventario: 29 llamados en todo `src/app`**, agrupados por resultado:
+
+| Resultado | Llamados | Hoy | Después |
+|---|---|---|---|
+| Fijos por clase (`.azul`, `.boton-alta`) | 17: 9 en `.modal-footer` (Guardar de las tres altas, de `baja-objeto` y del modal de `proveedores-listado`; Agregar y Guardar de los dos `modal-contacto`), Confirmar de `modal-vehiculo`, Agregar de las dos pantallas de categorías, Descargar Legajo de `consulta-legajos`, Agregar en un td de `cargar-documentos` y los cuatro "Alta" de los listados | 12,00 | 12,48 |
+| Cambiaban al pasar el mouse (`.celeste:hover`) | 3: Editar de `cliente-alta`, EditarClaro de `choferes-alta` y del modal de `proveedores-listado`, todos en td | Reposo 12,48 / 12,48 / 11,52; 12,00 con el mouse | 12,48 siempre |
+| Sin regla propia | 9: `tabla-acciones` (en cada fila de las seis `TablaGenerica`), `tablero-op` (4), `papelera` y `registro-log` | `tabla-acciones` 12,00; el resto 12,48 | 12,48 |
+
+Los 29 terminan en 12,48. **Condición:** el Agregar de `cargar-documentos` vive en un td de
+`1.4rem`; sin la regla de familia de esa hoja, al borrar `.azul` habría medido 13,44. Las dos
+van en B5e. Las variantes `Factura`, `Cerrar`, `GuardarCambiosClaro`, `guardarTarifa`,
+`editarTarifa`, `agregarCategoria`, `cargaMultiple` y `modificarTarifa` no tienen llamados; sus
+ramas de la plantilla quedan, no son de este frente.
+
+**Consumidores de `TablaGenericaComponent`:** los listados de Choferes, Clientes, Proveedores y
+Vendedores, Gestión de usuarios (Ajustes) y Próximos vencimientos (Legajos). Ninguna hoja
+consumidora alcanza la tabla (la de `proveedores-listado` llega sólo a su modal), así que en
+los seis cambia lo mismo: celdas, encabezados y botones de fila de 12,00 a 12,48 (con anchos de
+columna fijos, la elipsis corta antes), el filtro de 9,60 a 12,48 (el encabezado gana alto), el
+título del panel de columnas de 8,16 a 10,61 y, donde hay badges `fs-5`, de 13,20 a 13,73.
+
+**Longitudes del lado tipográfico (aclaración de TP-1):**
+
+- **`.badge-ancho-fijo { min-width: 90px }`** de `tabla-generica` existe para que "Vencido" y
+  "Por vencer" midan lo mismo: contiene el texto más largo. A 13,73 el más largo probablemente
+  lo desborde por ≈ 3 px. **No se tocó:** se mira en Próximos vencimientos y, si los badges
+  pierden el ancho uniforme, la salida es pasarlo a `em` con su motivo.
+- **Candidatas que entran y quedan:** `.col-categoria` y `.col-estado` (80 px) de
+  `tablero-legajos`, dimensionadas para "dd/MM/yyyy" a 13,44; el `width: 15rem` de
+  `.boton-alta`; el `width: 150px` en línea y el `width: 12rem` de `.boton-filtros`, cuyo tamaño
+  no cambia.
+- **Descartadas, por layout:** `col.width` y el `max-width` de los td de `tabla-generica`, el
+  `125px` de `.th-acciones`, los `%` de los th, los `190px` y `200px` de `tablero-actividad`, el
+  `max-width: 420px` de `.principal` y el `2rem` de `.custom-day` (TP-12).
+
+**Dudas resueltas:**
+
+- **`.th-filter input`:** se borra (lectura A). El filtro hereda el th, 12,48. Conservar los px
+  (`0.77em`, 9,61) lo dejaba debajo de `.small`, que es el piso del frente.
+- **`tablero-fechas`: la regla se parte.** `select, option` es familia y se borra (el select
+  queda en 10,92 por su propio `-sm`). **`.fechas` se conserva como acento en `1.08em`.**
+  Motivo: `1.4rem` estaba por encima de la norma de compensación de la app, que era `1.3rem`,
+  así que no era un parche sino una decisión de jerarquía; y borrarlo dejaba el indicador de
+  rango más chico que los datos de la tabla, la misma inversión que TP-10 corrigió con `h5` y
+  `h6`. `.fechas` (0,2,0) le gana al `.small` (0,1,0) de la misma etiqueta. `1.08em` sobre la
+  base da 13,48 px (13,44 antes): la diferencia es de redondeo.
+- **"Columnas visibles":** `0.85em`, consistente con `.dato-label` de B5d.
+- **Los `span` de `tablero-actividad`:** se borra la regla de familia y los badges caen a su
+  `0.75em` (9,36). Sin regla propia, el 12,96 era arrastre del selector.
+- **Los dos huérfanos entran:** el `label` de `modal-vehiculo` se borra con el criterio de B5a;
+  `app.component.scss` se borra entero.
+
 ### 5. El bloque global — PENDIENTE DE TRANSCRIBIR
 
 Se perdió el texto de la sección, pero **no el código**: el bloque global vive aplicado en
@@ -489,10 +610,10 @@ Cada bloque deja el build y los tests en verde y se mira aislado.
 | **B5b** | Tarifas | Las 10 hojas del censo de §4.4 "Tarifas": todas las declaraciones se borran, ninguna pasa a `em`. `.input-numero` conserva alineación y cifras tabulares. `tarifas-eventual` queda con la hoja vacía | **Cambia** | Aplicado |
 | **B5c** | Operaciones | Sin `tablero-op`, que salió en B2b. El censo de §4.4 "Operaciones": la regla de familia, `.botonera` y `nav.navbar` de `tablero-asignaciones` (una sola decisión: los botones quedan en 12,48 y los badges de estado suben de 9,60 a 12,48), más el `.dropdown-menu` muerto; la regla de familia y `thead th` de `operaciones-editor`; `.categoria-badge` de `carga-asignacion` a `0.92em` | **Cambia** | Aplicado |
 | **B5d** | Finanzas modales, Liquidación, Reportes, Ajustes | Los seis modales de Finanzas; `gestion-categorias-comprobante`; `liquidacion-nueva` e `informe-liq-nuevo-detalle`; `.panel-header`; `tabla-resumen`; `registro`; `ajustes-liq`. El censo de §4.4 "Finanzas modales, Liquidación, Reportes y Ajustes", el primero que barrió también los `style=` de las plantillas: se borran las reglas de familia de los modales de Finanzas, `gestion-categorias-comprobante`, `registro` y `tabla-resumen` (con sus dos `!important`), los dos `*` de Liquidación, `.aplicar` y los `style=` de `ajustes-liq` y `registro`; `.dato-label` pasa a `0.85em`, `.totales > span` a `1.15em` y `.panel-header` a `0.81em` | **Cambia** | Aplicado |
-| **B5e** | Legajos y compartidos | `cargar-documentos`, `consulta-legajos`, `gestion-categorias-documentacion` (su `th, td, input { 1.4rem }` se borra: decidido en B5d junto con la misma línea de `gestion-categorias-comprobante`), `tablero-legajos`, `proveedores-listado`, `tablero-actividad`; `TablaGenericaComponent`, `visibilidad-listados`, `tablero-fechas`, `modal-objetos-activos` (su hoja no tiene `font-size`, pero su plantilla tiene tres `style=` en línea en `1.25rem`: se quitan; ver §4.4 "Operaciones"); los `styles:` de `btn-agregar`, `btn-editar` y `btn-leer` | **Cambia** | Pendiente |
+| **B5e** | Legajos y compartidos | `cargar-documentos`, `consulta-legajos`, `gestion-categorias-documentacion` (su `th, td, input { 1.4rem }` se borra: decidido en B5d junto con la misma línea de `gestion-categorias-comprobante`), `tablero-legajos`, `proveedores-listado`, `tablero-actividad`; `TablaGenericaComponent`, `visibilidad-listados`, `tablero-fechas`, `modal-objetos-activos` (su hoja no tiene `font-size`, pero su plantilla tiene tres `style=` en línea en `1.25rem`: se quitan; ver §4.4 "Operaciones"); los `styles:` de `btn-agregar`, `btn-editar` y `btn-leer` | **Cambia** | Aplicado. El censo de §4.4 "Legajos y compartidos": se borran las reglas de familia de las nueve hojas, el `.card` muerto de `cargar-documentos`, los `font-size` de los `styles:` de los tres `app-btn-*` (los 29 llamados terminan en 12,48), los tres `style=` de `modal-objetos-activos`, y los dos huérfanos (`label` de `modal-vehiculo` y el archivo `app.component.scss`); `.fechas` de `tablero-fechas` queda como acento en `1.08em` y "Columnas visibles" pasa a `0.85em` |
 | **B6** | Pestañas de los 12 shells y spinner | 14,4 → 14,35 px | **Casi idéntica** | Pendiente |
 | **B7** | Islas `:host` | Las 11 declaraciones de `:host` (TP-15). **Restricción de orden (encontrada en B5c):** las cuatro `operacion-*` tienen `:host { 1.3rem }` propio, que hoy pisa el `1.2rem` de `modal-detalle-op`, donde se embeben; si se borran los cuatro `:host` hijos con el del modal todavía en pie, los hijos bajan a 11,52 de forma transitoria. El `:host` de `modal-detalle-op` se borra primero o todo va junto, nunca los hijos solos. **Pregunta abierta para este bloque:** los valores de una operación se editan a 12,48 en `modal-detalle-op`, por su regla interna de isla `.form-control-sm { 1em }`, y a 10,92 en `operaciones-editor` y en los editores de Tarifas. TP-15 conserva las reglas internas de las islas, así que la divergencia sobrevive a B7 salvo que se decida acá | **Cambia** en los cuatro modales de `1.2rem`; idéntica en el resto | Pendiente |
-| **B8** | Documentación | Reescribir las dos entradas de `CLAUDE.md`, corregir la skill `lazy-loading-y-fechas`, una sola entrada de `CHANGELOG` | — | Pendiente |
+| **B8** | Documentación | Reescribir las dos entradas de `CLAUDE.md`, corregir la skill `lazy-loading-y-fechas`, una sola entrada de `CHANGELOG`. Además, el comentario de `BtnAgregarComponent` sobre el `(click)` en el host habla de "~95 call sites": son 29 (censo de B5e) | — | Pendiente |
 
 **Dónde puede cerrarse el frente.** Con B1 y B2 el pedido que lo originó está cumplido, y los
 estados intermedios nunca son peores que el punto de partida: una hoja que sigue compensando en

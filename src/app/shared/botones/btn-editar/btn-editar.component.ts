@@ -85,32 +85,27 @@ import { PermisosService } from 'src/app/servicios/permisos/permisos.service';
         background-color: lightblue;
         color: black;
         border-color: black;
-        font-size: 1.25rem;
       }
 
       .celeste-fijo{
         background-color: lightblue;
         color: white;
         border-color: blue;
-        font-size: 1.25rem;
       }
 
       .celeste-fijo:hover{
         background-color: rgb(121, 174, 192);;
         color: white;
         border-color: blue;
-        font-size: 1.25rem;
       }
 
     .azul{
         background-color: #3d8bfd;
         color: white;
-        font-size: 1.25rem;
     }  
     .azul:hover{
         background-color: #0d6efd;
         color: white;
-        font-size: 1.25rem;
     }   
 
     .warning:hover{

@@ -100,7 +100,6 @@ import { PermisosService } from 'src/app/servicios/permisos/permisos.service';
         background: #002b5c;
         color: white;
         opacity: 0.8;
-        font-size: 1.25rem;
     }
 
     .boton-alta:hover{

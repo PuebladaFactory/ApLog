@@ -35,7 +35,10 @@
 }
 
 
-select, option, .fechas{
-  font-size: 1.4rem;  
+// Indicador de rango: acento, no compensación (B5e). El 1.4rem estaba por
+// encima de la compensación de la app (1.3rem): era jerarquía. Sin él quedaría
+// más chico que los datos de la tabla, la inversión que TP-10 corrigió en h5/h6.
+.fechas {
+  font-size: 1.08em;
 }
 

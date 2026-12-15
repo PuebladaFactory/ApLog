@@ -12,10 +12,6 @@ table {
   min-width: 100%;
 }
 
-th, td {
-  font-size: 1.25rem;
-}
-
 thead th {
   position: sticky;
   top: 0;
@@ -66,7 +62,6 @@ thead th {
 
 .th-filter input {
   width: 100%;
-  font-size: 1rem;
   //padding: 2px 4px;
   border: none;
   border-radius: 3px;

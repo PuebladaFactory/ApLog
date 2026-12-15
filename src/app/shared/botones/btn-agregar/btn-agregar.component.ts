@@ -150,18 +150,15 @@ import { PermisosService } from 'src/app/servicios/permisos/permisos.service';
         background-color: lightgreen;
         color: black;
         border-color: black;
-        font-size: 1.25rem;
       }
 
     .azul{
         background-color: #3d8bfd;
         color: white;
-        font-size: 1.25rem;
     }  
     .azul:hover{
         background-color: #0d6efd;
         color: white;
-        font-size: 1.25rem;
     }  
     
     .success:hover{

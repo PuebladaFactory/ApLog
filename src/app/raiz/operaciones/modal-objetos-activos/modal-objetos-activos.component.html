@@ -18,7 +18,7 @@
                                         [checked]="obj.activo"
                                         (change)="toggleActivo(obj, $event)"
                                     />
-                                    <label style="font-size: 1.25rem;">
+                                    <label>
                                         {{ getNombre(obj) }}
                                     </label>
                                 </div>
@@ -30,11 +30,11 @@
                     <h2 class="ms-3">Inactivos</h2>
                     <ul class="border rounded p-2 shadow-sm m-2" style="overflow-y: auto; height: 95%">
                         @if (inactivos.length === 0) {
-                            <span style="font-size: 1.25rem;">Sin Datos</span>
+                            <span>Sin Datos</span>
                         } @else {
                             @for (obj of inactivos; track obj.id) {
                                 <li>
-                                    <span style="font-size: 1.25rem;">{{ getNombre(obj) }}</span>
+                                    <span>{{ getNombre(obj) }}</span>
                                 </li>
                             }
                         }
