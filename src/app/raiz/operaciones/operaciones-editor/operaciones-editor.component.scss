@@ -3,10 +3,6 @@ table {
   width: 100%;
 }
 
-label, input, textarea, select, td{
-  font-size: 1.25rem;
-}
-
 td, th {
   white-space: nowrap;
   vertical-align: middle;
@@ -15,7 +11,6 @@ td, th {
 thead th {
   font-weight: 600;
   background-color: #f1f1f1;
-  font-size: 1.35rem;
 }
 
 .grupo-container {

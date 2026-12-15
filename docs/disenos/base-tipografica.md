@@ -284,6 +284,74 @@ van.
 **B7**, con sus reglas internas ya en `em` conservadas (`.btn`, `.table`, `.badge` y
 `.form-select` en `1em`, `.grupo-titulo` en `1.25em`, `.progress` con `height: 1.2em`).
 
+#### Operaciones (re-derivada en B5c)
+
+**Alcance:** cuatro reglas en tres hojas, más una regla muerta: `tablero-asignaciones` (la
+regla de familia, `.botonera`, `nav.navbar` y el `nav.navbar .dropdown-menu` muerto),
+`operaciones-editor` (la regla de familia y `thead th`) y `carga-asignacion`
+(`.categoria-badge`, que B4b no tocó porque no era un `1.3rem` idéntico). Casos de borde,
+fuera del alcance:
+
+- **Islas, a B7:** los `:host { 1.2rem }` de `modal-detalle-op`, `modal-cierre-lote` y
+  `modal-no-disponibilidad` (y el de `modal-recalculo-vigencia`, en Tarifas), y los
+  `:host { 1.3rem }` de `operacion-cabecera`, `operacion-detalle-general`, `operacion-totales` y
+  `operacion-valor-lado`, con sus reglas internas en `1em`. Las cuatro `operacion-*` son islas
+  propias: su `:host` en `rem` pisa el 11,52 de `modal-detalle-op`, donde se embeben, así que su
+  contenido mide hoy 12,48 y no 11,52.
+- **`op-control`:** `.tab` y `.tab.active` en `1.5rem`, en los `styles:` del `.ts` → B6.
+- **`tablero-op`:** `.indicador-marca i { 16px }` es un ícono y queda (TP-14). `.sort-indicator
+  { 1rem }` queda como está: se decidió dejarlo en la revisión visual de B2b.
+- **`modal-objetos-activos`:** su hoja no tiene ningún `font-size` (sólo un `li:hover` con
+  color). No hay nada que hacer en ningún bloque, y su mención en la fila de B5e sobra.
+
+Ninguna fila vive dentro de una isla: `operaciones-editor` y `carga-asignacion` se abren como
+modales propios, montados en `body`, sin `:host` y con `windowClass: 'modal-super-xl'`, que no
+fija tamaño.
+
+| Hoja | Selector | Valor | px hoy | Padre | Qué alcanza | Decisión | px después | Motivo |
+|---|---|---|---|---|---|---|---|---|
+| `tablero-asignaciones` | `label, input, textarea, .chofer-item, .chofer-ubicado` | `1.25rem` | 12,00 | Absoluto (`rem`) | El label "📅 Fecha" de la barra; el input de fecha (`form-control-sm`); label, textarea e input del modal de edición del ítem (`ng-template`); los ítems colocados `.chofer-ubicado`. `.chofer-item` no existe en la plantilla | Borrar | Label de la barra 12,48; input de fecha 10,92; modal de edición 12,48; `.chofer-ubicado` 12,48 (sus `.small` y `btn-sm` internos: 10,50 → 10,92) | Familia (TP-19) |
+| `tablero-asignaciones` | `.botonera` (sólo el `font-size`) | `1.3rem` | 12,48 | Absoluto | Los 8 botones de la barra | Borrar; `width`, `color` y `opacity` quedan | 12,48 (`.btn` en `1em` sobre el `nav` en la base) | Banda; una sola decisión con `nav.navbar` |
+| `tablero-asignaciones` | `nav.navbar` | `1rem` | 9,60 | Contenedor | Lo heredan los 4 badges de estado (`fs-6` = `1em`) y las 2 flechas `btn-sm` | Borrar | Badges 12,48; flechas 10,92 | Contenedor (TP-19) |
+| `tablero-asignaciones` | `nav.navbar .dropdown-menu` | `0.95rem` | — | — | Ningún elemento: la plantilla no tiene dropdown | Borrar (TP-17) | — | Regla muerta |
+| `operaciones-editor` | `label, input, textarea, select, td` | `1.25rem` | 12,00 | Absoluto | 11 td; 8 `label.form-label.small`; 7 `form-control-sm`, 1 textarea `-sm` y 10 `form-select-sm` con sus options, todos dentro de `td` | Borrar | td 12,48; labels 10,92 (`.small` es `0.875em` del td); controles 10,92 | Familia (TP-19) |
+| `operaciones-editor` | `thead th` | `1.35rem` | 12,96 | Absoluto | 10 th | Borrar; `font-weight: 600` y el fondo quedan | 12,48 | Familia de encabezados, en la banda |
+| `carga-asignacion` | `.categoria-badge` | `1.2rem` | 11,52 | Absoluto | Los badges de categoría de choferes y proveedores, dentro de un `div` en la base | `0.92em`, conservando los píxeles | 11,48 | Badge = acento (TP-13, punto 2); el vecino estaba compensado |
+
+**La botonera de `tablero-asignaciones` es una sola decisión.** Borrar `nav.navbar` y el
+`font-size` de `.botonera` juntos deja los ocho botones en 12,48, igual que antes; el
+`width: 15rem` y el `padding` de Bootstrap están en `rem`, así que el corte de "No disponibles"
+a 1366 px —que viene de que el flex encoge los cuatro botones dentro de un `col-4`— no cambia.
+Borrar sólo `.botonera` los habría bajado a 9,60; borrar sólo el `nav` no los movía. Lo que sí
+cambia en la barra: los badges de estado (9,60 → 12,48), el label "Fecha" (12,00 → 12,48) y el
+input de fecha (12,00 → 10,92).
+
+**Longitudes del lado tipográfico (aclaración de TP-1):** candidatas, sin aplicar: el
+`style="min-height: 40px"` en línea del `h4` con el nombre de cada cliente en
+`tablero-asignaciones` (aloja dos líneas de un `h4`, ≈ 36 px; este bloque no cambia su tamaño),
+y los `max-width: 4.5rem` de `.input-cantidad-acompaniante` (`operacion-detalle-general`) y
+`.input-multiplicador` (`operacion-totales`), que viven en islas y van a B7. Descartadas, por
+layout: `.chofer-card` (`width: 180px; padding: 8px 12px`), `.caja-cliente`
+(`min-height: 50px`), `nav .form-control-sm` (`width: 160px`), `.fecha` (`max-width: 150px`),
+los anchos en `%` y `min-width` en px de `operaciones-editor`, y el `width: 15rem` de
+`.botonera`.
+
+**Dudas resueltas:**
+
+- **`.categoria-badge`:** ¿acento o compensación? Acento: pasa a `0.92em` (11,48 px). Es un
+  badge, y TP-13 punto 2 los nombra entre las familias que no son texto corrido; con la otra
+  lectura la categoría quedaba en 9,36 px (el `.badge` de Bootstrap en `0.75em`) en la pantalla
+  donde se asignan vehículos.
+- **`thead th { 1.35rem }` de `operaciones-editor`:** ¿encabezado apenas más grande a
+  propósito? Se borra, por TP-19: es una regla de familia en la banda, y el `font-weight: 600` y
+  el fondo siguen distinguiendo el encabezado.
+- **`nav.navbar { 1rem }`:** el valor exacto de `1rem` sugería una barra densa a propósito. Se
+  borra, por TP-19: es un contenedor. Los badges de estado suben de 9,60 a 12,48 y es una
+  mejora: dicen si el tablero está dado de alta y si hay cambios sin guardar.
+
+**Sigue en pie, fuera del frente:** la duplicación de estilos de tarifa de `operaciones-editor`
+(deuda de `CLAUDE.md`). Este bloque aplicó TP-13 y TP-19 a lo que había y no la consolidó.
+
 ### 5. El bloque global — PENDIENTE DE TRANSCRIBIR
 
 Se perdió el texto de la sección, pero **no el código**: el bloque global vive aplicado en
@@ -306,11 +374,11 @@ Cada bloque deja el build y los tests en verde y se mira aislado.
 | **B4b** | `1.3rem` idénticos — formularios | La línea `input, tr, td, th, select, .form-check-label` de las cuatro altas de entidad; `proveedor-externo-alta`; `modal-vehiculo` (`input, select` y `#botonCollapse`); `input` de los dos `modal-contacto`; `carga-asignacion` (`input, select, option, label` y `.botonera`); `ajustes-liq` (`input, td, th`); `baja-objeto`; `perfiles-facturacion` (`input, select`) | **Idéntica** | Pendiente |
 | **B5a** | Altas y retiro del mixin | `label` `1.15rem`/`1.1rem`, `button`/`.azul` y `.form-check-label` de las altas y modales de contacto; `perfiles-facturacion`; `comprobante-externo-alta`; `@use` + `@include` de `ImpuestosFacturaComponent` y `VincularFacturaLiqComponent`; **se borra `_formulario.scss`**. **Las tres altas no coinciden hoy en el tamaño de los interruptores de tarifa** (`.form-check-label`): `cliente-alta` los tiene en `1.2rem` por una regla propia posterior, y `choferes-alta` y `proveedores-alta` en `1.3rem` (regla aislada en B4b). B5a tiene que unificarlos, y es una decisión de diseño, no una conversión de unidad. **Decidido al aplicar:** los `label` de los formularios (las cuatro altas de entidad, `proveedor-externo-alta`, `comprobante-externo-alta` y los dos modales de contacto), sus `.form-check-label` y los `button` se borran y heredan la base (12,48 px; los `label`, de 11,04 y 10,56). Los interruptores quedan unificados así en 12,48 px: cambia `cliente-alta`, que estaba en 11,52. Si hace falta jerarquía entre label y campo, va en una sola regla global en `em`, no por hoja. `.azul` existe por el color: su `font-size: 1.25rem` era compensación y se borra. `.cuadre` (en `impuestos-factura` y `comprobante-externo-alta`) existe por el borde y el fondo: su `1.2rem` se borra. En `comprobante-externo-alta`, los controles `-sm` de la tabla de impuestos bajan de 12,48 a 10,92 px; `.seccion` (título sobre `h2`) pasa a `1.08em` y `.ayuda` a `0.8em`, conservando los píxeles (TP-13: vecino compensado). `perfiles-facturacion` y `vincular-factura-liq` quedan con la hoja vacía | **Cambia** | Aplicado |
 | **B5b** | Tarifas | Las 10 hojas del censo de §4.4 "Tarifas": todas las declaraciones se borran, ninguna pasa a `em`. `.input-numero` conserva alineación y cifras tabulares. `tarifas-eventual` queda con la hoja vacía | **Cambia** | Aplicado |
-| **B5c** | Operaciones | Sin `tablero-op`, que salió en B2b. Incluye `nav.navbar { 1rem }` de `tablero-asignaciones`, que con TP-19 cae del lado de la base: **confirmar mirando** | **Cambia** | Pendiente |
+| **B5c** | Operaciones | Sin `tablero-op`, que salió en B2b. El censo de §4.4 "Operaciones": la regla de familia, `.botonera` y `nav.navbar` de `tablero-asignaciones` (una sola decisión: los botones quedan en 12,48 y los badges de estado suben de 9,60 a 12,48), más el `.dropdown-menu` muerto; la regla de familia y `thead th` de `operaciones-editor`; `.categoria-badge` de `carga-asignacion` a `0.92em` | **Cambia** | Aplicado |
 | **B5d** | Finanzas modales, Liquidación, Reportes, Ajustes | Los seis modales de Finanzas; `gestion-categorias-comprobante`; `liquidacion-nueva` e `informe-liq-nuevo-detalle`; `.panel-header`; `tabla-resumen`; `registro`; `ajustes-liq` | **Cambia** | Pendiente |
-| **B5e** | Legajos y compartidos | `cargar-documentos`, `consulta-legajos`, `gestion-categorias-documentacion`, `tablero-legajos`, `proveedores-listado`, `tablero-actividad`; `TablaGenericaComponent`, `visibilidad-listados`, `tablero-fechas`, `modal-objetos-activos`; los `styles:` de `btn-agregar`, `btn-editar` y `btn-leer` | **Cambia** | Pendiente |
+| **B5e** | Legajos y compartidos | `cargar-documentos`, `consulta-legajos`, `gestion-categorias-documentacion`, `tablero-legajos`, `proveedores-listado`, `tablero-actividad`; `TablaGenericaComponent`, `visibilidad-listados`, `tablero-fechas`, `modal-objetos-activos` (sobra: su hoja no tiene ningún `font-size`, ver §4.4 "Operaciones"); los `styles:` de `btn-agregar`, `btn-editar` y `btn-leer` | **Cambia** | Pendiente |
 | **B6** | Pestañas de los 12 shells y spinner | 14,4 → 14,35 px | **Casi idéntica** | Pendiente |
-| **B7** | Islas `:host` | Las 11 declaraciones de `:host` (TP-15) | **Cambia** en los cuatro modales de `1.2rem`; idéntica en el resto | Pendiente |
+| **B7** | Islas `:host` | Las 11 declaraciones de `:host` (TP-15). **Restricción de orden (encontrada en B5c):** las cuatro `operacion-*` tienen `:host { 1.3rem }` propio, que hoy pisa el `1.2rem` de `modal-detalle-op`, donde se embeben; si se borran los cuatro `:host` hijos con el del modal todavía en pie, los hijos bajan a 11,52 de forma transitoria. El `:host` de `modal-detalle-op` se borra primero o todo va junto, nunca los hijos solos. **Pregunta abierta para este bloque:** los valores de una operación se editan a 12,48 en `modal-detalle-op`, por su regla interna de isla `.form-control-sm { 1em }`, y a 10,92 en `operaciones-editor` y en los editores de Tarifas. TP-15 conserva las reglas internas de las islas, así que la divergencia sobrevive a B7 salvo que se decida acá | **Cambia** en los cuatro modales de `1.2rem`; idéntica en el resto | Pendiente |
 | **B8** | Documentación | Reescribir las dos entradas de `CLAUDE.md`, corregir la skill `lazy-loading-y-fechas`, una sola entrada de `CHANGELOG` | — | Pendiente |
 
 **Dónde puede cerrarse el frente.** Con B1 y B2 el pedido que lo originó está cumplido, y los

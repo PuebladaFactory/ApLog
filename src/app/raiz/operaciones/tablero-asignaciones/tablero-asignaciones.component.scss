@@ -1,8 +1,3 @@
-
-label, input, textarea, .chofer-item, .chofer-ubicado{
-  font-size: 1.25rem;
-}
-
 .fecha{
   max-width:150px;
 }
@@ -19,7 +14,6 @@ label, input, textarea, .chofer-item, .chofer-ubicado{
   width: 15rem;
   color: white;
   opacity: 0.8;
-  font-size: 1.3rem;
 }
 
 .boton-guardar{
@@ -125,14 +119,8 @@ label, input, textarea, .chofer-item, .chofer-ubicado{
 }
 
 nav.navbar {
-  font-size: 1rem;
-
   .form-control-sm {
     width: 160px;
-  }
-
-  .dropdown-menu {
-    font-size: 0.95rem;
   }
 }
 
