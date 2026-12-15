@@ -1,14 +1,6 @@
-:host {
-  font-size: 1.2rem;
-}
-
-// Bootstrap fija estas clases en rem (relativo a la raíz del documento, no
-// al :host) — sin este override no escalan con el font-size de arriba.
-.form-control,
-.form-control-sm,
-.btn {
-  font-size: 1em;
-}
+// Sin regla de tamaño propia: la ventana hereda la base. Los controles del
+// formulario viven en los hijos operacion-*, cada uno con su regla de TP-20
+// (docs/disenos/base-tipografica.md).
 
 // Marca "lista para cerrar" en el pie (cierre en lote, bloque 4).
 .marca-lista .form-check-input {

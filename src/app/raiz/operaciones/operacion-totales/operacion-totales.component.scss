@@ -1,12 +1,13 @@
-:host {
-  font-size: 1.3rem;
-}
-
-.form-control,
+// TP-20 (docs/disenos/base-tipografica.md): un formulario que edita un
+// registro muestra sus controles al tamaño base aunque lleven -sm. El -sm queda
+// por densidad de layout (padding y alto), no de lectura: son los valores que
+// se tipean al cerrar una operación.
 .form-control-sm {
   font-size: 1em;
 }
 
+// En em porque sólo contiene texto (aclaración de TP-1): 3.46em a 12,48 px son
+// los 43,2 px del 4.5rem anterior.
 .input-multiplicador {
-  max-width: 4.5rem;
+  max-width: 3.46em;
 }

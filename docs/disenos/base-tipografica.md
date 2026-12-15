@@ -134,6 +134,7 @@ debajo de 1200 px que arriba**: un `<h1>` mide ≈ 31 px a 1199 px de ancho y sa
 | **TP-17** | **Las reglas que no llegan a ningún elemento se borran en la tanda idéntica:** `.button { 15px }` de `app.component.css` (clase sin uso) y, en `tablero-asignaciones.component.scss`, `.celeste-fijo`, `.gris-fijo`, `.boton-flecha` con sus `:hover` y el bloque `@media (max-width: 1366px)`. Borrarlas no cambia nada por definición. **Alerta antes de borrar el `@media (max-width: 1366px)`:** 1366 px es el ancho de uno de los monitores reales en uso, y ese bloque parece una compensación escrita para ese ancho. Hay que confirmar **clase por clase contra la plantilla del componente**, no contra un recuento global del repo: las reglas están encapsuladas, así que una clase que existe en otra plantilla no cuenta (`.celeste-fijo`, por ejemplo, está en la plantilla de `BtnEditarComponent`). Si una sola de las tres está viva, el bloque es compensación en uso y no código muerto. **Verificado en B4a:** las cuatro clases están muertas, incluidos los `[ngClass]`, que toman sus clases de `sectionColorClasses` (todas `bg-*`) |
 | **TP-18** | **El barrido de Bootstrap se hace completo, y ninguna declaración de `font-size` con valor en `rem` queda sin decidir.** Son 66, incluidas las variables `--bs-*-font-size` y los valores dentro de `@media`; la tabla completa va en §4.6 para que el próximo barrido no tenga que repetirse. **Se rebasa a `em` todo lo que la app pueda usar, se use hoy o no**, por el criterio de TP-9: una clase que queda en `rem` se rompe en silencio el día que alguien la use, y el costo de rebasarla son bytes. El uso se mide y se reporta como dato, nunca como condición. Si una familia queda afuera, el motivo va escrito. **Queda afuera:** un `.toast` montado fuera de `#content` y de `.modal`, porque ahí heredaría el `<h1>` de 24 px y con `em` mediría 21; se resuelve en el frente del `<h1>` |
 | **TP-19** | **Una regla que fija el tamaño de una familia entera de elementos no es un acento: va a la base, se borre o no esté en la banda.** Corrige a TP-13, que mandaba todo valor fuera de la banda a `em` conservando los píxeles. Una regla sobre una familia entera (`input, th, td, select, option, button`, `*`, `:host`), o sobre un contenedor cuyo tamaño hereda todo lo que tiene adentro, es una base propia que el componente se escribió encima de la base vieja, no una decisión de diseño sobre un elemento: **se borra** y la familia hereda la base, aunque cambie de píxeles. El "conservar los píxeles" de TP-13 queda para las reglas sobre **una clase con intención** (`.tarjeta-valor`, un total, una leyenda, una pestaña, un badge), que sí son acentos y tienen que mantener su proporción con lo que las rodea. **Por qué hace falta escribirlo:** en `tablero-op`, `input, th, td, select, option, button { 1.5rem }` está fuera de la banda, y TP-13 lo habría convertido a `1.15em` (14,35 px), congelando para siempre el tamaño que hacía que el 90 % de las categorías de vehículo partiera la fila de 41 px en dos (dos líneas a 14,4 px miden ≈ 43 px; a 12,48, ≈ 37). Lo aplicó B2b |
+| **TP-20** | **Un formulario que edita un registro usa el tamaño base en sus controles, aunque lleven `-sm` por compacidad; una tabla que edita muchas filas usa el `-sm` a su tamaño natural.** En un formulario de un registro el `-sm` es densidad de layout, no de lectura. Es una excepción con motivo a TP-19, del mismo tipo que `.categoria-badge`, y cubre `modal-detalle-op` con sus hijos `operacion-*`, `informe-op-editor` y `modal-no-disponibilidad`. **No cubre** `operaciones-editor` ni los editores de Tarifas, que son tablas de filas. **Motivo:** son los valores que se tipean al cerrar una operación, y el criterio ya existía de hecho; lo que faltaba era que estuviera escrito, en vez de lograrse con una clase que dice "chico" y una regla que la anula. **Alcance: controles que contienen datos, no botones:** un `btn-sm` dentro de esos formularios queda en su `0.875em`. Lo aplicó B7 (ver §4.4 "Las islas `:host`") |
 
 ### Aclaración de TP-1 (B3): no toda longitud es de layout
 
@@ -209,7 +210,8 @@ hoy queda en `src/app` **es exactamente lo que falta hacer**, sin las filas ya r
   `src/app`, agrupado por valor y unidad, con la decisión de cada uno según TP-13 y TP-19, y el
   bloque al que va. Las reglas que ya resolvieron B2, B2b, B3 y B4a no vuelven a la tabla.
 - **§4.5 Las islas `:host` (TP-15)** — re-derivar: las 11 declaraciones de `:host` con
-  `font-size` que queden, con su valor.
+  `font-size` que queden, con su valor. **Hecho en B7**, como subsección de §4.4 ("Las islas
+  `:host`").
 - **§4.6 El barrido de Bootstrap (TP-18)** — re-derivar contra
   `node_modules/bootstrap/dist/css/bootstrap.min.css`: las 66 declaraciones de `font-size` con
   valor en `rem`, con la decisión de cada familia y su uso en el repo como dato.
@@ -638,11 +640,19 @@ badge, `--bs-badge-font-size` y `style=`; la variable, los `style=` y los string
 | `tarifa-aumento` | "Impacto total" | `fs-6`, 12,48 | Sobre una cifra de resumen: `1em` | Sin cambio |
 | `tarifa-especial-aumento` | "Impacto total" | `fs-6`, 12,48 | Sobre una cifra de resumen: `1em` | Sin cambio |
 | `carga-asignacion` | `.categoria-badge` | `0.92em`, 11,48 | Excepción con motivo | Sin cambio |
-| `modal-cierre-lote` | Todos (`.badge { 1em }` dentro de `:host { 1.2rem }`) | 11,52; 14,40 en el título de grupo | Pendiente de B7, no excepción | Sin cambio |
-| `modal-recalculo-vigencia` | Todos (`.badge, … { 1em }` dentro de `:host { 1.2rem }`) | 11,52; 14,40 en el título de grupo | Pendiente de B7, no excepción | Sin cambio |
+| `modal-cierre-lote` | Todos (`.badge { 1em }` dentro de `:host { 1.2rem }`) | 11,52; 14,40 en el título de grupo | Contadores anidados en el título y avisos en una celda: default | **B7:** se borra la regla. Contadores 11,70; avisos 9,36 |
+| `modal-recalculo-vigencia` | Todos (`.badge, … { 1em }` dentro de `:host { 1.2rem }`) | 11,52; 14,40 en el título de grupo | Contadores: default. Avisos: **excepción con motivo** (frases, no estados) | **B7:** la regla se acota a `.badge-aviso { 1em }`. Contadores 11,70; avisos 12,48 |
 
 `.badge-aviso`, en los dos modales de B7, sólo pone color, borde y peso. `informe-op-detalle`
 nombra los badges en un comentario, sin regla sobre ellos.
+
+**El barrido tenía un punto ciego (encontrado en B7):** buscó badges con tamaño **fijado**
+(utilidades, reglas, variables, `style=`), así que no vio los que contradicen la convención por
+**no** tener regla. Los badges de estado sueltos de la cabecera de `ficha-entidad` ("Chofer
+directo", "Oculto en listados", "Legajo: …", "Proveedor", "Cliente") son indicadores solos al
+lado del título y estaban en el default, 9,36, desde antes del frente. B7 los llevó a `1em`
+(12,48) con una regla con motivo (`.estados-entidad > .badge`). Un barrido futuro de la
+convención tiene que mirar también los badges sin regla y clasificarlos por dónde viven.
 
 **Por qué los encabezados de modal van a `fs-6` y no al default.** Antes del frente medían 12,00
 al lado de un `h1` de 24,00; con `fs-6` quedan 12,48 contra 23,71, la misma proporción de
@@ -665,6 +675,99 @@ Padding horizontal de `.badge`: 2 × `0.65em` = 1,30em (12,17 px); con `box-sizi
 `min-width` lo incluye. Mínimo: 5,01 + 1,30 = **6,31em** (59,03 px). Se fija **`6.5em`** (60,84
 px): 1,8 px de margen para otra fuente del sistema. Si un consumidor nuevo de `claseCelda` trae
 un texto más largo, hay que remedir.
+
+#### Las islas `:host` (re-derivada en B7)
+
+**Alcance:** las once islas, y ninguna más. El barrido miró `:host` en hojas, en `styles:` y en
+los metadatos `host:`; ningún componente usa `ViewEncapsulation`. Las once son ventanas de
+NgbModal o hijas de una, así que todas viven dentro de `.modal` y les llegan las reglas de B1.
+`myCustomModalClass`, que pasan el detalle de operación y la ficha, no tiene CSS. Siete islas
+tenían `:host { 1.3rem }`, igual a la base: no cambian. Cuatro tenían `1.2rem` (11,52) y suben a
+12,48 (+8,3 %) con todo lo que tienen en `em`.
+
+**La tensión entre TP-15 y TP-19 era más amplia que los badges.** Todas las reglas internas,
+salvo `.grupo-titulo`, fijaban el tamaño de una familia de componentes de Bootstrap (`.btn`,
+`.form-control-sm`, `.badge`…). Donde la regla ya no hacía nada no había choque, y se borró.
+Donde todavía hacía algo, el choque era siempre el mismo: anulaba una variante `-sm` o el
+`0.75em` del badge. Eso se decidió caso por caso: TP-20 para los controles, borrar para los
+botones, la convención de B5f para los badges.
+
+| Isla | `:host` antes | Reglas internas antes | Lo que no hacía nada (se borra) | Lo que hacía algo | Queda | px antes → después |
+|---|---|---|---|---|---|---|
+| `modal-detalle-op` | 1.2rem | `.form-control, .form-control-sm, .btn {1em}` | Todo: los controles de la regla no existen en su plantilla (TP-17; los del formulario viven en los hijos, y el encapsulado no deja llegar la regla), `.btn` sólo tiene dos botones normales | Nada | Ninguna regla de tamaño | 11,52 → 12,48; título 13,82 → 14,98; `.small` 10,08 → 10,92 |
+| `operacion-cabecera` | 1.3rem | Ninguna | — | — | Hoja vacía | 12,48 → 12,48 |
+| `operacion-detalle-general` | 1.3rem | `.form-control, .form-control-sm {1em}`; `max-width: 4.5rem` | `.form-control` | 6 controles `-sm` | `.form-control-sm {1em}` (TP-20); `max-width: 3.46em` | 12,48 → 12,48 |
+| `operacion-totales` | 1.3rem | Igual; `.input-multiplicador 4.5rem` | `.form-control` | 4 `-sm` | `.form-control-sm {1em}` (TP-20); `3.46em` | 12,48 → 12,48 |
+| `operacion-valor-lado` | 1.3rem | `.form-control, -sm, .form-select, -sm {1em}` | `.form-control`, `.form-select` | 3 `form-control-sm`, 2 `form-select-sm` | Los dos `-sm` (TP-20) | 12,48 → 12,48 |
+| `modal-no-disponibilidad` | 1.2rem | `.form-control, -sm, .form-select, -sm, .btn {1em}` | `.form-control`, `.form-select` | 3 `form-control-sm`, 1 `form-select-sm`; `.btn` en 5 `btn-sm` y en los de dos `btn-group-sm` | Los dos `-sm` (TP-20); `.btn` se borra | 11,52 → 12,48; controles 11,52 → 12,48; `btn-sm` 11,52 → 10,92; badge de estado 8,64 → 9,36 |
+| `modal-cierre-lote` | 1.2rem | `.btn, .table, .badge {1em}`; `.grupo-titulo 1.25em`; largos en `em` | `.table`; `.btn` en los botones normales | `.btn` en los dos chips `btn-sm`; `.badge` | Sólo los largos en `em` y `.grupo-titulo` | 11,52 → 12,48; títulos de grupo 14,40 → 15,60; contadores 14,40 → 11,70; avisos 11,52 → 9,36; chips 11,52 → 10,92 |
+| `modal-recalculo-vigencia` | 1.2rem | `.btn, .table, .badge, .form-select {1em}`; los mismos `em` | `.btn` (no hay `btn-sm`), `.table`, `.form-select` | `.badge` | `.badge-aviso { 1em }`, con motivo | 11,52 → 12,48; títulos 14,40 → 15,60; contadores 14,40 → 11,70; avisos 11,52 → 12,48 |
+| `ficha-entidad` | 1.3rem | `.btn, .nav-link {1em}` | `.nav-link` (ver abajo); `.btn` en los botones normales | `.btn` en el `btn-sm` "Volver" | `.estados-entidad > .badge {1em}`, nueva (ver abajo) | 12,48 → 12,48; "Volver" 12,48 → 10,92; estados 9,36 → 12,48 |
+| `informe-op-detalle` | 1.3rem | `.btn {1em}` | Toda (un solo botón, normal) | Nada | Hoja vacía | 12,48 → 12,48 |
+| `informe-op-editor` | 1.3rem | `.form-control, -sm, .form-select, -sm, .btn {1em}`; `max-width` 4.5rem y 7rem | `.form-control`; `.form-select` y `.form-select-sm` (TP-17: no hay ningún select) | 9 `form-control-sm`; `.btn` en un `btn-sm` | `.form-control-sm` y `.input-group-sm > .input-group-text` a `1em` (TP-20); `3.46em` y `5.38em` | 12,48 → 12,48; el "$" de los `input-group-sm` 10,92 → 12,48; `btn-sm` 12,48 → 10,92 |
+
+**Idénticas después de borrar:** las siete de `1.3rem`, salvo lo que se decidió cambiar a
+propósito (los `btn-sm`, el "$" y los estados de la ficha). **Restricción de orden:** las cuatro
+`operacion-*` se embeben en `modal-detalle-op`, y su `:host` en `rem` pisaba el `1.2rem` del
+modal. Se borraron los cinco `:host` en la misma tanda: los hijos solos habrían bajado a 11,52.
+
+**Spinner:** `app-spinner` está en la plantilla de `modal-detalle-op` y en la de
+`modal-no-disponibilidad`, y en ninguna otra isla. Su `p` pasa de 15,09 a 16,35, lo mismo que en
+los otros 46 llamados.
+
+**Los badges de los dos modales de lote.**
+
+| Modal | Badge | Clasificación | Antes | Después |
+|---|---|---|---|---|
+| cierre-lote | 5 contadores dentro de `h5.grupo-titulo` | Anidado en un título: default | 14,40 | 11,70 (0,75 × 15,60) |
+| cierre-lote | Avisos en una celda: etiquetas cortas ("0 km", "sin documentación") | En una celda: default | 11,52 | 9,36 |
+| recálculo | 4 contadores dentro del título | Anidado en un título: default | 14,40 | 11,70 |
+| recálculo | Avisos en una celda: frases de hasta ~85 caracteres, en varias líneas | **Excepción con motivo** | 11,52 | 12,48 |
+
+Los avisos de recálculo no son etiquetas de estado sino mensajes con estilo de badge ("la
+comisión del vendedor ya se liquidó: queda un ajuste para su próxima liquidación"); a 9,36
+serían el texto más chico de la app. La regla es `.badge-aviso { 1em }` en la hoja del modal, y
+el encapsulado hace que no toque a cierre-lote, que tiene una clase con el mismo nombre. Es la
+segunda excepción con motivo de la convención, después de `.categoria-badge`.
+
+**Los estados de `ficha-entidad`.** Los badges sueltos de la cabecera ("Chofer directo", "Chofer
+de proveedor: …", "Oculto en listados", "Legajo: …", "Proveedor", "Cliente") son indicadores de
+estado al lado del título: por la convención van a `1em`. Estaban en 9,36 desde antes del frente,
+y el barrido de B5f no los vio porque no tienen regla (ver la nota en "La convención de
+badges"). Van con una clase en el contenedor, `.estados-entidad > .badge { 1em }`, para que el
+motivo quede escrito una vez al lado de la regla. Los contadores de las pestañas quedan en el
+default: están anidados en el texto de la pestaña.
+
+**`.nav-link` en `ficha-entidad`:** el comentario decía que Bootstrap la fija en `rem`. Es falso:
+en Bootstrap 5.3 `.nav-link` usa `var(--bs-nav-link-font-size)`, una variable que `.nav` no
+define, así que el link hereda. La regla no hacía nada.
+
+**La pregunta de los `-sm` (abierta desde B5c) y su decisión.** Dónde se editan los valores de
+una operación:
+
+| Dónde | Cuándo y desde dónde | Controles | Valor | Label |
+|---|---|---|---|---|
+| `operaciones-editor` | Alta: ventana abierta desde `/op/asignaciones` y desde "Carga" de `/op/tablero` | Una fila de tabla por operación: 7 `form-control-sm`, 1 textarea `-sm`, 10 `form-select-sm` | 10,92 | 10,92 (`.small` del td) |
+| `modal-detalle-op` con sus hijos `operacion-*` | Ver, editar y cerrar una operación desde la fila de `/op/tablero` | Formulario de un registro, hasta 20 `-sm`: km, acompañantes, hoja de ruta, observaciones, sección y categoría por lado, eventuales, adicional extra, multiplicadores | 12,48 | 10,92 |
+| `informe-op-editor` | Después del cierre, desde `/liquidacion` y desde el detalle de un InformeLiq | Los mismos campos, 9 `-sm` | 12,48 | 10,92 |
+| Editores de Tarifas | Alta, edición y aumento de una tarifa | 32 `-sm` en celdas | 10,92 (el visor los muestra a 12,48; aceptado en B5b) | — |
+
+Nunca se ven a la vez, pero sí en secuencia y sobre los mismos campos de la misma operación:
+alta a 10,92, cierre a 12,48, corrección en Liquidación a 12,48. Las opciones eran conservar las
+reglas (nada visible cambia), borrar su parte `-sm` (los valores del cierre bajan a 10,92) o
+llevar el alta y Tarifas al criterio de las islas (que agrega compensaciones y ensancha tablas
+que ya están justas). **Decisión: conservar, y escribirlo como TP-20.** En las cuatro islas que
+editan se conserva sólo la parte `-sm` de la regla, con un comentario que remite a TP-20, y en
+`informe-op-editor` la regla se extiende al addon de `input-group-sm`, que medía 10,92 al lado de
+su input por culpa de la propia regla. **Los `btn-sm` no entran:** TP-20 es sobre controles que
+contienen datos, y los de cierre-lote, no-disponibilidad, `ficha-entidad` e `informe-op-editor`
+bajan a 10,92, la norma de la app desde B5a.
+
+**Longitudes (aclaración de TP-1):** los `max-width` de los inputs que sólo contienen un número
+pasan a `em` sobre el propio input (12,48): `4.5rem` → `3.46em` (43,18 px) en
+`operacion-detalle-general`, `operacion-totales` e `informe-op-editor`, y `7rem` → `5.38em`
+(67,14 px) en `informe-op-editor`. No mueven un píxel. **Queda como está:** el `style="font-size:
+0.65rem"` de los dos `btn-close` de `operacion-detalle-general`, que es un ícono (TP-14).
 
 ### 5. El bloque global — PENDIENTE DE TRANSCRIBIR
 
@@ -693,7 +796,7 @@ Cada bloque deja el build y los tests en verde y se mira aislado.
 | **B5e** | Legajos y compartidos | `cargar-documentos`, `consulta-legajos`, `gestion-categorias-documentacion` (su `th, td, input { 1.4rem }` se borra: decidido en B5d junto con la misma línea de `gestion-categorias-comprobante`), `tablero-legajos`, `proveedores-listado`, `tablero-actividad`; `TablaGenericaComponent`, `visibilidad-listados`, `tablero-fechas`, `modal-objetos-activos` (su hoja no tiene `font-size`, pero su plantilla tiene tres `style=` en línea en `1.25rem`: se quitan; ver §4.4 "Operaciones"); los `styles:` de `btn-agregar`, `btn-editar` y `btn-leer` | **Cambia** | Aplicado. El censo de §4.4 "Legajos y compartidos": se borran las reglas de familia de las nueve hojas, el `.card` muerto de `cargar-documentos`, los `font-size` de los `styles:` de los tres `app-btn-*` (los 29 llamados terminan en 12,48), los tres `style=` de `modal-objetos-activos`, y los dos huérfanos (`label` de `modal-vehiculo` y el archivo `app.component.scss`); `.fechas` de `tablero-fechas` queda como acento en `1.08em` y "Columnas visibles" pasa a `0.85em` |
 | **B5f** | La convención de badges | `TablaGenericaComponent` (sin `fs-5`; `.badge-ancho-fijo` a `6.5em`) y los tres badges de encabezado de modal (`fs-5` → `fs-6`) | **Cambia** | Aplicado. Dos tamaños sancionados, `0.75em` en filas y celdas y `1em` para los indicadores solos; una excepción con motivo (`.categoria-badge`). Ver §4.4 "La convención de badges" |
 | **B6** | Pestañas de los 12 shells y spinner | 14,4 → 14,35 px | **Casi idéntica** | Aplicado. **Pestañas:** los doce shells (los once `*-control` más `liq-gral`; seis con hoja y cuatro con `styles:` en el `.ts`, más `legajos/control` y `vendedor-control` en hoja) tenían la misma regla, `.tab` y `.tab.active` en `1.5rem`. `.tab` pasa a `1.15em` (14,35), conservando los píxeles: una pestaña es navegación con intención (TP-13, punto 2). El `font-size` de `.tab.active` se borra: era redundante, porque el elemento activo también lleva `.tab`. Se borran por TP-17 `.isDisabled` y `.isDisabled:hover` de `legajos/control` y `.invisible` de `vendedor-control`, que no llegaban a ningún elemento. No se tocan el `.invisible` de `liq-gral` (se usa), su `mb-4` y su `width:420px`, ni el `*appPermiso` de Legajos. **Spinner:** el `p` de `app-spinner` pasa de `1.7rem` a `1.31em`, conservando los píxeles (16,32 → 16,35). `1.7rem` estaba muy por encima de la compensación de la app (`1.3rem`): era la decisión de que el mensaje de carga se lea más grande que el cuerpo, que es lo único visible mientras el overlay cubre la pantalla. Borrarlo lo dejaba en 12,48. De sus 48 llamados, 46 tienen el host en 12,48; los otros dos están en las islas de B7 (`modal-detalle-op` y `modal-no-disponibilidad`, `:host { 1.2rem }`), donde el `p` mide 15,09 hasta que esos `:host` se disuelvan |
-| **B7** | Islas `:host` | Las 11 declaraciones de `:host` (TP-15). **Restricción de orden (encontrada en B5c):** las cuatro `operacion-*` tienen `:host { 1.3rem }` propio, que hoy pisa el `1.2rem` de `modal-detalle-op`, donde se embeben; si se borran los cuatro `:host` hijos con el del modal todavía en pie, los hijos bajan a 11,52 de forma transitoria. El `:host` de `modal-detalle-op` se borra primero o todo va junto, nunca los hijos solos. **Pregunta abierta para este bloque:** los valores de una operación se editan a 12,48 en `modal-detalle-op`, por su regla interna de isla `.form-control-sm { 1em }`, y a 10,92 en `operaciones-editor` y en los editores de Tarifas. TP-15 conserva las reglas internas de las islas, así que la divergencia sobrevive a B7 salvo que se decida acá. **Badges (B5f):** `modal-cierre-lote` y `modal-recalculo-vigencia` tienen `.badge { 1em }` dentro de la regla de familia de su isla (11,52; 14,40 en el título de grupo). No son excepciones a la convención de badges, son pendientes: al disolver el `:host`, esa regla de familia cae por TP-19 y los badges aterrizan en el default (`0.75em`: 9,36 en las filas, 11,70 en el título de grupo si el título conserva su `1.25em`). **Verificarlo acá**, mirando los dos modales | **Cambia** en los cuatro modales de `1.2rem`; idéntica en el resto | Pendiente |
+| **B7** | Islas `:host` | Las 11 declaraciones de `:host` (TP-15) y sus reglas internas | **Cambia** en los cuatro modales de `1.2rem`; idéntica en el resto, salvo lo decidido | Aplicado. Ver §4.4 "Las islas `:host`". Se borran los once `:host`, los de `modal-detalle-op` y sus cuatro hijos `operacion-*` en la misma tanda (restricción de orden de B5c). **Controles:** nueva **TP-20**: en los formularios de un registro (`modal-detalle-op` con sus hijos, `informe-op-editor`, `modal-no-disponibilidad`) se conserva sólo la parte `-sm` de las reglas internas, y en `informe-op-editor` se extiende al addon de `input-group-sm` ("$" 10,92 → 12,48). **Botones:** `.btn { 1em }` se borra en todas las islas; los `btn-sm` de cierre-lote, no-disponibilidad, `ficha-entidad` e `informe-op-editor` bajan a 10,92. **Badges:** los contadores anidados en los títulos de grupo van al default (11,70) y los avisos de cierre-lote también (9,36); los de recálculo son la segunda excepción con motivo de la convención (`.badge-aviso { 1em }`, 12,48); los estados sueltos de la cabecera de `ficha-entidad` suben a `1em` (9,36 → 12,48), un punto ciego del barrido de B5f. **Sin efecto:** lo muerto de `modal-detalle-op` y de `informe-op-editor` (TP-17), toda la regla de `informe-op-detalle`, `.table` en los modales de lote y `.nav-link` en `ficha-entidad` (cuyo comentario afirmaba, en falso, que Bootstrap la fija en `rem`). `operacion-cabecera` e `informe-op-detalle` quedan con la hoja vacía. Los `max-width` de los inputs numéricos pasan a `em` (TP-1). El `btn-close` en `0.65rem` queda (TP-14). El spinner mide 16,35 en todos sus llamados |
 | **B8** | Documentación | Reescribir las dos entradas de `CLAUDE.md`, corregir la skill `lazy-loading-y-fechas`, una sola entrada de `CHANGELOG`. Además, el comentario de `BtnAgregarComponent` sobre el `(click)` en el host habla de "~95 call sites": son 29 (censo de B5e). **Deuda a registrar, no tipográfica (encontrada en B6):** `liq-gral` redefine `.invisible`, una utilidad de Bootstrap, con `display: none` (Bootstrap la define como `visibility: hidden`). Hoy funciona porque son propiedades distintas y se aplican las dos, pero es una clase del framework tapada por una local: quien use `invisible` en esa pantalla esperando el comportamiento de Bootstrap se va a llevar una sorpresa | — | Pendiente |
 
 **Dónde puede cerrarse el frente.** Con B1 y B2 el pedido que lo originó está cumplido, y los

@@ -1,15 +1,3 @@
-:host {
-  font-size: 1.2rem;
-}
-
-// Bootstrap fija estas clases en rem (relativo a la raíz al 60%): sin esto
-// no escalan con el font-size de arriba. Mismo criterio que modal-detalle-op.
-.btn,
-.table,
-.badge {
-  font-size: 1em;
-}
-
 .grupo {
   border: 1px solid var(--bs-border-color);
   border-left-width: 6px;
@@ -65,7 +53,7 @@
   width: 2.5em;
 }
 
-// Ejecución (bloque 7): barra de progreso legible con el font-size del host.
+// Ejecución (bloque 7): barra de progreso de la altura de una línea de texto.
 .progress {
   height: 1.2em;
 }

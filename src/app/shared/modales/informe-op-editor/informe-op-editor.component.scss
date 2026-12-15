@@ -1,27 +1,25 @@
-:host {
-  font-size: 1.3rem;
-}
-
-// Bootstrap fija estas clases en rem (relativo a la raíz del documento, no
-// al :host) — sin este override no escalan con el font-size de arriba.
-// Mismo criterio que modal-detalle-op.component.scss y sus hijos.
-.form-control,
+// TP-20 (docs/disenos/base-tipografica.md): un formulario que edita un
+// registro muestra sus controles al tamaño base aunque lleven -sm. El -sm queda
+// por densidad de layout (padding y alto), no de lectura: son los valores que
+// se tipean al cerrar una operación.
+// El addon "$" de los input-group-sm entra en la misma regla: sin él medía
+// 10,92 al lado de un input de 12,48.
 .form-control-sm,
-.form-select,
-.form-select-sm,
-.btn {
+.input-group-sm > .input-group-text {
   font-size: 1em;
 }
 
 // A lo sumo 2 dígitos — no tiene sentido que ocupe el ancho completo de la
-// columna (mismo criterio que operacion-detalle-general).
+// columna (mismo criterio que operacion-detalle-general). En em porque sólo
+// contiene texto (aclaración de TP-1): 3.46em a 12,48 px son los 43,2 px del
+// 4.5rem anterior.
 .input-cantidad-acompaniante {
-  max-width: 4.5rem;
+  max-width: 3.46em;
 }
 
 // Quedó definido dos veces (4.5rem y 7rem) — dejo solo el que efectivamente
-// estaba ganando por orden de cascada.
+// estaba ganando por orden de cascada. En em por la aclaración de TP-1: 5.38em
+// a 12,48 px son los 67,2 px del 7rem anterior.
 .input-multiplicador {
-  max-width: 7rem;
+  max-width: 5.38em;
 }
-

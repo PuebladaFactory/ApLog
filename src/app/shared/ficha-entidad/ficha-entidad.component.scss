@@ -1,14 +1,15 @@
-:host {
-  font-size: 1.3rem;
-}
-
-// Bootstrap fija estas clases en rem (relativo a la raíz del documento, no
-// al :host): sin este override no escalan con el font-size de arriba.
-.btn,
-.nav-link {
-  font-size: 1em;
-}
-
+// .nav-link hereda el tamaño del texto: Bootstrap 5.3 lo fija con
+// var(--bs-nav-link-font-size), una variable que no define en ningún lado.
 .nav-link {
   white-space: nowrap;
+}
+
+// Estados de la entidad debajo del título ("Chofer directo", "Oculto en
+// listados", "Legajo: …"): son badges solos, indicadores de estado, así que van
+// al tamaño del cuerpo por la convención de badges de B5f
+// (docs/disenos/base-tipografica.md). Estuvieron en 9,36 px, el 0.75em de
+// Bootstrap, desde antes del frente. Los contadores de las pestañas quedan en
+// el default: están anidados en el texto de la pestaña.
+.estados-entidad > .badge {
+  font-size: 1em;
 }

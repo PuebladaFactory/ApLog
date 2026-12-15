@@ -35,8 +35,8 @@
 // encima de la compensación de la app (1.3rem): era la decisión de que el
 // mensaje se lea más grande que el cuerpo, que es lo único visible mientras el
 // overlay cubre la pantalla. En em conserva los píxeles (16,32 → 16,35); borrarlo
-// lo dejaría en 12,48. Dentro de las islas :host de B7 mide 15,09 hasta que se
-// disuelvan.
+// lo dejaría en 12,48. Mide lo mismo en todos sus llamados desde que B7 disolvió
+// las islas :host (en modal-detalle-op y modal-no-disponibilidad medía 15,09).
 p {
   font-size: 1.31em;
   color: #333;

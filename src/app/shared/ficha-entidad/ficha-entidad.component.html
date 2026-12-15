@@ -13,7 +13,7 @@
           · {{ chofer.condFiscal }}
         }
       </div>
-      <div class="d-flex flex-wrap gap-1 mt-1">
+      <div class="d-flex flex-wrap gap-1 mt-1 estados-entidad">
         @if (esChoferDeProveedor) {
           <span class="badge bg-secondary">
             Chofer de proveedor: {{ proveedor ? proveedor.razonSocial : 'proveedor dado de baja' }}
@@ -36,7 +36,7 @@
           · {{ proveedor.condFiscal }}
         }
       </div>
-      <div class="d-flex flex-wrap gap-1 mt-1">
+      <div class="d-flex flex-wrap gap-1 mt-1 estados-entidad">
         <span class="badge bg-secondary">Proveedor</span>
         @if (proveedor.visible === false) {
           <span class="badge bg-light text-dark border">Oculto en listados</span>
@@ -50,7 +50,7 @@
           · {{ cliente.condFiscal }}
         }
       </div>
-      <div class="d-flex flex-wrap gap-1 mt-1">
+      <div class="d-flex flex-wrap gap-1 mt-1 estados-entidad">
         <span class="badge bg-secondary">Cliente</span>
         @if (cliente.visible === false) {
           <span class="badge bg-light text-dark border">Oculto en listados</span>
