@@ -3078,3 +3078,53 @@ pasaron en demo el 10/12/2026.
 mal los `increment`; `InformeOpNuevo` no tiene chequeo de clasificación de campos. La deuda de
 `observacionInforme` sigue abierta, con su alcance acotado en este caller. Corregido de paso: la
 nota de que ningún spec recorre los orquestadores de `errorTotalLiq` (hoy uno de cuatro).
+
+## Frente base tipográfica (Diciembre 2026)
+
+`729e982b`–`725b9cce` (B1 a B7) y el cierre documental (B8). Una sola entrada para todo el
+frente, no una por bloque. Diseño y registro por bloque: `docs/disenos/base-tipografica.md`.
+- **El movimiento de fondo: separar la perilla del texto de la unidad de longitud.**
+  `html { font-size: 60% }` hacía dos trabajos: fijar el tamaño del texto y ser la unidad de
+  longitud de toda la app. Como el texto quedaba en 9,6 px, cada componente que quiso leerse
+  normal se subió el tamaño en su propia hoja (`1.3rem`, `1.2rem`, `1.5rem`…).
+  - La raíz quedó **sólo como unidad de longitud** y no se normaliza: los `rem` de Bootstrap
+    y los de layout no se movieron.
+  - El texto pasó a una sola perilla, `--bs-body-font-size: 1.3rem` (12,48 px), que leen `body`
+    y `#content`.
+  - Las reglas globales que reponen los tamaños de Bootstrap (controles, botones y sus
+    variantes `-sm`/`-lg`, encabezados, `.fs-*` y las trece familias del barrido completo)
+    están en `em` y acotadas a `:where(#content, .modal)`: no tocan el sidebar ni las pantallas
+    fuera de `HomeComponent`.
+  - Las hojas de componente escriben tamaños en `em`, sólo para acentos con intención (una
+    tarjeta, un total, una pestaña, un badge). Las reglas sobre familias enteras de elementos
+    y los `:host` con `font-size` se borraron y heredan la base.
+- **El mixin `tipografia-formulario` se retiró** (B5a, con `shared/estilos/_formulario.scss`).
+  Era el camino que proponía la deuda "Tamaños de letra copiados por componente", y cubría
+  sólo una quinta parte de las declaraciones copiadas.
+- **Decisiones que quedan como criterio** (TP-1 a TP-20 en el diseño): la escala de
+  encabezados sin RFS, la convención de badges (`0.75em` en filas y celdas, `1em` para un
+  indicador suelto, excepciones con motivo) y TP-20 (un formulario que edita un registro
+  muestra sus controles `-sm` al tamaño base; una tabla que edita muchas filas los deja
+  chicos).
+- **Resultado medido** (`src/app` sin el login, que está en `px` y fuera de alcance):
+  - el cuerpo de las pantallas pasó de 9,6 a 12,48 px;
+  - las declaraciones de `font-size` bajaron de 235 a 66;
+  - las de `rem`, de 209 a 6: tres del sidebar, fuera de la base, y tres de íconos (los dos
+    `btn-close` de `operacion-detalle-general` y el indicador de orden de `tablero-op`);
+  - `1.3rem` pasó de 42 hojas a ninguna;
+  - las once islas `:host` con tamaño propio se disolvieron.
+- **Verificación:** por bloque, el hook (esRol, `tsc`, `test:ci`, `build:demo`) y la
+  comparación del bundle contra el bloque anterior; las tandas que no debían cambiar nada (B4a,
+  B4b y siete de las once islas de B7) se compararon contra una captura previa. La revisión
+  visual la hizo Nico, en escritorio y a 1366 px, el ancho mínimo soportado.
+- **Correcciones de paso:** la skill `lazy-loading-y-fechas` (el `<h1>` de `index.html` ya
+  no manda dentro de las pantallas), el comentario de los flotantes de `styles.scss` (son
+  código muerto y Bootstrap no los monta en `body` por defecto) y el del `(click)` en el host
+  de los `app-btn-*` (39 llamados, no ~95).
+- **Deuda nueva** (CLAUDE.md → "Deuda abierta"), ninguna tipográfica:
+  - importes sin cifras tabulares;
+  - layout de escritorio: el fondo que no acompaña al scroll horizontal, 1024 px sin
+    soporte, las columnas de texto de `tablero-op` y la `.botonera` de ancho fijo;
+  - Poppins cargada desde la hoja de `HomeComponent`, por la red, sin llegar al login;
+  - la bandera "lista para cerrar" sin respuesta inmediata;
+  - `liq-gral` redefine `.invisible`.

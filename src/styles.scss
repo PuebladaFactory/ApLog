@@ -201,9 +201,13 @@ body.modal-open {
 :where(#content, .modal) .pagination-lg { --bs-pagination-font-size: 1.25em; }
 :where(#content, .modal) .toast { --bs-toast-font-size: 0.875em; }
 
-// Flotantes. El JS de Bootstrap (angular.json, scripts) monta tooltips y
-// popovers como hijos directos de body: ahí heredan la base de body, no el
-// <h1> de index.html, así que el em es correcto también fuera de #content.
+// Flotantes. Hoy son código muerto: la app no usa tooltips ni popovers de
+// Bootstrap (los "tooltips" que se ven son atributos title). Quedan para el día
+// que se agregue uno. El default de Bootstrap 5 es container: false, que inserta
+// el flotante al lado del elemento que lo dispara: dentro de #content o de un
+// .modal, donde lo alcanza la primera parte de cada selector. La segunda,
+// :where(body) > ..., cubre sólo uno creado con container: 'body', que hereda la
+// base de body y no el <h1> de index.html, así que el em vale también ahí.
 // :where(body) deja la especificidad en (0,1,0), igual que el resto.
 :where(#content, .modal) .tooltip,
 :where(body) > .tooltip { --bs-tooltip-font-size: 0.875em; }

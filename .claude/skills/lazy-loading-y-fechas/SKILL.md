@@ -143,9 +143,19 @@ en `fechaLegible`.
 
 ## Deuda abierta — tras el frente Lazy loading + fechas
 - **UX:** el `<h1>` sin cerrar de `src/index.html` envuelve TODA la app
-  (`app-root.parentElement` es el `H1`). Todo texto sin tamaño propio hereda 24 px,
-  peso 500 y `line-height` 1,2. Sacarlo cambia la tipografía global: hace falta
-  revisión visual pantalla por pantalla.
+  (`app-root.parentElement` es el `H1`). **Dentro de las pantallas ya no manda:**
+  `#content` (`home.component.css`) corta esa herencia y fija la base de texto
+  (`--bs-body-font-size`, 12,48 px; frente base tipográfica,
+  `docs/disenos/base-tipografica.md`), y los modales leen la base de `body`. **Sigue
+  mandando en lo que queda fuera de `#content`:** el sidebar (dentro de
+  `HomeComponent`, pero fuera de `<main id="content">`) y las pantallas fuera de
+  `HomeComponent` —login, `forgot-password`, `/carga`, `/limbo`, `pagenotfound`—. Ahí
+  todo texto sin tamaño propio hereda del `<h1>` peso 500, `line-height` 1,2 y el
+  tamaño del `h1` de Bootstrap: 24 px desde 1200 px de ancho; debajo, la fórmula RFS
+  (`calc(1.375rem + 1.5vw)`, calibrada para una raíz de 16 px) da más, ≈ 28,6 px a
+  1024 y ≈ 31 a 1199. Sacarlo cambia la tipografía de esas pantallas: hace falta
+  revisión visual de cada una (el login y `forgot-password` tienen casi todo en `px` y
+  se mueven poco).
 - ~~**`proveedores$` del store central viejo:** siempre emitía `[]` y su único
   consumidor, `modal-vehiculo`, lo asignaba sin usarlo~~ — CERRADA (2026-11-04, frente
   remanente de StorageService): salió con el servicio. `clientes$`/`choferes$` y

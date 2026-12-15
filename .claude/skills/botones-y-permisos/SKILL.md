@@ -376,7 +376,7 @@ componentes. Con rol `admin`, una operación `'Cerrada'` (`puedeEliminar` = `fal
 `disabled` presente y confirmado por inspección de DOM en el `<button>` interno) igual
 ejecutaba `eliminar()` al hacer clic.
 
-**Causa raíz:** los ~95 call sites de estos componentes escriben `(click)="..."` sobre el
+**Causa raíz:** los ~95 call sites (al 2026-12-15 son 39, todos con `(click)` en el host: los cuatro `app-btn-*`; `AccionGenericaComponent` se retiró el 2026-10-12, en LZ5b del frente Lazy loading + fechas) de estos componentes escriben `(click)="..."` sobre el
 tag host (`<app-btn-eliminar (click)="...">`), no sobre el `<button>` interno — ninguno de
 estos 5 componentes definió jamás `@Output() click`, así que Angular trata ese binding
 como listener DOM nativo del host. El `<button [disabled]>` bloquea clics dentro de su
@@ -610,7 +610,7 @@ operativas de punta a punta, con consumidores reales conectados:
    por `name`) + `AccionGenericaComponent` (botones crudos con texto/variante/ícono
    libres). Los 5 compartían el mismo bug estructural encontrado y corregido en el barrido
    (`@HostBinding('style.pointer-events')`: el `(click)` vive en el host en los ~95 call
-   sites, no en el `<button>` interno, así que `disabled` por sí solo no bloqueaba clics
+   sites (al 2026-12-15 son 39, todos con `(click)` en el host: los cuatro `app-btn-*`; `AccionGenericaComponent` se retiró el 2026-10-12, en LZ5b del frente Lazy loading + fechas), no en el `<button>` interno, así que `disabled` por sí solo no bloqueaba clics
    en el margen del botón — corregido de raíz para los 5, sin tocar ningún caller).
 4. **Consumidores** — al cerrar el frente: `TablaAccionesComponent`/
    `TablaGenericaComponent`, `InformesAccionesCellComponent`/`InformesTablaComponent` (con

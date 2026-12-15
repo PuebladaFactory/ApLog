@@ -185,9 +185,10 @@ export class BtnAgregarComponent implements OnInit {
     return !this.modulo || this.permisosService.puede(this.modulo, this.accion);
   }
 
-  // El (click) de los ~95 call sites está en el host, no en el <button>
-  // interno (estos componentes nunca definieron @Output() click — Angular
-  // lo trata como listener DOM nativo del host). El <button [disabled]>
+  // El (click) de los llamados a los cuatro app-btn-* (39 al 2026-12-15, todos
+  // con (click)) está en el host, no en el <button> interno (estos componentes
+  // nunca definieron @Output() click — Angular lo trata como listener DOM
+  // nativo del host). El <button [disabled]>
   // bloquea clics dentro de su propia caja, pero el margen del botón es
   // layout del host: un clic ahí no toca el <button> y el listener del
   // host lo dispara igual. pointer-events:none en el host cierra ese

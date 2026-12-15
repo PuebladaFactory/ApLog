@@ -1,5 +1,11 @@
 # Diseño — Base tipográfica
 
+> **Estado: frente terminado el 2026-12-15.** B1 a B8 aplicados (§6). Este documento es el
+> registro del frente: por qué se decidió cada cosa y cómo quedó cada bloque. El estado vigente
+> del sistema está resumido en `CLAUDE.md` ("Tamaño del texto: cómo quedó el sistema y qué queda
+> fuera") y vive en el código: el bloque global en `src/styles.scss`, con sus comentarios. Las
+> cifras en píxeles de este documento son las del momento de cada bloque.
+
 > **Nota de reconstrucción (2026-12-14).** El original de este archivo y la auditoría
 > `docs/auditorias/tipografia.md` se perdieron en un borrado accidental del repo, antes de que
 > los commits del frente llegaran a `origin`. Lo que sigue es una reconstrucción.
@@ -7,7 +13,10 @@
 > - **Fiel al original**, transcripto sin cambios: §2, §2.1, §3 (TP-1 a TP-17), §4.1, §7 y §7.1.
 > - **Reconstruido desde los reportes de cada bloque**, fiel en contenido aunque no
 >   necesariamente en redacción: TP-18, TP-19, la aclaración de TP-1, §6 y §7.2.
-> - **Pendiente de re-derivar contra el código**, marcado abajo: §4.2 a §4.6 y §5.
+> - **Pendiente de re-derivar contra el código** al reconstruir: §4.2 a §4.6 y §5. Cómo
+>   terminó cada una está en su sección: §4.4, §4.5 y §4.6 se re-derivaron (las dos primeras
+>   por bloque, §4.6 en B8); §4.2, §4.3 y §5 se cerraron sin re-derivar, porque el código ya
+>   era el registro.
 > - **Perdida y no regenerada:** la auditoría. Las referencias de este documento a "la
 >   auditoría" y a sus familias numeradas quedan colgadas a propósito; no se inventan. Si un
 >   frente futuro necesita ese inventario, se corre `/auditar` con su propio alcance.
@@ -195,26 +204,27 @@ fuera de alcance.
 **Consecuencia del `em` que hay que mirar:** un `.btn` o un control dentro de un encabezado
 ahora escala con el encabezado.
 
-### 4.2 a 4.6 — PENDIENTE DE RE-DERIVAR
+### 4.2 a 4.6 — cómo terminaron
 
-Estas secciones se perdieron y **no se restauran: se re-derivan contra el código actual**, que
-ya tiene B1, B1b, B2, B2b, B3 y B4a aplicados. Eso las deja mejor que el original, porque lo que
-hoy queda en `src/app` **es exactamente lo que falta hacer**, sin las filas ya resueltas.
+Estas secciones se perdieron en el borrado y se decidió **re-derivarlas contra el código**, no
+restaurarlas. Al cierre del frente:
 
-- **§4.2 Las variantes de tamaño de los botones (TP-9)** — se puede reconstruir desde TP-9 y
-  §2.1 b; es corta.
-- **§4.3 Lo que no viaja sobre la base: `px` y `!important` (TP-14)** — re-derivar: censo de
-  `font-size` en `px` y de `!important` tipográficos que queden en `src/app`.
-- **§4.4 Los valores que se vuelven anomalía (TP-13 + TP-19)** — **la sección que más importa,
-  porque es la que gobierna B4b a B7.** Re-derivar: censo de todo `font-size` que quede en
-  `src/app`, agrupado por valor y unidad, con la decisión de cada uno según TP-13 y TP-19, y el
-  bloque al que va. Las reglas que ya resolvieron B2, B2b, B3 y B4a no vuelven a la tabla.
-- **§4.5 Las islas `:host` (TP-15)** — re-derivar: las 11 declaraciones de `:host` con
-  `font-size` que queden, con su valor. **Hecho en B7**, como subsección de §4.4 ("Las islas
-  `:host`").
-- **§4.6 El barrido de Bootstrap (TP-18)** — re-derivar contra
-  `node_modules/bootstrap/dist/css/bootstrap.min.css`: las 66 declaraciones de `font-size` con
-  valor en `rem`, con la decisión de cada familia y su uso en el repo como dato.
+- **§4.2 Las variantes de tamaño de los botones (TP-9)** — cerrada sin re-derivar. Las
+  variantes `-sm` y `-lg` de botones y controles están en el bloque global (B1, con sus
+  comentarios en `src/styles.scss`). B7 fijó su alcance en los formularios que editan un
+  registro (TP-20): los controles `-sm` muestran la base y los `btn-sm` quedan en `0.875em`.
+- **§4.3 Lo que no viaja sobre la base: `px` y `!important` (TP-14)** — cerrada con el censo
+  final, al 2026-12-15. Dentro de `#content` y de los modales queda un solo `font-size` en `px`:
+  `.indicador-marca i { 16px }` de `tablero-op`, un ícono (TP-14, ver §4.4 "Operaciones"). Los
+  demás `px` son del login y de `forgot-password`, fuera de alcance (§8). Los `!important`
+  tipográficos son los `.fs-*` del bloque global (TP-11) y dos del sidebar
+  (`home.component.css`, `ul ul a` y `ul.CTAs a`), fuera de `#content`.
+- **§4.4 Los valores que se vuelven anomalía (TP-13 + TP-19)** — re-derivada por módulo en
+  cada bloque de B5 y en B7: las subsecciones que siguen.
+- **§4.5 Las islas `:host` (TP-15)** — re-derivada en B7, como subsección de §4.4 ("Las islas
+  `:host`"). No queda ningún `:host` con `font-size` en `src/app`.
+- **§4.6 El barrido de Bootstrap (TP-18)** — re-derivada en B8, con la tabla completa de las
+  66 declaraciones que TP-18 promete: subsección propia, al final de §4.
 
 ### 4.4 Los valores que se vuelven anomalía — re-derivada por módulo
 
@@ -769,10 +779,103 @@ pasan a `em` sobre el propio input (12,48): `4.5rem` → `3.46em` (43,18 px) en
 (67,14 px) en `informe-op-editor`. No mueven un píxel. **Queda como está:** el `style="font-size:
 0.65rem"` de los dos `btn-close` de `operacion-detalle-general`, que es un ícono (TP-14).
 
-### 5. El bloque global — PENDIENTE DE TRANSCRIBIR
+### 4.6 El barrido de Bootstrap (TP-18) — re-derivado en B8
+
+La tabla que TP-18 promete, para que el próximo barrido no tenga que repetirse. Rehecha en B8
+contra `node_modules/bootstrap/dist/css/bootstrap.min.css` (v5.3.7): **66 declaraciones** de
+`font-size` o de una variable `--bs-*-font-size` con valor en `rem`, incluidas las de
+`@media (min-width: 1200px)` y la de `:root`, en el orden del CSS compilado.
+
+- **Decisión:** la regla de `src/styles.scss` que la rebasa, siempre acotada a
+  `:where(#content, .modal)` (TP-8) salvo la de `:root`; entre paréntesis, la TP que la decide.
+  Las filas `≥ 1200 px` no tienen regla propia: la regla del frente se escribe sin `@media` y
+  gana por orden en todos los anchos.
+- **Uso en el repo, como dato y no como condición (TP-18):** ocurrencias al 2026-12-15 en las
+  plantillas de `src/` (`.html` y templates en línea de `.ts`, sin specs), en atributos
+  `class`, `[class.x]` y literales de `[ngClass]`. Cuenta también las pantallas fuera de
+  `#content` (login, `pagenotfound`, `/limbo`), donde la regla no llega. No cuenta las clases
+  que ponen los componentes de ng-bootstrap en su propio template (`ngb-datepicker`, 4 usos;
+  TP-12).
+
+| # | Selector | Contexto | Propiedad | Bootstrap | Decisión del frente | Uso en el repo |
+|---|---|---|---|---|---|---|
+| 1 | `:root` | — | `--bs-body-font-size` | `1rem` | Se redefine en `:root` a `1.3rem` (12,48 px), sin acotar: es la perilla (TP-2) | La leen `body` y `#content` |
+| 2 | `h1, .h1` | — | `font-size` | `calc(1.375rem + 1.5vw)` | `1.9em` (TP-10) | 27 `<h1>` en 27 plantillas; `.h1` 0 |
+| 3 | `h1, .h1` | ≥ 1200 px | `font-size` | `2.5rem` | Sin regla propia: la de la fila anterior, escrita sin `@media`, gana por orden en todos los anchos (TP-10) | ídem |
+| 4 | `h2, .h2` | — | `font-size` | `calc(1.325rem + .9vw)` | `1.55em` (TP-10) | 54 `<h2>` en 28 plantillas; `.h2` 0 |
+| 5 | `h2, .h2` | ≥ 1200 px | `font-size` | `2rem` | Sin regla propia: la de la fila anterior, escrita sin `@media`, gana por orden en todos los anchos (TP-10) | ídem |
+| 6 | `h3, .h3` | — | `font-size` | `calc(1.3rem + .6vw)` | `1.35em` (TP-10) | 17 `<h3>` en 12 plantillas; `.h3` 0 |
+| 7 | `h3, .h3` | ≥ 1200 px | `font-size` | `1.75rem` | Sin regla propia: la de la fila anterior, escrita sin `@media`, gana por orden en todos los anchos (TP-10) | ídem |
+| 8 | `h4, .h4` | — | `font-size` | `calc(1.275rem + .3vw)` | `1.2em` (TP-10) | 48 `<h4>` en 33 plantillas; `.h4` 0 |
+| 9 | `h4, .h4` | ≥ 1200 px | `font-size` | `1.5rem` | Sin regla propia: la de la fila anterior, escrita sin `@media`, gana por orden en todos los anchos (TP-10) | ídem |
+| 10 | `h5, .h5` | — | `font-size` | `1.25rem` | `1.1em` (TP-10) | 28 `<h5>` en 18 plantillas; `.h5` 0 |
+| 11 | `h6, .h6` | — | `font-size` | `1rem` | `1em` (TP-10) | 27 `<h6>` en 11 plantillas; `.h6` 0 |
+| 12 | `legend` | — | `font-size` | `calc(1.275rem + .3vw)` | `1.15em`, los 14,4 px del `h4` de escritorio (TP-18) | 0 |
+| 13 | `legend` | ≥ 1200 px | `font-size` | `1.5rem` | Sin regla propia: la de la fila anterior, escrita sin `@media`, gana por orden en todos los anchos (TP-18) | 0 |
+| 14 | `.lead` | — | `font-size` | `1.25rem` | `1.25em` (TP-18) | 0 |
+| 15 | `.display-1` | — | `font-size` | `calc(1.625rem + 4.5vw)` | `3.85em`, los 48 px de escritorio (TP-18) | 0 |
+| 16 | `.display-1` | ≥ 1200 px | `font-size` | `5rem` | Sin regla propia: la de la fila anterior, escrita sin `@media`, gana por orden en todos los anchos (TP-18) | 0 |
+| 17 | `.display-2` | — | `font-size` | `calc(1.575rem + 3.9vw)` | `3.46em` (43,2 px) (TP-18) | 0 |
+| 18 | `.display-2` | ≥ 1200 px | `font-size` | `4.5rem` | Sin regla propia: la de la fila anterior, escrita sin `@media`, gana por orden en todos los anchos (TP-18) | 0 |
+| 19 | `.display-3` | — | `font-size` | `calc(1.525rem + 3.3vw)` | `3.08em` (38,4 px) (TP-18) | 0 |
+| 20 | `.display-3` | ≥ 1200 px | `font-size` | `4rem` | Sin regla propia: la de la fila anterior, escrita sin `@media`, gana por orden en todos los anchos (TP-18) | 0 |
+| 21 | `.display-4` | — | `font-size` | `calc(1.475rem + 2.7vw)` | `2.69em` (33,6 px) (TP-18) | 0 |
+| 22 | `.display-4` | ≥ 1200 px | `font-size` | `3.5rem` | Sin regla propia: la de la fila anterior, escrita sin `@media`, gana por orden en todos los anchos (TP-18) | 0 |
+| 23 | `.display-5` | — | `font-size` | `calc(1.425rem + 2.1vw)` | `2.31em` (28,8 px) (TP-18) | 0 |
+| 24 | `.display-5` | ≥ 1200 px | `font-size` | `3rem` | Sin regla propia: la de la fila anterior, escrita sin `@media`, gana por orden en todos los anchos (TP-18) | 0 |
+| 25 | `.display-6` | — | `font-size` | `calc(1.375rem + 1.5vw)` | `1.92em` (24 px) (TP-18) | 0 |
+| 26 | `.display-6` | ≥ 1200 px | `font-size` | `2.5rem` | Sin regla propia: la de la fila anterior, escrita sin `@media`, gana por orden en todos los anchos (TP-18) | 0 |
+| 27 | `.blockquote` | — | `font-size` | `1.25rem` | `1.25em` (TP-18) | 0 |
+| 28 | `.col-form-label-lg` | — | `font-size` | `1.25rem` | `1.25em` (TP-18) | 0 |
+| 29 | `.col-form-label-sm` | — | `font-size` | `.875rem` | `0.875em` (TP-18) | 0 |
+| 30 | `.form-control` | — | `font-size` | `1rem` | `1em` (TP-3) | 290 en 66 plantillas |
+| 31 | `.form-control-sm` | — | `font-size` | `.875rem` | `0.875em`, después de su base (TP-9). En los formularios de un registro, la hoja del componente lo lleva a `1em` (TP-20) | 84 en 19 plantillas |
+| 32 | `.form-control-lg` | — | `font-size` | `1.25rem` | `1.25em` (TP-9) | 0 |
+| 33 | `.form-select` | — | `font-size` | `1rem` | `1em` (TP-3) | 114 en 46 plantillas |
+| 34 | `.form-select-sm` | — | `font-size` | `.875rem` | `0.875em` (TP-9; TP-20 como en `.form-control-sm`) | 22 en 9 plantillas |
+| 35 | `.form-select-lg` | — | `font-size` | `1.25rem` | `1.25em` (TP-9) | 0 |
+| 36 | `.input-group-text` | — | `font-size` | `1rem` | `1em` (TP-12) | 13 en 7 plantillas |
+| 37 | `.input-group-lg > .btn, .form-control, .form-select, .input-group-text` | — | `font-size` | `1.25rem` | `1.25em` (TP-9) | 0 |
+| 38 | `.input-group-sm > .btn, .form-control, .form-select, .input-group-text` | — | `font-size` | `.875rem` | `0.875em` (TP-9). En `informe-op-editor`, el addon pasa a `1em` (TP-20) | 2 en 1 plantilla |
+| 39 | `.valid-tooltip` | — | `font-size` | `.875rem` | `0.875em` (TP-18) | 0 |
+| 40 | `.invalid-tooltip` | — | `font-size` | `.875rem` | `0.875em` (TP-18) | 0 |
+| 41 | `.btn` | — | `--bs-btn-font-size` | `1rem` | `1em` (TP-3) | 442 en 99 plantillas |
+| 42 | `.btn-lg, .btn-group-lg > .btn` | — | `--bs-btn-font-size` | `1.25rem` | `1.25em` (TP-9) | 0 |
+| 43 | `.btn-sm, .btn-group-sm > .btn` | — | `--bs-btn-font-size` | `0.875rem` | `0.875em` (TP-9); no lo alcanza TP-20 | `.btn-sm` 97 en 42 plantillas; `.btn-group-sm` 12 en 9 |
+| 44 | `.dropdown-menu` | — | `--bs-dropdown-font-size` | `1rem` | `1em` (TP-12) | 3 en 3 plantillas |
+| 45 | `.dropdown-header` | — | `font-size` | `.875rem` | `0.875em` (TP-18) | 0 |
+| 46 | `.navbar` | — | `--bs-navbar-brand-font-size` | `1.25rem` | `1.25em` (TP-18) | 1 |
+| 47 | `.navbar` | — | `--bs-navbar-toggler-font-size` | `1.25rem` | `1.25em` (TP-18) | 1 |
+| 48 | `.accordion-button` | — | `font-size` | `1rem` | `1em` (TP-18) | 0 |
+| 49 | `.pagination` | — | `--bs-pagination-font-size` | `1rem` | `1em` (TP-18) | 0 |
+| 50 | `.pagination-lg` | — | `--bs-pagination-font-size` | `1.25rem` | `1.25em` (TP-18) | 0 |
+| 51 | `.pagination-sm` | — | `--bs-pagination-font-size` | `0.875rem` | `0.875em` (TP-18) | 0 |
+| 52 | `.progress, .progress-stacked` | — | `--bs-progress-font-size` | `0.75rem` | `0.75em` (TP-12) | `.progress` 2 en 2 plantillas |
+| 53 | `.toast` | — | `--bs-toast-font-size` | `0.875rem` | `0.875em` (TP-18). **Queda afuera** un `.toast` montado fuera de `#content` y de `.modal`: con `em` heredaría el `<h1>` de `index.html` (TP-18) | 0 |
+| 54 | `.tooltip` | — | `--bs-tooltip-font-size` | `0.875rem` | `0.875em`, también en `:where(body) > .tooltip` (TP-18). Código muerto hoy | 0 (ni `ngbTooltip`) |
+| 55 | `.popover` | — | `--bs-popover-font-size` | `0.875rem` | `0.875em`, también en `:where(body) > .popover` (TP-18). Código muerto hoy | 0 (ni `ngbPopover`) |
+| 56 | `.popover` | — | `--bs-popover-header-font-size` | `1rem` | `calc(1em / 0.875)`: se resuelve contra el `.popover`, ya a `0.875em`, y así mide la base (TP-18) | 0 |
+| 57 | `.fs-1` | — | `font-size` | `calc(1.375rem + 1.5vw) !important` | `1.9em !important` (TP-11) | 0 |
+| 58 | `.fs-2` | — | `font-size` | `calc(1.325rem + .9vw) !important` | `1.55em !important` (TP-11) | 1 |
+| 59 | `.fs-3` | — | `font-size` | `calc(1.3rem + .6vw) !important` | `1.35em !important` (TP-11) | 0 |
+| 60 | `.fs-4` | — | `font-size` | `calc(1.275rem + .3vw) !important` | `1.2em !important` (TP-11). Los de `pagenotfound` quedan afuera por el alcance | 11 en 4 plantillas |
+| 61 | `.fs-5` | — | `font-size` | `1.25rem !important` | `1.1em !important` (TP-11) | 15 en 4 plantillas |
+| 62 | `.fs-6` | — | `font-size` | `1rem !important` | `1em !important` (TP-11) | 11 en 8 plantillas |
+| 63 | `.fs-1` | ≥ 1200 px | `font-size` | `2.5rem !important` | Sin regla propia: la de la fila anterior, escrita sin `@media`, gana por orden en todos los anchos: con `!important` las dos, decide el orden (TP-11) | ídem |
+| 64 | `.fs-2` | ≥ 1200 px | `font-size` | `2rem !important` | Sin regla propia: la de la fila anterior, escrita sin `@media`, gana por orden en todos los anchos (TP-11) | ídem |
+| 65 | `.fs-3` | ≥ 1200 px | `font-size` | `1.75rem !important` | Sin regla propia: la de la fila anterior, escrita sin `@media`, gana por orden en todos los anchos (TP-11) | ídem |
+| 66 | `.fs-4` | ≥ 1200 px | `font-size` | `1.5rem !important` | Sin regla propia: la de la fila anterior, escrita sin `@media`, gana por orden en todos los anchos (TP-11) | ídem |
+
+**Ninguna queda sin decidir.** Las únicas que quedan en `rem` a propósito son las de fuera del
+alcance: todo lo que está fuera de `#content` y de `.modal`, `.toast` incluido (TP-18).
+
+### 5. El bloque global — en el código
 
 Se perdió el texto de la sección, pero **no el código**: el bloque global vive aplicado en
-`src/styles.scss`, intacto. Transcribirlo acá tal como quedó, con sus comentarios.
+`src/styles.scss`, con un comentario por regla que dice qué repone y por qué. **Se cerró sin
+transcribir:** una copia acá sería una segunda versión del mismo bloque, que se desactualiza en
+la primera edición. La fuente es `src/styles.scss`; las decisiones que lo explican son TP-1 a
+TP-20 (§3).
 
 ---
 
@@ -797,13 +900,14 @@ Cada bloque deja el build y los tests en verde y se mira aislado.
 | **B5f** | La convención de badges | `TablaGenericaComponent` (sin `fs-5`; `.badge-ancho-fijo` a `6.5em`) y los tres badges de encabezado de modal (`fs-5` → `fs-6`) | **Cambia** | Aplicado. Dos tamaños sancionados, `0.75em` en filas y celdas y `1em` para los indicadores solos; una excepción con motivo (`.categoria-badge`). Ver §4.4 "La convención de badges" |
 | **B6** | Pestañas de los 12 shells y spinner | 14,4 → 14,35 px | **Casi idéntica** | Aplicado. **Pestañas:** los doce shells (los once `*-control` más `liq-gral`; seis con hoja y cuatro con `styles:` en el `.ts`, más `legajos/control` y `vendedor-control` en hoja) tenían la misma regla, `.tab` y `.tab.active` en `1.5rem`. `.tab` pasa a `1.15em` (14,35), conservando los píxeles: una pestaña es navegación con intención (TP-13, punto 2). El `font-size` de `.tab.active` se borra: era redundante, porque el elemento activo también lleva `.tab`. Se borran por TP-17 `.isDisabled` y `.isDisabled:hover` de `legajos/control` y `.invisible` de `vendedor-control`, que no llegaban a ningún elemento. No se tocan el `.invisible` de `liq-gral` (se usa), su `mb-4` y su `width:420px`, ni el `*appPermiso` de Legajos. **Spinner:** el `p` de `app-spinner` pasa de `1.7rem` a `1.31em`, conservando los píxeles (16,32 → 16,35). `1.7rem` estaba muy por encima de la compensación de la app (`1.3rem`): era la decisión de que el mensaje de carga se lea más grande que el cuerpo, que es lo único visible mientras el overlay cubre la pantalla. Borrarlo lo dejaba en 12,48. De sus 48 llamados, 46 tienen el host en 12,48; los otros dos están en las islas de B7 (`modal-detalle-op` y `modal-no-disponibilidad`, `:host { 1.2rem }`), donde el `p` mide 15,09 hasta que esos `:host` se disuelvan |
 | **B7** | Islas `:host` | Las 11 declaraciones de `:host` (TP-15) y sus reglas internas | **Cambia** en los cuatro modales de `1.2rem`; idéntica en el resto, salvo lo decidido | Aplicado. Ver §4.4 "Las islas `:host`". Se borran los once `:host`, los de `modal-detalle-op` y sus cuatro hijos `operacion-*` en la misma tanda (restricción de orden de B5c). **Controles:** nueva **TP-20**: en los formularios de un registro (`modal-detalle-op` con sus hijos, `informe-op-editor`, `modal-no-disponibilidad`) se conserva sólo la parte `-sm` de las reglas internas, y en `informe-op-editor` se extiende al addon de `input-group-sm` ("$" 10,92 → 12,48). **Botones:** `.btn { 1em }` se borra en todas las islas; los `btn-sm` de cierre-lote, no-disponibilidad, `ficha-entidad` e `informe-op-editor` bajan a 10,92. **Badges:** los contadores anidados en los títulos de grupo van al default (11,70) y los avisos de cierre-lote también (9,36); los de recálculo son la segunda excepción con motivo de la convención (`.badge-aviso { 1em }`, 12,48); los estados sueltos de la cabecera de `ficha-entidad` suben a `1em` (9,36 → 12,48), un punto ciego del barrido de B5f. **Sin efecto:** lo muerto de `modal-detalle-op` y de `informe-op-editor` (TP-17), toda la regla de `informe-op-detalle`, `.table` en los modales de lote y `.nav-link` en `ficha-entidad` (cuyo comentario afirmaba, en falso, que Bootstrap la fija en `rem`). `operacion-cabecera` e `informe-op-detalle` quedan con la hoja vacía. Los `max-width` de los inputs numéricos pasan a `em` (TP-1). El `btn-close` en `0.65rem` queda (TP-14). El spinner mide 16,35 en todos sus llamados |
-| **B8** | Documentación | Reescribir las dos entradas de `CLAUDE.md`, corregir la skill `lazy-loading-y-fechas`, una sola entrada de `CHANGELOG`. Además, el comentario de `BtnAgregarComponent` sobre el `(click)` en el host habla de "~95 call sites": son 29 (censo de B5e). **Deuda a registrar, no tipográfica (encontrada en B6):** `liq-gral` redefine `.invisible`, una utilidad de Bootstrap, con `display: none` (Bootstrap la define como `visibility: hidden`). Hoy funciona porque son propiedades distintas y se aplican las dos, pero es una clase del framework tapada por una local: quien use `invisible` en esa pantalla esperando el comportamiento de Bootstrap se va a llevar una sorpresa | — | Pendiente |
+| **B8** | Documentación | Las dos entradas de deuda de `CLAUDE.md` reescritas, la skill `lazy-loading-y-fechas`, los comentarios falsos, la deuda nueva y una sola entrada de `CHANGELOG` | — | Aplicado. Ver §9. **Las dos entradas de `CLAUDE.md`:** "Tamaños de letra copiados por componente" pasa a describir cómo quedó el sistema (la perilla, la raíz como unidad de longitud, las reglas globales acotadas, `em` en las hojas) y lo que queda fuera de la base; la de Resumen de Finanzas se cierra como resuelta en B2. **Comentarios corregidos:** los flotantes de `src/styles.scss` (código muerto; el default de Bootstrap 5 es `container: false`) y el `(click)` en el host de `BtnAgregarComponent`: no eran ~95 llamados sino **39**, los de los cuatro `app-btn-*`. El 29 que citaba esta fila salía del censo de B5e, que contaba sólo los tres botones con `styles:` y dejaba fuera los diez `app-btn-eliminar`. **§4.6:** la tabla de las 66 declaraciones de Bootstrap que TP-18 promete, rehecha contra el CSS instalado. **Deuda nueva, ninguna tipográfica:** cifras tabulares, layout de escritorio (fondo con scroll horizontal, 1024 px, columnas de `tablero-op`, `.botonera`), la carga de Poppins, la respuesta de la bandera "lista para cerrar" y el `.invisible` de `liq-gral` |
 
 **Dónde puede cerrarse el frente.** Con B1 y B2 el pedido que lo originó está cumplido, y los
 estados intermedios nunca son peores que el punto de partida: una hoja que sigue compensando en
 `1.2rem` estaba en 11,52 px contra una base de 9,6, y queda en 11,52 contra 12,48 — más cerca,
 no más lejos. De B3 en adelante es limpieza con retorno decreciente, y el frente puede cerrarse
-en cualquier bloque sin dejar nada a medio hacer.
+en cualquier bloque sin dejar nada a medio hacer. **Se cerró en B8, con todos los bloques
+aplicados.**
 
 ---
 
@@ -841,7 +945,8 @@ mira en escritorio y a 1366; los que no cambian nada, sólo en escritorio.
   1366.
 
 Hacer responsivas esas tablas es frente propio, igual que el bug del fondo y el ancho fijo de
-`.botonera` en `tablero-asignaciones`.
+`.botonera` en `tablero-asignaciones`. Los tres quedaron registrados en B8 como deuda de
+`CLAUDE.md` ("Layout de escritorio: anchos y scroll").
 
 ### 7.1 La propiedad que hace barata la limpieza
 
@@ -924,23 +1029,42 @@ objeto, perfiles de facturación dentro de una alta.
   todas las categorías entran en una línea; queda como mejora, no como urgencia.
 - Todo lo del inventario de 1024 px de §7, el ancho fijo de `.botonera` y el bug del fondo.
 
+Lo que de esta lista no tenía entrada propia quedó registrado en B8 como deuda de `CLAUDE.md`:
+el truncado de `tablero-op`, 1024 px, `.botonera` y el fondo, juntos en "Layout de escritorio:
+anchos y scroll". El `<h1>` y la tabla del Mayor ya tenían la suya.
+
 ---
 
-## 9. Bloque de documentación (B8)
+## 9. Bloque de documentación (B8) — aplicado
 
-- Reescribir, no actualizar, las dos entradas de deuda de `CLAUDE.md` ("Tamaños de letra
-  copiados por componente" y "La pantalla de Resumen de Finanzas tiene la fuente muy chica"): el
-  número era 42 y no 40, las tarjetas de Resumen ya tenían su propia regla, y el camino que las
-  dos entradas proponen —incluir el mixin— es el que este frente descarta.
-- Corregir la skill `lazy-loading-y-fechas`: su afirmación de que todo texto sin tamaño propio
-  hereda 24 px del `<h1>` sin cerrar ya no vale dentro de las pantallas, porque `#content` corta
-  esa herencia desde `home.component.css`. Sigue valiendo para el sidebar y para las pantallas
-  fuera de `HomeComponent`, y sólo desde 1200 px de ancho.
-- Corregir el comentario de la regla `:where(body) > .tooltip` de `src/styles.scss`: afirma que
-  el JS de Bootstrap monta los tooltips como hijos directos de `body`, y el default de
-  Bootstrap 5 es `container: false`, que los inserta al lado del elemento que los dispara. La
-  regla es código muerto —la app no usa un solo tooltip de Bootstrap, son atributos `title`—,
-  pero el comentario no debe quedar como afirmación cierta.
-- Registrar la deuda de `"ap-log": "file:"` en `package.json` y el inventario de 1024 px.
-- Una sola entrada de `CHANGELOG` para todo el frente, siguiendo el precedente del frente cierre
-  en lote.
+Lo que pedía el plan y cómo quedó:
+
+- **Las dos entradas de deuda de `CLAUDE.md`, reescritas, no actualizadas.** "Tamaños de letra
+  copiados por componente" pasó a "Tamaño del texto: cómo quedó el sistema y qué queda fuera":
+  la perilla `--bs-body-font-size`, la raíz al 60 % como unidad de longitud que no se
+  normaliza, las reglas globales en `em` acotadas a `:where(#content, .modal)` y `em` en las
+  hojas, con remisión a este documento; lo que queda fuera es el sidebar y las pantallas fuera
+  de `HomeComponent`. "La pantalla de Resumen de Finanzas tiene la fuente muy chica" quedó
+  tachada como resuelta en B2, por la base y no por el mixin. El número de hojas con `1.3rem`
+  es el de §1, 42 (la entrada vieja decía 40), medido de nuevo en `291d6652`, el commit
+  anterior a B1.
+- **La skill `lazy-loading-y-fechas`**: el `<h1>` sin cerrar ya no manda dentro de las
+  pantallas (`#content` corta la herencia); sigue mandando en el sidebar y fuera de
+  `HomeComponent`, con 24 px sólo desde 1200 px de ancho (debajo, la fórmula RFS da más).
+- **El comentario de `:where(body) > .tooltip`** en `src/styles.scss`: ahora dice que la regla
+  es código muerto (no hay tooltips ni popovers de Bootstrap en la app), que el default de
+  Bootstrap 5 es `container: false` y que la segunda parte del selector cubre sólo un flotante
+  creado con `container: 'body'`.
+- **El comentario de `BtnAgregarComponent`**: 39 llamados, no ~95 (ver la fila B8 de §6). La
+  skill `botones-y-permisos` repite "~95 call sites" en dos pasajes que narran el frente
+  Botones y Permisos, con el código de entonces (los botones incluían
+  `AccionGenericaComponent`, ya retirado). No se reescribió el relato: cada pasaje lleva un
+  paréntesis fechado con el número de hoy y por qué cambió.
+- **La tabla de §4.6** (no la pedía el plan, la promete TP-18): rehecha contra el Bootstrap
+  instalado, una fila por cada una de las 66 declaraciones, con su decisión y su uso.
+- **La deuda de `"ap-log": "file:"` en `package.json`**: ya estaba saldada antes de B8 (commit
+  `b4d4eae9`, "Saca la autodependencia `"ap-log": "file:"` de package.json"). No se registró.
+- **El inventario de 1024 px** y el resto de la deuda no tipográfica que el frente encontró:
+  registrados en `CLAUDE.md` (ver la fila B8 de §6).
+- **Una sola entrada de `CHANGELOG`** para todo el frente ("Frente base tipográfica"),
+  siguiendo el precedente del frente cierre en lote.
