@@ -586,6 +586,86 @@ título del panel de columnas de 8,16 a 10,61 y, donde hay badges `fs-5`, de 13,
 - **Los dos huérfanos entran:** el `label` de `modal-vehiculo` se borra con el criterio de B5a;
   `app.component.scss` se borra entero.
 
+#### La convención de badges (B5f)
+
+**Dos tamaños sancionados, según dónde vive el badge:**
+
+- **Un badge dentro de una fila o una celda** usa el default de Bootstrap, `0.75em`: es una
+  etiqueta más entre datos. Sobre la base, 9,36 px.
+- **Un badge que está solo, como indicador de estado** —al lado de un título, en una barra o
+  sobre una cifra de resumen— usa el tamaño del cuerpo, `1em`, que es lo que marca `fs-6`. Sobre
+  la base, 12,48 px.
+- **Cualquier otro tamaño necesita un motivo escrito al lado de la regla.** Hoy hay una sola
+  excepción: `.categoria-badge` de `carga-asignacion`, en `0.92em` (11,48 px). Es la etiqueta de
+  categoría del vehículo en la pantalla donde se asigna; se decidió en B5c y se aprobó mirándola
+  (ver "Operaciones").
+
+Un badge **anidado** en un título o en un total (el del título de `liquidacion-nueva`, el "sin
+guardar" de `.totales`) no tiene regla propia: es el default, `0.75em` de su contenedor, y crece
+con él. Eso cumple la convención; lo que no la cumple es fijarle tamaño al badge.
+
+**Por qué hizo falta escribirla.** Antes del frente los badges iban de 10,80 a 12,96 px, un 20 %
+de diferencia que no se veía. El frente la llevó a un 54 % (de 9,36 a 14,40) sin que nadie lo
+decidiera, por dos caminos que, por separado, eran correctos:
+
+- **Tres veces se dejó caer un badge a su `0.75em`**, porque su tamaño era arrastre de un
+  selector de familia y no una regla propia: el de estado del InformeLiq y el "sin guardar" en
+  B5d, y los `span` de `tablero-actividad` en B5e.
+- **TP-11 rebasó las dos utilidades** a `em`: `fs-5` pasó de `1.25rem` (12,00) a `1.1em`, y
+  `fs-6` de `1rem` (9,60) a `1em`. Un absoluto se volvió un valor que viaja con su contexto.
+  - `fs-5`: los tres badges de encabezado de modal subieron a 13,73 en B1. El de
+    `TablaGenerica` subió a 13,20 en B1 (`1.1em` de una celda compensada en 12,00) y a 13,73 en
+    B5e.
+  - `fs-6`: los dos "Impacto total" de Tarifas subieron de 9,60 a 12,48 en B1 (un 30 %) y nadie
+    los miró, porque los censos de B5b y B5c miraban hojas y `fs-*` es una clase de plantilla.
+    Los cuatro de `tablero-asignaciones` **no** subieron en B1: el `nav.navbar { 1rem }` los
+    retuvo en 9,60 hasta B5c, que los subió a 12,48 a propósito y los revisó.
+
+La pregunta "cuánto mide un badge en esta app" no era de ninguna de esas decisiones, y por eso
+ninguna la contestó.
+
+**Los badges con tamaño fijado** (barrido de B5f sobre todo `src/app`: `badge` con `fs-*` en
+plantillas y en strings de `.ts`, reglas de componente sobre `.badge` o sobre clases propias de
+badge, `--bs-badge-font-size` y `style=`; la variable, los `style=` y los strings no dan nada):
+
+| Dónde | Badge | Antes de B5f | Clasificación | Después de B5f |
+|---|---|---|---|---|
+| `TablaGenericaComponent` | Estado de la fila (Próximos vencimientos, listado de Vendedores) | `fs-5`, 13,73 | En una celda: default | Se saca `fs-5`: 9,36 |
+| `comprobante-externo-alta` | "Anulado", en el `modal-header` al lado del `h1` | `fs-5`, 13,73 | Solo, al lado de un título: `1em` | `fs-6`: 12,48 |
+| `proveedor-externo-alta` | "Inactivo", en el mismo lugar | `fs-5`, 13,73 | Solo, al lado de un título: `1em` | `fs-6`: 12,48 |
+| `vendedor-alta` | "Inactivo", en el mismo lugar | `fs-5`, 13,73 | Solo, al lado de un título: `1em` | `fs-6`: 12,48 |
+| `tablero-asignaciones` | "Tablero dado de alta", "Borrador guardado, sin alta", "Sin tablero para esta fecha", "Cambios sin guardar" | `fs-6`, 12,48 | Solos, en una barra: `1em` | Sin cambio (decidido en B5c) |
+| `tarifa-aumento` | "Impacto total" | `fs-6`, 12,48 | Sobre una cifra de resumen: `1em` | Sin cambio |
+| `tarifa-especial-aumento` | "Impacto total" | `fs-6`, 12,48 | Sobre una cifra de resumen: `1em` | Sin cambio |
+| `carga-asignacion` | `.categoria-badge` | `0.92em`, 11,48 | Excepción con motivo | Sin cambio |
+| `modal-cierre-lote` | Todos (`.badge { 1em }` dentro de `:host { 1.2rem }`) | 11,52; 14,40 en el título de grupo | Pendiente de B7, no excepción | Sin cambio |
+| `modal-recalculo-vigencia` | Todos (`.badge, … { 1em }` dentro de `:host { 1.2rem }`) | 11,52; 14,40 en el título de grupo | Pendiente de B7, no excepción | Sin cambio |
+
+`.badge-aviso`, en los dos modales de B7, sólo pone color, borde y peso. `informe-op-detalle`
+nombra los badges en un comentario, sin regla sobre ellos.
+
+**Por qué los encabezados de modal van a `fs-6` y no al default.** Antes del frente medían 12,00
+al lado de un `h1` de 24,00; con `fs-6` quedan 12,48 contra 23,71, la misma proporción de
+siempre. Sin utilidad quedarían en 9,36 contra 23,71, una relación que esa pantalla nunca tuvo.
+
+**`.badge-ancho-fijo` pasa a `em`** (`tabla-generica.component.scss`). Existe para que
+"Vencido" y "Por vencer" midan lo mismo. Con `min-width: 90px`, pensado para un badge de unos
+12 px, al texto en 9,36 le sobraba mucho relleno. Es una longitud que sólo contiene una línea
+de texto (aclaración de TP-1), así que va en `em`, sobre el propio badge, y sigue al texto. La
+medida, con los anchos de avance de Segoe UI Bold (la fuente de `.badge` en Windows, peso 700):
+
+| Texto | Ancho | A 9,36 px |
+|---|---|---|
+| "Por vencer" (el más largo) | 5,01em | 46,86 px |
+| "Vencido" | 3,81em | 35,64 px |
+| "Inactivo" (Vendedores) | 3,77em | 35,26 px |
+| "Activo" (Vendedores) | 3,01em | 28,17 px |
+
+Padding horizontal de `.badge`: 2 × `0.65em` = 1,30em (12,17 px); con `box-sizing: border-box`,
+`min-width` lo incluye. Mínimo: 5,01 + 1,30 = **6,31em** (59,03 px). Se fija **`6.5em`** (60,84
+px): 1,8 px de margen para otra fuente del sistema. Si un consumidor nuevo de `claseCelda` trae
+un texto más largo, hay que remedir.
+
 ### 5. El bloque global — PENDIENTE DE TRANSCRIBIR
 
 Se perdió el texto de la sección, pero **no el código**: el bloque global vive aplicado en
@@ -611,8 +691,9 @@ Cada bloque deja el build y los tests en verde y se mira aislado.
 | **B5c** | Operaciones | Sin `tablero-op`, que salió en B2b. El censo de §4.4 "Operaciones": la regla de familia, `.botonera` y `nav.navbar` de `tablero-asignaciones` (una sola decisión: los botones quedan en 12,48 y los badges de estado suben de 9,60 a 12,48), más el `.dropdown-menu` muerto; la regla de familia y `thead th` de `operaciones-editor`; `.categoria-badge` de `carga-asignacion` a `0.92em` | **Cambia** | Aplicado |
 | **B5d** | Finanzas modales, Liquidación, Reportes, Ajustes | Los seis modales de Finanzas; `gestion-categorias-comprobante`; `liquidacion-nueva` e `informe-liq-nuevo-detalle`; `.panel-header`; `tabla-resumen`; `registro`; `ajustes-liq`. El censo de §4.4 "Finanzas modales, Liquidación, Reportes y Ajustes", el primero que barrió también los `style=` de las plantillas: se borran las reglas de familia de los modales de Finanzas, `gestion-categorias-comprobante`, `registro` y `tabla-resumen` (con sus dos `!important`), los dos `*` de Liquidación, `.aplicar` y los `style=` de `ajustes-liq` y `registro`; `.dato-label` pasa a `0.85em`, `.totales > span` a `1.15em` y `.panel-header` a `0.81em` | **Cambia** | Aplicado |
 | **B5e** | Legajos y compartidos | `cargar-documentos`, `consulta-legajos`, `gestion-categorias-documentacion` (su `th, td, input { 1.4rem }` se borra: decidido en B5d junto con la misma línea de `gestion-categorias-comprobante`), `tablero-legajos`, `proveedores-listado`, `tablero-actividad`; `TablaGenericaComponent`, `visibilidad-listados`, `tablero-fechas`, `modal-objetos-activos` (su hoja no tiene `font-size`, pero su plantilla tiene tres `style=` en línea en `1.25rem`: se quitan; ver §4.4 "Operaciones"); los `styles:` de `btn-agregar`, `btn-editar` y `btn-leer` | **Cambia** | Aplicado. El censo de §4.4 "Legajos y compartidos": se borran las reglas de familia de las nueve hojas, el `.card` muerto de `cargar-documentos`, los `font-size` de los `styles:` de los tres `app-btn-*` (los 29 llamados terminan en 12,48), los tres `style=` de `modal-objetos-activos`, y los dos huérfanos (`label` de `modal-vehiculo` y el archivo `app.component.scss`); `.fechas` de `tablero-fechas` queda como acento en `1.08em` y "Columnas visibles" pasa a `0.85em` |
+| **B5f** | La convención de badges | `TablaGenericaComponent` (sin `fs-5`; `.badge-ancho-fijo` a `6.5em`) y los tres badges de encabezado de modal (`fs-5` → `fs-6`) | **Cambia** | Aplicado. Dos tamaños sancionados, `0.75em` en filas y celdas y `1em` para los indicadores solos; una excepción con motivo (`.categoria-badge`). Ver §4.4 "La convención de badges" |
 | **B6** | Pestañas de los 12 shells y spinner | 14,4 → 14,35 px | **Casi idéntica** | Pendiente |
-| **B7** | Islas `:host` | Las 11 declaraciones de `:host` (TP-15). **Restricción de orden (encontrada en B5c):** las cuatro `operacion-*` tienen `:host { 1.3rem }` propio, que hoy pisa el `1.2rem` de `modal-detalle-op`, donde se embeben; si se borran los cuatro `:host` hijos con el del modal todavía en pie, los hijos bajan a 11,52 de forma transitoria. El `:host` de `modal-detalle-op` se borra primero o todo va junto, nunca los hijos solos. **Pregunta abierta para este bloque:** los valores de una operación se editan a 12,48 en `modal-detalle-op`, por su regla interna de isla `.form-control-sm { 1em }`, y a 10,92 en `operaciones-editor` y en los editores de Tarifas. TP-15 conserva las reglas internas de las islas, así que la divergencia sobrevive a B7 salvo que se decida acá | **Cambia** en los cuatro modales de `1.2rem`; idéntica en el resto | Pendiente |
+| **B7** | Islas `:host` | Las 11 declaraciones de `:host` (TP-15). **Restricción de orden (encontrada en B5c):** las cuatro `operacion-*` tienen `:host { 1.3rem }` propio, que hoy pisa el `1.2rem` de `modal-detalle-op`, donde se embeben; si se borran los cuatro `:host` hijos con el del modal todavía en pie, los hijos bajan a 11,52 de forma transitoria. El `:host` de `modal-detalle-op` se borra primero o todo va junto, nunca los hijos solos. **Pregunta abierta para este bloque:** los valores de una operación se editan a 12,48 en `modal-detalle-op`, por su regla interna de isla `.form-control-sm { 1em }`, y a 10,92 en `operaciones-editor` y en los editores de Tarifas. TP-15 conserva las reglas internas de las islas, así que la divergencia sobrevive a B7 salvo que se decida acá. **Badges (B5f):** `modal-cierre-lote` y `modal-recalculo-vigencia` tienen `.badge { 1em }` dentro de la regla de familia de su isla (11,52; 14,40 en el título de grupo). No son excepciones a la convención de badges, son pendientes: al disolver el `:host`, esa regla de familia cae por TP-19 y los badges aterrizan en el default (`0.75em`: 9,36 en las filas, 11,70 en el título de grupo si el título conserva su `1.25em`). **Verificarlo acá**, mirando los dos modales | **Cambia** en los cuatro modales de `1.2rem`; idéntica en el resto | Pendiente |
 | **B8** | Documentación | Reescribir las dos entradas de `CLAUDE.md`, corregir la skill `lazy-loading-y-fechas`, una sola entrada de `CHANGELOG`. Además, el comentario de `BtnAgregarComponent` sobre el `(click)` en el host habla de "~95 call sites": son 29 (censo de B5e) | — | Pendiente |
 
 **Dónde puede cerrarse el frente.** Con B1 y B2 el pedido que lo originó está cumplido, y los

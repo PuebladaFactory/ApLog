@@ -110,9 +110,14 @@ td {
 // (ej. "Vencido" vs "Por vencer"). El color lo pone la clase Bootstrap que
 // devuelve claseCelda (text-bg-danger / text-bg-warning, Bootstrap 5.3+, no
 // hace falta definirlas acá).
+// En em, no en px (B5f): la longitud existe sólo para contener una línea de
+// texto, así que sigue al tamaño del badge. Medida: el texto más largo que
+// muestra hoy, "Por vencer", ocupa 5,01em en Segoe UI Bold; más el padding
+// horizontal de .badge (2 × 0.65em) da 6,31em. 6.5em deja margen para otra
+// fuente del sistema. Si un consumidor nuevo trae un texto más largo, remedir.
 .badge-ancho-fijo {
   display: inline-block;
-  min-width: 90px;
+  min-width: 6.5em;
   text-align: center;
 }
 
