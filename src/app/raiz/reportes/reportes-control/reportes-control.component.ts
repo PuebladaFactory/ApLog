@@ -39,7 +39,7 @@ import { tabActivaDesdeUrl } from 'src/app/shared/utils/tabs-url.util';
         border-bottom: none;
         margin-right: 2px;
         border-radius: 20% 20% 0 0;
-        font-size: 1.5rem;
+        font-size: 1.15em;
       }
       .tab:hover {
         background-color: #ddd;
@@ -50,7 +50,6 @@ import { tabActivaDesdeUrl } from 'src/app/shared/utils/tabs-url.util';
         border-left: 1px solid #007bff;
         border-right: 1px solid #007bff;
         color: #007bff;
-        font-size: 1.5rem;
       }
     `,
   ],

@@ -31,7 +31,13 @@
   100% { transform: rotate(360deg); }
 }
 
+// Mensaje de carga: acento, no compensación (B6). El 1.7rem estaba muy por
+// encima de la compensación de la app (1.3rem): era la decisión de que el
+// mensaje se lea más grande que el cuerpo, que es lo único visible mientras el
+// overlay cubre la pantalla. En em conserva los píxeles (16,32 → 16,35); borrarlo
+// lo dejaría en 12,48. Dentro de las islas :host de B7 mide 15,09 hasta que se
+// disuelvan.
 p {
-  font-size: 1.7rem;
+  font-size: 1.31em;
   color: #333;
 }
