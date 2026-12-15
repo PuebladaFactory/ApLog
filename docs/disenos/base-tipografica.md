@@ -149,7 +149,7 @@ en cambio, es layout y no se tocó.
 
 Candidatos anotados y **no aplicados**, para sus bloques: el `padding: 0.15rem 0.6rem` de
 `.tramo` de Cuenta; el cuadrito de leyenda `.muestra` de Resumen (0,75rem × 0,75rem, hoy 7,2 px
-junto a texto de 12,48); el `height: 30px` de las celdas de `tabla-resumen` (se revisa en B5d).
+junto a texto de 12,48); el `height: 30px` de las celdas de `tabla-resumen` (revisado en B5d: queda en px, ver §4.4 "Finanzas modales, Liquidación, Reportes y Ajustes").
 **Quedan en px o `rem` a propósito:** la altura de fila de 41 px de `tablero-op`, porque esa
 fila lleva botones y no sólo texto, y el `2rem` de `.custom-day` del calendario de ng-bootstrap,
 que sigue en `rem` por TP-12.
@@ -302,7 +302,10 @@ fuera del alcance:
 - **`tablero-op`:** `.indicador-marca i { 16px }` es un ícono y queda (TP-14). `.sort-indicator
   { 1rem }` queda como está: se decidió dejarlo en la revisión visual de B2b.
 - **`modal-objetos-activos`:** su hoja no tiene ningún `font-size` (sólo un `li:hover` con
-  color). No hay nada que hacer en ningún bloque, y su mención en la fila de B5e sobra.
+  color), **pero su plantilla tiene tres `style="font-size: 1.25rem"` en línea** (el label de
+  cada ítem, "Sin Datos" y el span de cada inactivo). Este censo miró sólo la hoja y concluyó
+  que no había nada que hacer; los `style=` aparecieron en el censo de B5d, que barrió también
+  las plantillas. Van a **B5e**, donde los ubicaba el plan: se quitan, de 12,00 a 12,48 px.
 
 Ninguna fila vive dentro de una isla: `operaciones-editor` y `carga-asignacion` se abren como
 modales propios, montados en `body`, sin `:host` y con `windowClass: 'modal-super-xl'`, que no
@@ -352,6 +355,116 @@ los anchos en `%` y `min-width` en px de `operaciones-editor`, y el `width: 15re
 **Sigue en pie, fuera del frente:** la duplicación de estilos de tarifa de `operaciones-editor`
 (deuda de `CLAUDE.md`). Este bloque aplicó TP-13 y TP-19 a lo que había y no la consolidó.
 
+#### Finanzas modales, Liquidación, Reportes y Ajustes (re-derivada en B5d)
+
+**Alcance:** 12 hojas y 2 plantillas. Los seis modales de Finanzas que no cerró B5a
+(`detalle-movimiento`, `historia-comprobante`, `imputar-saldo`, `registrar-ajuste`,
+`registrar-movimiento`, `saldo-sin-imputar`) y `gestion-categorias-comprobante`;
+`liquidacion-nueva` e `informe-liq-nuevo-detalle` (las dos con `*`), `.panel-header` de
+`informe-op-listado` y `ajustes-liq` (hoja y `style=`); `tabla-resumen`; `registro` (hoja y
+`style=`). **Primer censo que barrió también las plantillas** (`style=` y `[style]`), no sólo
+las hojas. Casos de borde, fuera del alcance:
+
+- **Islas, a B7:** `informe-op-detalle` e `informe-op-editor` (`:host { 1.3rem }`). El editor
+  se abre desde `informe-liq-nuevo-detalle`, pero en su propia ventana: el `*` del que lo abre
+  no le llega.
+- **Pestañas, a B6:** `liq-gral`, `ajustes-control` y `reportes-control` (en los `styles:` del
+  `.ts`).
+- **Cerrados:** `comprobante-externo-alta` y `proveedor-externo-alta` (B5a); las reglas en `em`
+  de `informe-op-listado` (`.icono-orden`) e `informe-op-anulados`.
+- **Comentarios, no declaraciones (quedan):** `/* font-size: 1.5rem; */` de `.col-moneda` en
+  `liquidacion-nueva`, `//font-size: 1.1rem !important;` en `tabla-resumen` y un `<input>` con
+  `style="font-size: 1.15rem"` dentro de un comentario HTML de `registro`.
+- **`style=` de otros bloques:** el de `tabla-generica` (B5e) y los `btn-close` en `0.65rem` de
+  `operacion-detalle-general` (isla e ícono: B7, TP-14).
+
+**Los modales heredan la base, no el `<h1>`.** Ningún `open` del repo pasa `container`, así que
+ng-bootstrap monta la ventana en `body`, fuera del `<h1>` sin cerrar de `index.html`, que
+envuelve sólo a `<app-root>`. Entre `body` y el modal nada fija tamaño (`myCustomModalClass` no
+tiene CSS en el repo). **Un modal abierto desde otro es otra ventana hija de `body`** y no hereda
+nada del que lo abrió: el `*` de `liquidacion-nueva` y de `informe-liq-nuevo-detalle` no
+alcanzaba a `ajustes-liq`.
+
+`0.85rem` = 8,16 px · `1.05rem` = 10,08 · `1.1rem` = 10,56 · `1.2rem` = 11,52 · `1.25rem` =
+12,00 · `1.4rem` = 13,44 · `1.5rem` = 14,40.
+
+| Hoja o plantilla | Selector o elemento | Valor | px hoy | Qué alcanza | Decisión | px después | Motivo |
+|---|---|---|---|---|---|---|---|
+| `detalle-movimiento`, `imputar-saldo`, `registrar-ajuste`, `saldo-sin-imputar` | `.dato-label` | `0.85rem` | 8,16 | Rótulos de datos (`div`) y, en `registrar-ajuste` y `saldo-sin-imputar`, de campos (`label`) | `0.85em` | 10,61 | Clase con intención fuera de la banda; el dato que rotula heredaba la base: conserva el número |
+| `detalle-movimiento`, `historia-comprobante` | `th, td` | `1.2rem` | 11,52 | Las celdas de sus tablas | Borrar | 12,48 | Familia (TP-19) |
+| `imputar-saldo` | `th, td, input` | `1.2rem` | 11,52 | Celdas, checkbox y el `form-control-sm` "A imputar" de cada fila | Borrar | Celdas 12,48; `-sm` 10,92; `.small` en td 10,08 → 10,92 | Familia |
+| `registrar-ajuste` | `th, td, input, select, textarea` | `1.2rem` | 11,52 | Motivo, fecha, observaciones; celdas, checkbox y `-sm` de la tabla | Borrar | 12,48; `-sm` 10,92 | Familia |
+| `registrar-movimiento` | `th, td, input, select, option, textarea` | `1.2rem` | 11,52 | Entidad, fecha, observaciones; Medios (`form-select-sm`, `form-control-sm`, `btn-sm` en td) y Comprobantes | Borrar | 12,48; `-sm` 10,92; `btn-sm` y `.small` en td 10,08 → 10,92 | Familia |
+| `saldo-sin-imputar` | `input, select, textarea` | `1.2rem` | 11,52 | Todos los controles (ninguno `-sm`) | Borrar | 12,48 | Familia |
+| `gestion-categorias-comprobante` | `th, td, input` | `1.4rem` | 13,44 | Input de alta, celdas, inputs de nombre, `btn-sm` ↑↓ en td (11,76), switch | Borrar | 12,48; `btn-sm` 10,92 | Familia; 1.4 está en la banda. **Misma decisión para `gestion-categorias-documentacion` en B5e** |
+| `liquidacion-nueva`, `informe-liq-nuevo-detalle` | `*` | `1.25rem` | 12,00 | Cada elemento del template (detalle abajo) | Borrar | Ver detalle | TP-19, el caso extremo |
+| `liquidacion-nueva`, `informe-liq-nuevo-detalle` | `.totales span, .totales b` | `1.5rem` | 14,40 | Los cuatro span de totales, sus `<b>` anidados y, en el detalle, el badge "sin guardar" anidado | `.totales > span { 1.15em }` | 14,35; el `<b>` hereda; el badge 10,76 | Total = acento; vecino compensado (12,00): conserva los px |
+| `informe-op-listado` | `.panel-header` | `1.05rem` | 10,08 | "FILTRAR" | `0.81em` | 10,11 | Etiqueta con intención fuera de la banda; el select vecino estuvo en `1.3rem` hasta B4a: conserva los px |
+| `ajustes-liq` (hoja) | `.aplicar` (sólo el `font-size`) | `1.25rem` | 12,00 | "Guardar Valores" | Borrar; color y fondo quedan | 12,48 | Banda, botón |
+| `ajustes-liq` (`style=`) | `span.input-group-text` "$" | `1.25rem` | 12,00 | El "$" del valor | Quitar el `style=` | 12,48 | Banda; queda igual al input vecino |
+| `tabla-resumen` | `.tabla-resumen th` | `1.2rem !important` | 11,52 | Todos los th de las dos tablas | Borrar la declaración; `font-weight: 600` queda | 12,48 | Familia; TP-14 |
+| `tabla-resumen` | `.tabla-resumen td` | `1.1rem !important` | 10,56 | Todos los td de las dos tablas | Borrar el `font-size`; `font-weight: 400 !important` queda | 12,48 | Familia (TP-19) |
+| `registro` (hoja) | `th, td, input` | `1.4rem` | 13,44 | Las dos tablas, con los `.btn` y el `ngb-datepicker` que heredan del td; los inputs de Id y de búsqueda | Borrar | 12,48 | Familia |
+| `registro` (`style=`) | Inputs Desde, Hasta y Cant | `1.2rem` | 11,52 | Los tres | Quitar sólo el `font-size`; `width` queda | 12,48 | Banda |
+
+**El `*` en detalle.** Encapsulado es `*[_ngcontent-…]`, especificidad (0,1,0): gana por orden a
+toda regla de Bootstrap o global de esa especificidad o menos (`.btn`, `.form-control`, `-sm`,
+`.badge`, `.small`, `h4`, `h6`, el `:where(…)` de B1) y fija el tamaño en cada elemento por
+separado, así que ningún `em` interno tenía efecto: todo medía 12,00 parejo, salvo `.totales`,
+más específica. No alcanzaba al host (12,48, de `.modal-content`), al interior de `app-spinner`
+(su `p` está en `1.7rem`) ni a `ajustes-liq`. Al borrarlo: título `h4` 12,00 → 14,98; badge del
+título 11,23; badge de estado del detalle 9,36; `h6`, labels, controles, alertas, celdas y botones
+del pie 12,48; `btn-sm` (tramo, "Editar", "Ver PDF"), `<small>` de las alertas y los
+checkboxes `.small` de columnas 10,92.
+
+**El `!important` de `tabla-resumen` no hacía trabajo.** Era el único `!important` tipográfico
+vivo en una hoja de componente: dos declaraciones en la misma hoja. Los dos `0.9em !important`
+de `home.component.css` están dentro de un comentario. No le ganaba a nada: ninguna otra regla
+fija tamaño en esas celdas (`getStylesCeldas` sólo pone fondo, no hay `.fs-*` ni regla global
+sobre celdas). Tampoco perdía contra nada. Se fue con sus declaraciones.
+
+**Longitudes del lado tipográfico (aclaración de TP-1):**
+
+- **El `height: 30px` de las celdas de `tabla-resumen` queda en px.** En una tabla, el `height`
+  de un td es un mínimo: la celda crece y nunca recorta. Una línea a 12,48 (×1,5) más el
+  padding de `table-sm` y el borde suma ≈ 24,5 px, y a 10,56 sumaba ≈ 21,6: los 30 px gobiernan
+  antes y después, así que las filas no cambian de alto. Marca el ritmo de las filas, no
+  contiene la línea.
+- **Candidatas que entran y quedan:** los `width: 100px` y `50px` de los inputs de `registro`
+  (la fecha ≈ 63 de 83,6 px útiles; el límite por defecto, "100", ≈ 21 de 33,6) y los
+  `max-width` de `.meses` (11rem) y `.anio` (8rem) de `liquidacion-nueva`.
+- **Descartadas, por layout:** los anchos de columna en `rem` y `%`, el `.campo` de
+  `registrar-movimiento`, el `max-width: 32rem` del select de entidad, los `max-height: 45vh`,
+  el padding de `.col-moneda`, el `max-width: 250px` de `.panel-superior` y el `2rem` de
+  `.custom-day` (TP-12).
+
+**Dudas resueltas:**
+
+- **`.dato-label`:** lectura A, `0.85em` en las cuatro hojas. Es una sola clase con un solo
+  número, y 8,16 px quedaba por debajo de `.small`. La lectura B (conservar los px donde el
+  vecino es un control compensado: `0.65em`) se descartó.
+- **`.totales`:** `1.15em` sobre `.totales > span`, con el `<b>` heredando. El selector de grupo
+  no se podía pasar a `em` tal cual: el `<b>` y el badge "sin guardar" están dentro del span y
+  los `em` se habrían compuesto (16,50 px). En las dos plantillas, los cuatro span de totales son
+  hijos directos de `div.totales`. El badge "sin guardar" cae a su `0.75em` natural (10,76): medía
+  14,40 porque el `*` lo barría, no por una decisión.
+- **`.panel-header`:** lectura A, `0.81em`.
+- **`.tabla-resumen td`:** se borra, por TP-19. Si la tabla queda impracticable a 1366, la salida
+  es una regla deliberada en `em` sobre la tabla, con su motivo escrito; no se agrega por las
+  dudas.
+
+**Barrido hacia atrás de Tarifas y Operaciones.** El censo de B5c no vio los `style=` de
+`modal-objetos-activos` porque miró sólo hojas, y el de B5b pudo tener el mismo punto ciego. En
+B5d se barrieron las plantillas de `src/app/raiz/tarifas` y `src/app/raiz/operaciones`, buscando
+`font-size` en `style=` y en `[style]` / `[ngStyle]`:
+
+- **Tarifas: nada.** El único binding de estilo es `[style.width.%]` de la barra de progreso de
+  `modal-recalculo-vigencia`.
+- **Operaciones:** sólo los tres `style=` de `modal-objetos-activos` (a B5e) y los dos `btn-close`
+  en `0.65rem` de `operacion-detalle-general` (isla e ícono: B7, TP-14). Los `[ngStyle]` de
+  `carga-asignacion` y `tablero-asignaciones` (`getEstiloCategoria`) ponen fondo y color, y el
+  de `tablero-op` (`getColWidthStyle`) ancho.
+
 ### 5. El bloque global — PENDIENTE DE TRANSCRIBIR
 
 Se perdió el texto de la sección, pero **no el código**: el bloque global vive aplicado en
@@ -371,12 +484,12 @@ Cada bloque deja el build y los tests en verde y se mira aislado.
 | **B2b** | tablero-op | Adelantado desde B5c. Borra la regla de familia `1.5rem`, `.col-moneda`, `.pie-seleccion` y el `font-size` de `.boton-alta`. Origen de TP-19 | **Cambia** | Aplicado |
 | **B3** | Las otras pantallas de Finanzas con tarjetas | Antigüedad, Cuenta, Cuentas y Movimientos, mismo patrón que B2, más `.barra-tramos` a `1.6em` | **Cambia** | Aplicado |
 | **B4a** | `1.3rem` idénticos — listados y tablas | 21 hojas, sólo `1.3rem`, más las reglas muertas de TP-17 | **Idéntica** | Aplicado |
-| **B4b** | `1.3rem` idénticos — formularios | La línea `input, tr, td, th, select, .form-check-label` de las cuatro altas de entidad; `proveedor-externo-alta`; `modal-vehiculo` (`input, select` y `#botonCollapse`); `input` de los dos `modal-contacto`; `carga-asignacion` (`input, select, option, label` y `.botonera`); `ajustes-liq` (`input, td, th`); `baja-objeto`; `perfiles-facturacion` (`input, select`) | **Idéntica** | Pendiente |
+| **B4b** | `1.3rem` idénticos — formularios | La línea `input, tr, td, th, select, .form-check-label` de las cuatro altas de entidad; `proveedor-externo-alta`; `modal-vehiculo` (`input, select` y `#botonCollapse`); `input` de los dos `modal-contacto`; `carga-asignacion` (`input, select, option, label` y `.botonera`); `ajustes-liq` (`input, td, th`); `baja-objeto`; `perfiles-facturacion` (`input, select`) | **Idéntica** | Aplicado |
 | **B5a** | Altas y retiro del mixin | `label` `1.15rem`/`1.1rem`, `button`/`.azul` y `.form-check-label` de las altas y modales de contacto; `perfiles-facturacion`; `comprobante-externo-alta`; `@use` + `@include` de `ImpuestosFacturaComponent` y `VincularFacturaLiqComponent`; **se borra `_formulario.scss`**. **Las tres altas no coinciden hoy en el tamaño de los interruptores de tarifa** (`.form-check-label`): `cliente-alta` los tiene en `1.2rem` por una regla propia posterior, y `choferes-alta` y `proveedores-alta` en `1.3rem` (regla aislada en B4b). B5a tiene que unificarlos, y es una decisión de diseño, no una conversión de unidad. **Decidido al aplicar:** los `label` de los formularios (las cuatro altas de entidad, `proveedor-externo-alta`, `comprobante-externo-alta` y los dos modales de contacto), sus `.form-check-label` y los `button` se borran y heredan la base (12,48 px; los `label`, de 11,04 y 10,56). Los interruptores quedan unificados así en 12,48 px: cambia `cliente-alta`, que estaba en 11,52. Si hace falta jerarquía entre label y campo, va en una sola regla global en `em`, no por hoja. `.azul` existe por el color: su `font-size: 1.25rem` era compensación y se borra. `.cuadre` (en `impuestos-factura` y `comprobante-externo-alta`) existe por el borde y el fondo: su `1.2rem` se borra. En `comprobante-externo-alta`, los controles `-sm` de la tabla de impuestos bajan de 12,48 a 10,92 px; `.seccion` (título sobre `h2`) pasa a `1.08em` y `.ayuda` a `0.8em`, conservando los píxeles (TP-13: vecino compensado). `perfiles-facturacion` y `vincular-factura-liq` quedan con la hoja vacía | **Cambia** | Aplicado |
 | **B5b** | Tarifas | Las 10 hojas del censo de §4.4 "Tarifas": todas las declaraciones se borran, ninguna pasa a `em`. `.input-numero` conserva alineación y cifras tabulares. `tarifas-eventual` queda con la hoja vacía | **Cambia** | Aplicado |
 | **B5c** | Operaciones | Sin `tablero-op`, que salió en B2b. El censo de §4.4 "Operaciones": la regla de familia, `.botonera` y `nav.navbar` de `tablero-asignaciones` (una sola decisión: los botones quedan en 12,48 y los badges de estado suben de 9,60 a 12,48), más el `.dropdown-menu` muerto; la regla de familia y `thead th` de `operaciones-editor`; `.categoria-badge` de `carga-asignacion` a `0.92em` | **Cambia** | Aplicado |
-| **B5d** | Finanzas modales, Liquidación, Reportes, Ajustes | Los seis modales de Finanzas; `gestion-categorias-comprobante`; `liquidacion-nueva` e `informe-liq-nuevo-detalle`; `.panel-header`; `tabla-resumen`; `registro`; `ajustes-liq` | **Cambia** | Pendiente |
-| **B5e** | Legajos y compartidos | `cargar-documentos`, `consulta-legajos`, `gestion-categorias-documentacion`, `tablero-legajos`, `proveedores-listado`, `tablero-actividad`; `TablaGenericaComponent`, `visibilidad-listados`, `tablero-fechas`, `modal-objetos-activos` (sobra: su hoja no tiene ningún `font-size`, ver §4.4 "Operaciones"); los `styles:` de `btn-agregar`, `btn-editar` y `btn-leer` | **Cambia** | Pendiente |
+| **B5d** | Finanzas modales, Liquidación, Reportes, Ajustes | Los seis modales de Finanzas; `gestion-categorias-comprobante`; `liquidacion-nueva` e `informe-liq-nuevo-detalle`; `.panel-header`; `tabla-resumen`; `registro`; `ajustes-liq`. El censo de §4.4 "Finanzas modales, Liquidación, Reportes y Ajustes", el primero que barrió también los `style=` de las plantillas: se borran las reglas de familia de los modales de Finanzas, `gestion-categorias-comprobante`, `registro` y `tabla-resumen` (con sus dos `!important`), los dos `*` de Liquidación, `.aplicar` y los `style=` de `ajustes-liq` y `registro`; `.dato-label` pasa a `0.85em`, `.totales > span` a `1.15em` y `.panel-header` a `0.81em` | **Cambia** | Aplicado |
+| **B5e** | Legajos y compartidos | `cargar-documentos`, `consulta-legajos`, `gestion-categorias-documentacion` (su `th, td, input { 1.4rem }` se borra: decidido en B5d junto con la misma línea de `gestion-categorias-comprobante`), `tablero-legajos`, `proveedores-listado`, `tablero-actividad`; `TablaGenericaComponent`, `visibilidad-listados`, `tablero-fechas`, `modal-objetos-activos` (su hoja no tiene `font-size`, pero su plantilla tiene tres `style=` en línea en `1.25rem`: se quitan; ver §4.4 "Operaciones"); los `styles:` de `btn-agregar`, `btn-editar` y `btn-leer` | **Cambia** | Pendiente |
 | **B6** | Pestañas de los 12 shells y spinner | 14,4 → 14,35 px | **Casi idéntica** | Pendiente |
 | **B7** | Islas `:host` | Las 11 declaraciones de `:host` (TP-15). **Restricción de orden (encontrada en B5c):** las cuatro `operacion-*` tienen `:host { 1.3rem }` propio, que hoy pisa el `1.2rem` de `modal-detalle-op`, donde se embeben; si se borran los cuatro `:host` hijos con el del modal todavía en pie, los hijos bajan a 11,52 de forma transitoria. El `:host` de `modal-detalle-op` se borra primero o todo va junto, nunca los hijos solos. **Pregunta abierta para este bloque:** los valores de una operación se editan a 12,48 en `modal-detalle-op`, por su regla interna de isla `.form-control-sm { 1em }`, y a 10,92 en `operaciones-editor` y en los editores de Tarifas. TP-15 conserva las reglas internas de las islas, así que la divergencia sobrevive a B7 salvo que se decida acá | **Cambia** en los cuatro modales de `1.2rem`; idéntica en el resto | Pendiente |
 | **B8** | Documentación | Reescribir las dos entradas de `CLAUDE.md`, corregir la skill `lazy-loading-y-fechas`, una sola entrada de `CHANGELOG` | — | Pendiente |

@@ -1,6 +1,3 @@
-*{
-    font-size: 1.25rem;
-}
 .meses{
     max-width: 11rem;
 }
@@ -20,9 +17,8 @@
   
 }
 
-.totales span, .totales b{
-    font-size: 1.5rem;
-
+.totales > span {
+  font-size: 1.15em;
 }
 
 .positivo {
