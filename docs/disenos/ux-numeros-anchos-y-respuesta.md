@@ -14,19 +14,23 @@
 Fecha: 2026-12-16 · Rama: `refactor` · Punto de partida: `ca5057c1` (Frente base tipográfica —
 B8: documentación y cierre).
 
-B8 del frente base tipográfica dejó en `CLAUDE.md` seis entradas de deuda encontradas mirando
-pantallas. Ninguna era tipográfica en el sentido de ese frente: ninguna pedía cambiar un tamaño
-de letra. La auditoría las nombra así:
+B8 del frente base tipográfica dejó en `CLAUDE.md` seis deudas encontradas mirando pantallas.
+Ninguna era tipográfica en el sentido de ese frente: ninguna pedía cambiar un tamaño de letra.
+Son éstas:
 
-- "Importes sin cifras tabulares";
-- "Layout de escritorio: anchos y scroll" (el fondo que no acompaña al scroll horizontal, 1024 px
-  no soportado, las columnas de texto de `tablero-op` y la `.botonera` de
-  `tablero-asignaciones`);
-- "Poppins se carga desde la hoja de un componente, por la red, y no llega al login";
-- "Marcar 'lista para cerrar' no da respuesta inmediata";
-- "`liq-gral` redefine `.invisible`";
-- y la que la auditoría nombra como "la parte de `tablero-op` de la tabla del Mayor" (ver
-  "Preguntas abiertas", 1).
+1. las cifras tabulares ("Importes sin cifras tabulares");
+2. el fondo que no acompaña al scroll horizontal;
+3. las columnas de texto de `tablero-op`;
+4. la `.botonera` de ancho fijo de `tablero-asignaciones`;
+5. la carga de Poppins por `@import` ("Poppins se carga desde la hoja de un componente, por la
+   red, y no llega al login");
+6. la respuesta de la bandera ("Marcar 'lista para cerrar' no da respuesta inmediata"), que
+   resolvió UX-5.
+
+Las tres del medio son partes de la misma entrada de `CLAUDE.md`, "Layout de escritorio: anchos y
+scroll". **"La tabla del Mayor no tiene encabezado fijo" no es una de las seis:** es una entrada
+de deuda distinta y anterior. Ni ella ni "`liq-gral` redefine `.invisible`" son de este frente
+(§8).
 
 La auditoría respondió cinco preguntas: dónde se muestran importes y qué tiene `tabular-nums`,
 qué elemento scrollea en horizontal en cada pantalla, cómo entra Poppins y qué la consume, qué
@@ -66,7 +70,8 @@ porque Poppins tiene dígitos proporcionales y `tabular-nums` no empareja nada c
 **Lo que se ganó:**
 - se fue la dependencia de red a `fonts.googleapis.com`, que fallaba sin aviso;
 - las cifras tabulares pasaron a ser posibles, porque la fuente del sistema en Windows tiene
-  dígitos tabulares (ver "Preguntas abiertas", 3).
+  dígitos tabulares. Medido después del frente: con `tabular-nums`, iguala el ancho de los dígitos
+  en los cinco pesos que usa la app (§6).
 
 **Deliberadamente sin tocar:**
 - las 24 declaraciones de `"Inter"`, que van con el mismo tipo de trabajo en UX-3;
@@ -97,8 +102,19 @@ proporcionales.
 
 **La dependencia con UX-1.** Bajo Poppins la propiedad era inerte: esa familia no tiene dígitos
 tabulares y el navegador seguía con los proporcionales. UX-1 es lo que habilita a UX-2, y por eso
-van en ese orden. Las 45 declaraciones que ya existían, repartidas en 33 hojas, probablemente no
-estaban haciendo nada.
+van en ese orden.
+
+El commit de UX2 suponía que las 45 declaraciones que ya existían, repartidas en 33 hojas,
+"probablemente no estaban haciendo nada". La medición de §6 muestra que eso vale sólo para una
+parte:
+- **Funcionaban** las que caían a la fuente del sistema en un peso intermedio: las `.col-numero`
+  con `font-weight: 500` que además declaraban el stack de Inter (`tabla-listado`, Tarifas y
+  Vendedores). Ahí la fuente del sistema tiene dígitos proporcionales, y la propiedad los igualaba.
+- **No hacían nada** las que caían bajo Poppins, que es el texto de `#content`. Tampoco las que
+  caían a la fuente del sistema en peso 400, porque ahí la fuente ya es tabular por defecto.
+
+Para UX-3 no cambia nada: después de UX-2 las 45 eran redundantes igual, porque `body` ya da el
+mismo valor.
 
 **El riesgo que se miró.** Con cifras tabulares el `1` deja de ser angosto y mide lo que el
 dígito más ancho: los números quedan en promedio **más anchos**. La revisión manual a 1366 px no
@@ -356,6 +372,58 @@ declaraciones, más los selectores con su sufijo `[_ngcontent-%COMP%]` y las lla
 que quedaban vacías. La aplicación tenía que dar ese número o una diferencia explicada en el
 chunk. Dio 3037 contra 3041, y la diferencia se explicó (UX-3).
 
+**El supuesto de UX-2, medido después del frente (UX-DOC-A).** Que la fuente del sistema iguale
+el ancho de los dígitos con `tabular-nums` era, hasta ese bloque, un supuesto sin medir. Es
+justamente el error que el frente le encontró a Poppins: se daba por hecho algo que la fuente no
+hacía.
+
+**Cómo se midió:**
+- en Chrome headless, con el `styles.css` generado del build (Bootstrap, la raíz al 60 % y la regla
+  `body` de UX-2), sin declarar ninguna familia;
+- al tamaño del cuerpo de la app, 12,48 px;
+- en la máquina de desarrollo (Windows);
+- con dos cadenas donde el `1` pesa, `111.111,11` y `999.999,99`.
+
+Anchos en px:
+
+| Peso | Sin la propiedad: `111.111,11` | Sin la propiedad: `999.999,99` | Con `tabular-nums`: `111.111,11` | Con `tabular-nums`: `999.999,99` |
+|---|---|---|---|---|
+| 300 | 41,141 | 56,984 | 56,984 | 56,984 |
+| 400 | 59,234 | 59,234 | 59,234 | 59,234 |
+| 500 | 46,203 | 61,750 | 61,453 | 61,453 |
+| 600 | 46,203 | 61,750 | 61,453 | 61,453 |
+| 700 | 64,203 | 64,203 | 64,203 | 64,203 |
+
+**Lo que establece:**
+- **Con `tabular-nums` los anchos son idénticos en los cinco pesos.** La declaración de UX-2 no es
+  inerte, que era el riesgo: si lo fuera, estaría en el mismo caso que las 45 que retiró UX-3.
+- **Sin la propiedad, los dígitos son proporcionales en 300, 500 y 600, y ya son tabulares en 400
+  y 700.** O sea que en el texto de peso normal la fuente del sistema ya era tabular antes de
+  UX-2, y la propiedad ahí no cambia nada. Donde sí cambia es en los pesos intermedios, que son
+  justo los de los números con énfasis:
+  - el `font-weight: 500` de `.col-numero` en `tabla-listado`, Tarifas y Vendedores;
+  - el `600` de las `.tarjeta-valor` de Finanzas;
+  - el `500` que el `<h1>` sin cerrar de `index.html` les da al sidebar y a las pantallas fuera de
+    `HomeComponent`.
+
+Qué cara de la fuente usa el sistema para cada peso es de esta máquina. En otra versión de Windows
+puede cambiar cuáles pesos son tabulares por defecto, pero no lo que hace la propiedad.
+
+**La familia efectiva fuera de `#content`, derivada y medida.** Sale del CSS:
+- el `<h1>` sin cerrar de `index.html` afecta tamaño y peso, pero no familia: las reglas de
+  Bootstrap para `h1` declaran margen, `font-weight: 500`, `line-height`, color y `font-size`, y
+  ninguna declara `font-family`;
+- después de UX-1, ningún componente declara familia;
+- así que todo resuelve a `--bs-body-font-family`.
+
+Medido en Chrome headless sobre una réplica del shell (`body` > `<h1>` sin cerrar > `app-root` >
+`.wrapper` > `#sidebar` y `#content`, más un elemento de login), con el mismo `styles.css`
+generado:
+- el `font-family` computado de un elemento de `#content`, uno del sidebar y uno del login es el
+  mismo stack de Bootstrap (`system-ui, -apple-system, "Segoe UI", …`);
+- la familia efectiva es la misma en los tres, Segoe UI: una cadena de prueba en peso 400 mide
+  291,484 px con la familia computada, 291,484 con `"Segoe UI"` explícita y 295,734 con Arial.
+
 ---
 
 ## 7. Deuda nueva y residuos
@@ -385,22 +453,11 @@ Registrada por los commits del frente:
 
 ---
 
-## Preguntas abiertas
+## 8. Fuera de este frente
 
-Lo que las fuentes no dicen y este documento no completa:
+Dos deudas vecinas siguen abiertas y no son de este frente. Que ningún commit del frente decida
+sobre ellas es correcto, no un hueco:
 
-1. **La sexta deuda de origen.** La auditoría nombra "la parte de `tablero-op` de la tabla del
-   Mayor". En `CLAUDE.md` la entrada vecina es "La tabla del Mayor no tiene encabezado fijo", que
-   no menciona `tablero-op`. Las fuentes no aclaran a qué se refería esa frase.
-2. **El destino de dos deudas de origen que el frente no tocó:** "`liq-gral` redefine
-   `.invisible`" (la auditoría la dejó "sólo registrada") y "La tabla del Mayor no tiene
-   encabezado fijo". Ningún commit del frente decide si siguen abiertas, si se cierran o a qué
-   frente van.
-3. **Que la fuente del sistema dé de verdad dígitos tabulares.** UX-1 y UX-2 lo afirman para
-   Segoe UI, y la revisión a 1366 confirmó que nada se rompió. Pero ninguna fuente registra una
-   medición de que `tabular-nums` iguale el ancho de los dígitos en pantalla. La auditoría dejó
-   esa pregunta abierta (su pregunta 4) y no consta que se haya cerrado.
-4. **La familia efectiva en el sidebar y en las pantallas fuera de `HomeComponent`.** Siguen
-   heredando del `<h1>` sin cerrar de `index.html` (deuda "Tras Lazy loading + fechas"). UX-1 no
-   declara familia en ningún lado, así que esa herencia les da el stack de Bootstrap, pero las
-   fuentes no registran una medición en esas pantallas.
+- **"`liq-gral` redefine `.invisible`".** Quedó afuera desde el arranque: la auditoría la nombra
+  en su alcance como "sólo registrado en 'Inconsistencias'", y no se relevó más.
+- **"La tabla del Mayor no tiene encabezado fijo".** Nunca entró al frente.
