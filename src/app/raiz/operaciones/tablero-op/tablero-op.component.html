@@ -233,11 +233,11 @@
                             <!-- Marca "lista para cerrar" (cierre en lote, bloque 4): un botón
                                  con bandera, no un checkbox — la columna de checkbox es la
                                  selección efímera del lote (bloque 6). La marca es un estado
-                                 guardado de la operación. Dos variantes de app-btn-agregar,
-                                 una por estado. -->
+                                 guardado de la operación. Tres variantes de app-btn-agregar:
+                                 una por estado y la del pedido en curso (marcando, UX-5). -->
                             <app-btn-agregar
                                 [disabled]="!puedeCerrar(row) || marcando.has(row.idOperacion)"
-                                [name]="estaMarcada(row) ? 'ListaParaCerrarColor' : 'ListaParaCerrar'"
+                                [name]="marcando.has(row.idOperacion) ? 'ListaParaCerrarCargando' : estaMarcada(row) ? 'ListaParaCerrarColor' : 'ListaParaCerrar'"
                                 modulo="operaciones"
                                 accion="cerrar"
                                 [attr.title]="tituloMarca(row)"

@@ -20,6 +20,7 @@ import { PermisosService } from 'src/app/servicios/permisos/permisos.service';
 import { instanteLegible } from 'src/app/shared/utils/fecha.util';
 import { CierreLoteService } from 'src/app/servicios/operaciones/cierre-lote.service';
 import { ValidacionLote } from 'src/app/interfaces/cierre-lote';
+import { Resultado } from 'src/app/interfaces/resultado';
 import {
   alternarSeleccion, podarSeleccion, preseleccionMarcadas, seleccionVisible,
 } from 'src/app/shared/utils/cierre-lote.util';
@@ -1023,8 +1024,14 @@ onResizeEnd = () => {
     if (!this.puedeCerrar(row) || this.marcando.has(row.idOperacion)) return;
     const marcar = !this.estaMarcada(row);
     this.marcando.add(row.idOperacion);
-    const resultado = await this.operacionService.marcarListaParaCerrar(row.idOperacion, marcar);
-    this.marcando.delete(row.idOperacion);
+    let resultado: Resultado<void>;
+    try {
+      resultado = await this.operacionService.marcarListaParaCerrar(row.idOperacion, marcar);
+    } finally {
+      // finally, no después del await: si el servicio lanza, la fila tiene que salir
+      // de marcando igual; si no, queda el spinner girando y el botón apagado.
+      this.marcando.delete(row.idOperacion);
+    }
     if (!resultado.exito) {
       Swal.fire({
         icon: 'error',

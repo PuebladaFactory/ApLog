@@ -117,8 +117,11 @@ import { PermisosService } from 'src/app/servicios/permisos/permisos.service';
   </button>
 }
 <!-- Marca "lista para cerrar" de tablero-op (cierre en lote, bloque 4): un botón
-     de dos estados como dos variantes; el caller elige el name según la marca.
-     Contorno = sin marcar, relleno = marcada. -->
+     de tres estados como tres variantes; el caller elige el name según la marca
+     y el pedido en curso. Contorno = sin marcar, relleno = marcada, contorno con
+     spinner = guardando (UX-5: no adelanta el resultado que el servidor todavía
+     no confirmó). El spinner ocupa 16 × 16, como el svg de las otras dos, para
+     que el botón no cambie de tamaño. -->
 @if (name === 'ListaParaCerrar' && visible) {
   <button class="btn btn-outline-primary m-0"  style="border-radius: 10%;  margin: 10px;"
     [disabled]=disabled>
@@ -133,6 +136,13 @@ import { PermisosService } from 'src/app/servicios/permisos/permisos.service';
     <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-flag-fill" viewBox="0 0 16 16">
       <path d="M14.778.085A.5.5 0 0 1 15 .5V8a.5.5 0 0 1-.314.464L14.5 8l.186.464-.003.001-.006.003-.023.009a12 12 0 0 1-.397.15c-.264.095-.631.223-1.047.35-.816.252-1.879.523-2.71.523-.847 0-1.548-.28-2.158-.525l-.028-.01C7.68 8.71 7.14 8.5 6.5 8.5c-.7 0-1.638.23-2.437.477A20 20 0 0 0 3 9.342V15.5a.5.5 0 0 1-1 0V.5a.5.5 0 0 1 1 0v.282c.226-.079.496-.17.79-.26C4.606.272 5.67 0 6.5 0c.84 0 1.524.277 2.121.519l.043.018C9.286.788 9.828 1 10.5 1c.7 0 1.638-.23 2.437-.477a20 20 0 0 0 1.349-.476l.019-.007.004-.002h.001"/>
     </svg>
+  </button>
+}
+@if (name === 'ListaParaCerrarCargando' && visible) {
+  <button class="btn btn-outline-primary m-0"  style="border-radius: 10%;  margin: 10px;"
+    [disabled]=disabled>
+    <span class="spinner-border align-middle" style="--bs-spinner-width: 16px; --bs-spinner-height: 16px; --bs-spinner-border-width: 2px;" aria-hidden="true"></span>
+    <span class="visually-hidden">Guardando…</span>
   </button>
 }
 @if (name === 'electronica' && visible){
