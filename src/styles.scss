@@ -26,6 +26,27 @@ html {
 // ni a los modales, y sus dígitos proporcionales dejaban inerte a tabular-nums.
 // No agregar una perilla de familia: tendría el mismo valor que Bootstrap.
 
+// Cifras tabulares en toda la app (UX-2): todos los dígitos miden lo mismo,
+// así que las columnas de números se leen parejas. La propiedad se hereda, así
+// que esta sola declaración alcanza a #content, al sidebar, a las pantallas de
+// login y a los modales de ng-bootstrap y SweetAlert2, que montan en body.
+// Decidido que alcance a TODO dígito, no sólo a los importes: también fechas,
+// números de operación y hojas de ruta.
+// Funciona porque la fuente es la del sistema (UX-1): Poppins no tiene dígitos
+// tabulares y dejaba la propiedad inerte.
+body {
+    font-variant-numeric: tabular-nums;
+}
+
+// Los controles de formulario no heredan: las hojas del navegador les aplican
+// la abreviada `font`, que resetea font-variant-numeric a normal, y el reboot
+// de Bootstrap repone familia, tamaño y alto de línea pero no esta. Se calca su
+// selector para devolverles la herencia; si no, los importes de una tabla
+// quedarían tabulares y los del formulario que la edita, proporcionales.
+button, input, optgroup, select, textarea {
+    font-variant-numeric: inherit;
+}
+
 
 .container{
     margin-top:2%;
