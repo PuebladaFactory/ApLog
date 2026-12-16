@@ -10,7 +10,9 @@ export interface ColumnaListado<T> {
    *  se ordena numéricamente; si no, como texto (localeCompare). */
   orden?: (item: T) => string | number;
   /** 'texto' (default) | 'numero' | 'moneda'. 'numero' y 'moneda' aplican
-   *  col-numero (derecha + tabular-nums) y alinean a la derecha por defecto. */
+   *  col-numero (padding, peso 500 y nowrap) y alinean a la derecha por
+   *  defecto (vía `align`). Las cifras tabulares no son de la clase: llegan
+   *  heredadas de `body` (UX-2, frente de UX de escritorio). */
   tipo?: 'texto' | 'numero' | 'moneda';
   /** Alineación de encabezado y celda. Default: 'end' para numero/moneda,
    *  'start' para texto. */

@@ -14,28 +14,17 @@
 .tarjeta-valor {
   font-size: 1.35em;
   font-weight: 600;
-  font-variant-numeric: tabular-nums;
 }
 
 .tramo {
   border: 1px solid #dee2e6;
   border-radius: 0.375rem;
   padding: 0.15rem 0.6rem;
-  font-variant-numeric: tabular-nums;
 }
 
 .tramo-vencido {
   border-color: #dc3545;
   color: #dc3545;
-}
-
-.mayor td,
-.mayor th {
-  font-variant-numeric: tabular-nums;
-}
-
-.col-importe {
-  font-variant-numeric: tabular-nums;
 }
 
 // F5c — saldo legible por lado

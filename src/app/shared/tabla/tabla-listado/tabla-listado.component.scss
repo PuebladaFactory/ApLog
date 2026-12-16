@@ -38,8 +38,6 @@ th.ordenable:hover {
 
 /* Celdas numéricas / moneda: alineadas y con dígitos de ancho fijo. */
 .col-numero {
-  font-variant-numeric: tabular-nums;
-  font-family: "Inter", system-ui, sans-serif;
   padding-left: 0.4rem;
   padding-right: 0.4rem;
   font-weight: 500;

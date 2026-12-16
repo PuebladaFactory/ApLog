@@ -35,19 +35,11 @@ $color-movido: #20c997;
 .tarjeta-valor {
   font-size: 1.35em;
   font-weight: 600;
-  font-variant-numeric: tabular-nums;
 }
 
 .tarjeta-detalle {
   font-size: 0.8em;
   color: #6c757d;
-  font-variant-numeric: tabular-nums;
-}
-
-.posicion td,
-.tabla-evolucion td,
-.tabla-top td {
-  font-variant-numeric: tabular-nums;
 }
 
 .mes-elegido {

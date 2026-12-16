@@ -14,7 +14,6 @@ import { normalizarValoresFinancieros } from 'src/app/shared/utils/finanzas.util
   selector: 'app-historia-comprobante',
   standalone: false,
   templateUrl: './historia-comprobante.component.html',
-  styleUrl: './historia-comprobante.component.scss',
 })
 export class HistoriaComprobanteComponent implements OnInit {
 
