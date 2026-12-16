@@ -3128,3 +3128,46 @@ frente, no una por bloque. Diseño y registro por bloque: `docs/disenos/base-tip
   - Poppins cargada desde la hoja de `HomeComponent`, por la red, sin llegar al login;
   - la bandera "lista para cerrar" sin respuesta inmediata;
   - `liq-gral` redefine `.invisible`.
+
+## Frente UX de escritorio (Diciembre 2026)
+
+`d6474078`–`a6d646ea` (UX1 a UX6), la spec y su cierre documental. Una sola entrada para todo
+el frente, no una por bloque. Auditoría: `docs/auditorias/ux-numeros-anchos-y-respuesta.md`;
+diseño y registro por decisión: `docs/disenos/ux-numeros-anchos-y-respuesta.md`.
+- **UX-1, Poppins retirada.** La app no declara familia, a propósito: gobierna
+  `--bs-body-font-family` de Bootstrap, el stack del sistema. Se fueron el `@import` de Google
+  Fonts y la familia de `#content`. Poppins alcanzaba mucho menos de lo que se creía: no llegaba
+  al sidebar, a los modales, a SweetAlert2, al login ni a las celdas de número. Cargarla bien la
+  habría extendido a lugares donde nunca estuvo, y sus dígitos proporcionales dejaban inerte al
+  bloque siguiente. Sin perilla de familia: tendría el mismo valor que Bootstrap.
+- **UX-2, cifras tabulares en `body`.** Una sola declaración heredada, más una regla que les
+  devuelve la herencia a los controles de formulario. Alcanza a todo dígito, no sólo a los
+  importes.
+- **UX-3, retiro de las 69 declaraciones redundantes:** 45 de `tabular-nums` y 24 de `"Inter"`
+  (que nunca se cargó), 9 reglas que quedaban vacías y una hoja. Censo primero y aplicación
+  después, con una predicción de bytes: los chunks encogieron 3037 contra 3041. Los 4 de
+  diferencia son de Angular, que con una hoja vacía deja de emitir `styles` y emite
+  `encapsulation: 2`.
+- **UX-4, truncado con tooltip en `tablero-op`.** Todas las celdas de datos truncan con elipsis
+  y `title`, que es el patrón de `TablaGenericaComponent`. Los importes también, porque sin
+  espacio desbordaban sobre la columna vecina. La política del tooltip vive en
+  `TableroOpComponent.tituloCelda`.
+- **UX-5, spinner en la bandera "lista para cerrar".** La demora era el viaje al servidor, porque
+  Firestore no aplica compensación de latencia a las transacciones. Se resolvió con un spinner y
+  no con estado optimista, y la transacción queda. El estado en vuelo se libera en un `finally`.
+- **UX-6, `nowrap` en los importes de los tops de Resumen de Finanzas.** Es un seguro, no una
+  corrección: desde UX-1 ya no partían. De paso quedó claro que el caso testigo de la deuda vieja
+  señalaba la tabla equivocada.
+- **Medición posterior del supuesto de UX-2:** con `tabular-nums`, Segoe UI iguala los dígitos en
+  los cinco pesos. Sin la propiedad ya es tabular en 400 y 700, pero no en 300, 500 ni 600, así
+  que la declaración global no es redundante.
+- **Salió del frente hacia el de 1024 px:** el fondo que no acompaña al scroll horizontal. Las
+  pantallas con wrapper propio son inmunes; las que scrollean el documento son las mismas tablas
+  de Finanzas que desbordan a 1024. Truncar en `TablaListadoComponent` queda como frente propio.
+- **Deuda nueva** (CLAUDE.md → "Deuda abierta"):
+  - `OpRow` con `[key: string]: any`, cruzada con las preferencias de `localStorage`;
+  - `alternarMarca` rechaza sin avisar si el servicio lanzara;
+  - residuos de UX-3 y UX-1 (comentarios "dígitos de ancho fijo", `.col-importe` sin regla y las
+    reglas `body` inertes del login).
+- **Verificación:** por bloque, `build:demo` y `test:ci` en serie (1075/1075 en los seis), la
+  comparación sobre los archivos generados y la revisión visual a 1366 px.

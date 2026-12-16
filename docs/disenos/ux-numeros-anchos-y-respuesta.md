@@ -110,8 +110,11 @@ parte:
 - **Funcionaban** las que caían a la fuente del sistema en un peso intermedio: las `.col-numero`
   con `font-weight: 500` que además declaraban el stack de Inter (`tabla-listado`, Tarifas y
   Vendedores). Ahí la fuente del sistema tiene dígitos proporcionales, y la propiedad los igualaba.
-- **No hacían nada** las que caían bajo Poppins, que es el texto de `#content`. Tampoco las que
-  caían a la fuente del sistema en peso 400, porque ahí la fuente ya es tabular por defecto.
+- **No hacían nada** las que caían bajo Poppins, que es el texto de `#content`. Esto es
+  inferencia, no medición: que Poppins no tenga dígitos tabulares viene afirmado del frente de
+  base tipográfica, y hoy ya no se puede comprobar, porque la app no carga esa familia. Tampoco
+  hacían nada las que caían a la fuente del sistema en peso 400, porque ahí la fuente ya es
+  tabular por defecto.
 
 Para UX-3 no cambia nada: después de UX-2 las 45 eran redundantes igual, porque `body` ya da el
 mismo valor.

@@ -1,5 +1,9 @@
 # Auditoría — UX de escritorio: cifras tabulares, anchos que se rompen y gestos que no responden
 
+> **Superada en parte (2026-12-16, frente UX de escritorio, `d6474078`–`a6d646ea`):** ya no valen el censo de las 45 declaraciones de `tabular-nums` y las 24 de `"Inter"` (§1a y §1d: se retiraron, y la propiedad se declara una sola vez en `body`), la sección 3 entera (Poppins se retiró y la app no declara familia), el estado de las celdas de `tablero-op` (ahora truncan con `title`) y las celdas Vencido y Facturado de los tops de Resumen de Finanzas (ahora llevan `nowrap`); siguen valiendo el inventario de columnas de ancho fijo (§4), el análisis de qué elemento scrollea en cada pantalla (§2) y la sección 5 de gestos que escriben, salvo lo que dice de la bandera "lista para cerrar", que UX-5 resolvió (tiene spinner mientras escribe, y el `delete` del `Set` `marcando` pasó a un `finally`): de esa sección vale el inventario de los tres gestos sin estado en vuelo (A, B y C), los tres dentro de modales. Estado actual: `docs/disenos/ux-numeros-anchos-y-respuesta.md` y CLAUDE.md ("Deuda abierta").
+
+> **Afirmación equivocada (2026-12-16, no superada por el frente sino errónea desde el relevamiento):** la §5 (gesto C) y la lista de "Inconsistencias" presentan la falta de log del switch de visibilidad de `VisibilidadListadosComponent` como contraria a la convención de `CLAUDE.md`, sin citar la decisión que ya existía: la asimetría `activo` / `visible` de la skill `subsistema-log` (2026-11-03). `activo` loguea porque decide quién se puede asignar; `visible` no, porque es preferencia de presentación de los listados, y la skill cierra explícitamente que no es una regresión. Lo que sí vale del gesto C es que no tiene estado en vuelo.
+
 Fecha: 2026-12-15 · Rama: `refactor` · Commit: `ca5057c1` (Frente base tipográfica — B8:
 documentación y cierre)
 
