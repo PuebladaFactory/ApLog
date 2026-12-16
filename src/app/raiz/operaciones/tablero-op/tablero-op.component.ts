@@ -595,6 +595,18 @@ private resizeStartWidth = 0;
     return col.charAt(0).toUpperCase() + col.slice(1);
   }
 
+  // ===================== TOOLTIP DE CELDA =====================
+
+  /** Texto del `title` de una celda de datos (UX-4): el valor entero, para
+   *  verlo cuando `.text-truncate` lo corta. Vacío en `estado` y `tarifa`,
+   *  que muestran badges y no texto. Única política del tooltip: si cambia
+   *  (algunas columnas, sólo con texto escondido), se cambia acá. */
+  tituloCelda(row: OpRow, col: string): string {
+    if (col === 'estado' || col === 'tarifa') return '';
+    const valor: unknown = row[col];
+    return valor === null || valor === undefined ? '' : String(valor);
+  }
+
   // ===================== HELPERS =====================
 
   getCategoria(op: Operacion): string {

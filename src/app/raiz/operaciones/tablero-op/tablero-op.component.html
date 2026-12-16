@@ -189,7 +189,7 @@
                             </td>
                         }
                         @for (c of columnasVisibles; track c) {
-                            <td class="align-middle" [ngClass]="{'col-moneda': c === 'aCobrar' ||  c === 'aPagar', 'text-truncate': c === 'observaciones' }" title="">
+                            <td class="align-middle text-truncate" [ngClass]="{'col-moneda': c === 'aCobrar' ||  c === 'aPagar'}" [title]="tituloCelda(row, c)">
                                 @if (c === 'estado') {
                                 <span [class]="getEstadoBadgeClass(row.estado)">
                                     {{row.estado}}
