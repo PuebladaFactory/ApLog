@@ -19,6 +19,13 @@ html {
     --bs-body-font-size: 1.3rem;
 }
 
+// Familia: la app NO declara ninguna, a propósito (UX-1). Gobierna
+// --bs-body-font-family de Bootstrap, que es el stack del sistema
+// (system-ui / Segoe UI en Windows). Poppins se retiró: se cargaba por red
+// desde un @import en una hoja de componente, no llegaba al login, al sidebar
+// ni a los modales, y sus dígitos proporcionales dejaban inerte a tabular-nums.
+// No agregar una perilla de familia: tendría el mismo valor que Bootstrap.
+
 
 .container{
     margin-top:2%;

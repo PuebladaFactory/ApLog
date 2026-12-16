@@ -2,7 +2,6 @@
     DEMO STYLE
 */
 
-@import "https://fonts.googleapis.com/css?family=Poppins:300,400,500,600,700";
 /* FIX sidebar: antes `body`; matcheaba el <body id="content"> anidado del
    template, que pasó a <main id="content">. */
 #content {
@@ -13,7 +12,8 @@
     line-height: var(--bs-body-line-height);
     color: var(--bs-body-color);
     text-align: var(--bs-body-text-align);
-    font-family: 'Poppins', sans-serif;
+    /* La familia NO se declara acá: #content hereda la del body, que es la de
+       Bootstrap (--bs-body-font-family, stack del sistema). Decisión UX-1. */
     /* background-color: #a3a3a3; */
     background-color: #eaf4f8f6;
     /* background-color: #5a6468f6; */
