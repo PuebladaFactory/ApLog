@@ -10,13 +10,26 @@ $gris-borde: #ced4da;
 $ambar: #fd7e14;
 $ambar-fondo: #fff3cd;
 
-.guia {
+// Medida de lectura: el texto corrido no pasa de 62em, también dentro de la
+// columna izquierda. Las dos columnas usan el ancho, no alargan renglones.
+.bajada,
+.texto {
   max-width: 62em;
 }
 
 .bajada {
   color: #495057;
-  margin-bottom: 2rem;
+  margin-bottom: 0;
+}
+
+// Las tablas se leen por renglón, no tienen medida de lectura: tope más ancho.
+.tablas {
+  //max-width: 95em;
+}
+
+td{
+  padding-right: 15px;
+  text-align: justify;
 }
 
 h3 {
@@ -30,7 +43,6 @@ h3 {
   list-style: none;
   padding: 0;
   margin: 0;
-  max-width: 46em;
 }
 
 .paso {
@@ -128,7 +140,7 @@ h3 {
 }
 
 // El salto del 3 al 4: línea cortada y en ámbar, con el aviso al costado.
-.conector-traba {
+.conector-salto {
   height: auto;
   min-height: 3.2em;
   display: flex;
@@ -144,7 +156,7 @@ h3 {
   }
 }
 
-.aviso-traba {
+.aviso-salto {
   background: $ambar-fondo;
   border: 1px solid $ambar;
   border-radius: 0.4rem;
@@ -157,7 +169,6 @@ h3 {
 
 .regla {
   margin-top: 1.5rem;
-  max-width: 46em;
   border-left: 4px solid $ambar;
   background: $ambar-fondo;
   padding: 0.9em 1.1em;
@@ -177,6 +188,8 @@ h3 {
   p {
     margin-bottom: 0;
   }
+
+  text-align: justify;
 }
 
 .tabla-guia {

@@ -6,298 +6,325 @@
     coincide con cómo lo decís vos, decilo: el nombre que hay que cambiar es el del sistema, no el tuyo.
   </p>
 
-  <!-- El circuito: vertical, un paso debajo del otro. Sin flechas de vuelta:
-       los tres deshacer se explican en "Los pares que se confunden". -->
-  <h3>El circuito, en seis pasos</h3>
-  <ol class="circuito">
-    <li class="paso">
-      <span class="numero">1</span>
-      <div class="cuerpo">
-        <div class="titulo">Se cierra una operación</div>
-        <div class="resultado">Queda un informe por lado: uno del cliente y uno del chofer o proveedor</div>
-        <div class="lugar">en Operaciones</div>
-      </div>
-    </li>
-    <li class="conector" aria-hidden="true"></li>
+  <!-- Dos columnas de lg para arriba. Los pares van primero en el DOM: al
+       apilarse quedan arriba del circuito, que el lector ya conoce. -->
+  <div class="row gx-5">
+    <div class="col-lg-7">
+      <div class="texto">
+        <h3>Los pares que se confunden</h3>
 
-    <li class="paso">
-      <span class="numero">2</span>
-      <div class="cuerpo">
-        <div class="titulo">Se arman esos informes en una liquidación</div>
-        <div class="resultado">Queda un borrador, sin número</div>
-        <div class="lugar">en Liquidación → Borradores</div>
-      </div>
-    </li>
-    <li class="conector" aria-hidden="true"></li>
+        <section class="par">
+          <h4>Liquidar ≠ facturar.</h4>
+          <p>
+            Liquidar es armar el documento con las operaciones cerradas y emitirlo. Al emitirse toma su número interno,
+            propio de la empresa: LQCL, LQCH o LQPR según el lado, más cuatro dígitos (LQCL-0001). No es un comprobante
+            fiscal. Facturar es vincularle a esa liquidación el comprobante: una factura electrónica (por QR o cargada a
+            mano) o la declaración de que esa liquidación va sin comprobante. Por eso el estado se llama "Facturado" aunque
+            no haya factura: significa cerrado para Finanzas, no "tiene factura".
+          </p>
+        </section>
 
-    <li class="paso">
-      <span class="numero">3</span>
-      <div class="cuerpo">
-        <div class="titulo">Se emite</div>
-        <div class="resultado">La liquidación toma su número interno y pasa a Emitida</div>
-        <div class="lugar">en Liquidación / Facturación → Emitidos</div>
-      </div>
-    </li>
-    <!-- El salto donde se traba lo que "no aparece para cobrar": se lee distinto. -->
-    <li class="conector conector-traba">
-      <span class="aviso-traba">Acá se traba lo que «no aparece para cobrar»</span>
-    </li>
+        <section class="par">
+          <h4>Total base ≠ total facturado.</h4>
+          <p>
+            El total de la liquidación es la base: la suma de las operaciones, sin impuestos. El total facturado es lo que
+            la contraparte debe: la base más los impuestos del comprobante. Coinciden en una Factura C, en una liquidación
+            sin comprobante y mientras está emitida. Difieren por el IVA en una Factura A. El saldo de una facturada es lo
+            que falta cobrar del comprobante, IVA incluido.
+          </p>
+        </section>
 
-    <li class="paso">
-      <span class="numero">4</span>
-      <div class="cuerpo">
-        <div class="titulo">Se le vincula el comprobante</div>
-        <div class="resultado">
-          Pasa a Facturada, con factura (leyendo el QR o cargándola a mano) o sin comprobante, declarándolo
-        </div>
-        <div class="bifurcacion">
-          <div class="camino">con factura (QR o cargada a mano)</div>
-          <div class="camino">sin comprobante (declarado)</div>
-        </div>
-        <div class="union">Los dos terminan en <b>Facturada</b></div>
-        <div class="lugar">en Facturación → Emitidos</div>
-      </div>
-    </li>
-    <li class="conector" aria-hidden="true"></li>
+        <section class="par">
+          <h4>Cobro ≠ imputación.</h4>
+          <p>
+            Un cobro (o un pago) es plata que entró o salió. Tiene fecha, medios (efectivo, transferencia, cheque, e-cheq,
+            retención y otro; una devolución no ofrece retención) y número de seis dígitos: RC para cobros, OPG para pagos
+            (RC-000001). Imputar es decir a qué factura se aplica esa plata. Se puede cobrar sin imputar: eso es un
+            anticipo o un préstamo, y queda como saldo sin imputar hasta que haya una factura a la que aplicarlo.
+          </p>
+        </section>
 
-    <li class="paso">
-      <span class="numero">5</span>
-      <div class="cuerpo">
-        <div class="titulo">Entra o sale la plata</div>
-        <div class="resultado">Un cobro (clientes) o un pago (choferes, proveedores)</div>
-        <div class="lugar">en Finanzas → Cuentas o la cuenta de la entidad</div>
-      </div>
-    </li>
-    <li class="conector" aria-hidden="true"></li>
+        <section class="par">
+          <h4>Saldo sin imputar ≠ saldo a favor ≠ anticipo.</h4>
+          <p>
+            Es el mismo dato con tres nombres según de qué lado esté: plata recibida o entregada que todavía no se aplicó a
+            ninguna factura. Del lado de un cliente se lee como saldo a favor; del lado de un chofer o proveedor, como
+            anticipo.
+          </p>
+        </section>
 
-    <li class="paso">
-      <span class="numero">6</span>
-      <div class="cuerpo">
-        <div class="titulo">Queda el saldo</div>
-        <div class="resultado">Lo que falta cobrar o pagar de esa factura</div>
-        <div class="lugar">en Finanzas → Cuentas, Antigüedad, Resumen</div>
-      </div>
-    </li>
-  </ol>
+        <section class="par">
+          <h4>Ajuste ≠ cobro.</h4>
+          <p>
+            Un ajuste cierra saldo sin que entre ni salga plata. Cuatro motivos a elección: incobrable (se da por perdido,
+            sólo clientes), bonificación, redondeo (hasta $ 1.000, con la acción "Cerrar diferencia" en la fila de la
+            cuenta) y otro, que pide explicación. A un chofer o proveedor se le ofrecen tres: incobrable no aplica. Lleva
+            número AJ.
+          </p>
+        </section>
 
-  <div class="regla">
-    Sólo se cobra o se paga sobre una liquidación facturada. Mientras está emitida no se le puede imputar nada. Si
-    algo "no aparece para cobrar", casi siempre es que está en el paso 3 y falta el 4.
+        <section class="par">
+          <h4>Anular ≠ revertir ≠ desvincular.</h4>
+          <p>
+            Tres formas de volver atrás, en tres capas distintas, y conviene no mezclarlas. Anular un movimiento deshace un cobro, un
+            pago o un ajuste, y le devuelve el saldo a la factura. Desvincular la factura saca el comprobante y la
+            liquidación vuelve de Facturada a Emitida; no se puede si ya tiene algo cobrado o ajustado. Revertir una
+            liquidación emitida la cancela entera y sus operaciones vuelven a quedar disponibles para liquidar de nuevo;
+            queda como registro histórico, no se borra.
+          </p>
+        </section>
+
+        <section class="par">
+          <h4>Proveedor ≠ proveedor externo.</h4>
+          <p>
+            Proveedor es quien pone choferes: factura por viajes y se le paga por liquidación. Proveedor externo es la
+            aseguradora, el contador, la estación de servicio: no hace viajes, y su deuda se carga a mano como comprobante
+            externo.
+          </p>
+        </section>
+      </div>
+    </div>
+    <div class="col-lg-5">
+      <!-- El circuito: vertical, un paso debajo del otro. Sin flechas de vuelta:
+           los tres deshacer se explican en "Los pares que se confunden". -->
+      <h3>El circuito, en seis pasos</h3>
+      <ol class="circuito">
+        <li class="paso">
+          <span class="numero">1</span>
+          <div class="cuerpo">
+            <div class="titulo">Se cierra una operación</div>
+            <div class="resultado">Queda un informe por lado: uno del cliente y uno del chofer o proveedor</div>
+            <div class="lugar">en Operaciones</div>
+          </div>
+        </li>
+        <li class="conector" aria-hidden="true"></li>
+
+        <li class="paso">
+          <span class="numero">2</span>
+          <div class="cuerpo">
+            <div class="titulo">Se arman esos informes en una liquidación</div>
+            <div class="resultado">Queda un borrador, sin número</div>
+            <div class="lugar">en Liquidación → Borradores</div>
+          </div>
+        </li>
+        <li class="conector" aria-hidden="true"></li>
+
+        <li class="paso">
+          <span class="numero">3</span>
+          <div class="cuerpo">
+            <div class="titulo">Se emite</div>
+            <div class="resultado">La liquidación toma su número interno y pasa a Emitida</div>
+            <div class="lugar">en Liquidación / Facturación → Emitidos</div>
+          </div>
+        </li>
+        <!-- El salto del 3 al 4: el punto que hay que mirar, se lee distinto. -->
+        <li class="conector conector-salto">
+          <span class="aviso-salto">Recién desde acá se puede cobrar o pagar</span>
+        </li>
+
+        <li class="paso">
+          <span class="numero">4</span>
+          <div class="cuerpo">
+            <div class="titulo">Se le vincula el comprobante</div>
+            <div class="resultado">
+              Pasa a Facturada, con factura (leyendo el QR o cargándola a mano) o sin comprobante, declarándolo
+            </div>
+            <div class="bifurcacion">
+              <div class="camino">con factura (QR o cargada a mano)</div>
+              <div class="camino">sin comprobante (declarado)</div>
+            </div>
+            <div class="union">Los dos terminan en <b>Facturada</b></div>
+            <div class="lugar">en Facturación → Emitidos</div>
+          </div>
+        </li>
+        <li class="conector" aria-hidden="true"></li>
+
+        <li class="paso">
+          <span class="numero">5</span>
+          <div class="cuerpo">
+            <div class="titulo">Entra o sale la plata</div>
+            <div class="resultado">Un cobro (clientes) o un pago (choferes, proveedores)</div>
+            <div class="lugar">en Finanzas → Cuentas o la cuenta de la entidad</div>
+          </div>
+        </li>
+        <li class="conector" aria-hidden="true"></li>
+
+        <li class="paso">
+          <span class="numero">6</span>
+          <div class="cuerpo">
+            <div class="titulo">Queda el saldo</div>
+            <div class="resultado">Lo que falta cobrar o pagar de esa factura</div>
+            <div class="lugar">en Finanzas → Cuentas, Antigüedad, Resumen</div>
+          </div>
+        </li>
+      </ol>
+
+      <div class="regla">
+        Sólo se cobra o se paga sobre una liquidación facturada. Mientras está emitida no se le puede imputar nada. Si
+        algo "no aparece para cobrar", casi siempre es que está en el paso 3 y falta el 4.
+      </div>
+    </div>
   </div>
 
-  <h3>Los pares que se confunden</h3>
+  <div class="tablas">
+    <h3>Las cifras de pantalla</h3>
+    <table class="table table-sm tabla-guia">
+      <thead>
+        <tr>
+          <th scope="col">En pantalla</th>
+          <th scope="col">Qué es exactamente</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <th scope="row">Facturado</th>
+          <td>Saldo de las liquidaciones facturadas. Es lo que se debe de verdad.</td>
+        </tr>
+        <tr>
+          <th scope="row">Emitido sin facturar</th>
+          <td>
+            Liquidaciones emitidas que todavía no tienen comprobante. No se pueden cobrar: figuran aparte para que se vea
+            que falta facturarlas.
+          </td>
+        </tr>
+        <tr>
+          <th scope="row">Vencido (Resumen)</th>
+          <td>
+            La parte del facturado con más de 60 días en clientes y más de 15 en choferes y proveedores: el primer umbral
+            de cada lado, el mismo que separa "al día" de "Atención". No es el último tramo. El rótulo muestra el número
+            que usa ("Vencido +60 días").
+          </td>
+        </tr>
+        <tr>
+          <th scope="row">+60 días (Cuentas)</th>
+          <td>
+            Otra cifra, no la misma: el saldo facturado con factura de más de 60 días, contados igual para los dos lados.
+            No sigue los umbrales del lado, así que en choferes y proveedores —donde el atraso empieza a los 15 días— una
+            factura de 45 días está atrasada y no aparece en esta columna. Es la misma cifra de la tarjeta "Facturas de
+            más de 60 días".
+          </td>
+        </tr>
+        <tr>
+          <th scope="row">Posición neta</th>
+          <td>A cobrar menos a pagar.</td>
+        </tr>
+        <tr>
+          <th scope="row">Neto de caja</th>
+          <td>Lo que entró menos lo que salió en el mes. No incluye ajustes: no mueven plata.</td>
+        </tr>
+        <tr>
+          <th scope="row">Días prom.</th>
+          <td>
+            Antigüedad promedio de las facturas abiertas de esa cuenta, ponderada por saldo: una factura grande pesa más
+            que una chica. Se cuenta desde la fecha de la factura, no desde la emisión.
+          </td>
+        </tr>
+        <tr>
+          <th scope="row">Estado (Antigüedad)</th>
+          <td>
+            Sale de ese promedio, con umbrales distintos por lado: clientes 60 y 90 días, choferes y proveedores 15 y 30.
+            Si una sola factura pasa el umbral crítico de su lado —más de 90 días en clientes, más de 30 en choferes y
+            proveedores— la cuenta sube a "Atención" aunque el promedio dé bien, y aparece la marca: "2 fact. +90" en un cliente, "1 fact. +30" en un chofer o proveedor.
+          </td>
+        </tr>
+        <tr>
+          <th scope="row">Tramos</th>
+          <td>
+            0–30 / 31–60 / 61–90 / +90 días desde la fecha de la factura. "Sin facturar" y "a favor" quedan afuera de
+            los tramos: son referencia.
+          </td>
+        </tr>
+        <tr>
+          <th scope="row">Mayor (cuenta de una entidad)</th>
+          <td>
+            El movimiento de la cuenta en orden de fecha. La liquidación entra con su fecha de emisión; si la factura
+            trae impuestos, el IVA entra como un renglón aparte con la fecha de la factura, no con la de emisión. Los
+            cobros y pagos descuentan. El saldo final es el saldo de la cuenta.
+          </td>
+        </tr>
+      </tbody>
+    </table>
 
-  <section class="par">
-    <h4>Liquidar ≠ facturar.</h4>
-    <p>
-      Liquidar es armar el documento con las operaciones cerradas y emitirlo. Al emitirse toma su número interno,
-      propio de la empresa: LQCL, LQCH o LQPR según el lado, más cuatro dígitos (LQCL-0001). No es un comprobante
-      fiscal. Facturar es vincularle a esa liquidación el comprobante: una factura electrónica (por QR o cargada a
-      mano) o la declaración de que esa liquidación va sin comprobante. Por eso el estado se llama "Facturado" aunque
-      no haya factura: significa cerrado para Finanzas, no "tiene factura".
-    </p>
-  </section>
+    <div class="row gx-5">
+            <div class="col-lg-6">
+        <h3>Qué hace cada pantalla</h3>
+        <table class="table table-sm tabla-guia">
+          <thead>
+            <tr>
+              <th scope="col">Pestaña</th>
+              <th scope="col">Para qué se entra</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">Resumen</th>
+              <td>
+                La foto del día: cuánto se debe de cada lado, el flujo del mes, los seis meses que terminan en el mes
+                elegido, los cinco más vencidos de cada lado por importe y las alertas.
+              </td>
+            </tr>
+            <tr>
+              <th scope="row">Cuentas</th>
+              <td>
+                Quién debe y cuánto, por entidad, separado en A cobrar y A pagar. Es de donde se sale a cobrar o pagar.
+              </td>
+            </tr>
+            <tr>
+              <th scope="row">Antigüedad</th>
+              <td>Lo mismo, ordenado por cuán atrasado está. Es la pantalla de "a quién reclamarle".</td>
+            </tr>
+            <tr>
+              <th scope="row">Movimientos</th>
+              <td>El historial de cobros, pagos y ajustes por fecha, con lo anulado aparte.</td>
+            </tr>
+            <tr>
+              <th scope="row">Proveedores externos</th>
+              <td>El padrón de los que no hacen viajes.</td>
+            </tr>
+            <tr>
+              <th scope="row">Comprobantes externos</th>
+              <td>Sus facturas, cargadas a mano, y lo que se les debe.</td>
+            </tr>
+            <tr>
+              <th scope="row">Cuenta de una entidad</th>
+              <td>
+                Todo lo de un cliente, chofer o proveedor en un solo lugar: sus facturas, sus movimientos y su Mayor. Se
+                llega haciendo clic en el nombre desde Resumen, Cuentas, Antigüedad, Movimientos y Proveedores externos.
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="col-lg-6">
+        <h3>Las tres alertas del Resumen</h3>
+        <table class="table table-sm tabla-guia">
+          <thead>
+            <tr>
+              <th scope="col">Alerta</th>
+              <th scope="col">Qué muestra</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">Saldo a favor para imputar</th>
+              <td>
+                Clientes que tienen saldo a favor y facturas abiertas al mismo tiempo. Sin plazo: aparece apenas se dan las
+                dos cosas.
+              </td>
+            </tr>
+            <tr>
+              <th scope="row">Anticipos sin imputar (+60 días)</th>
+              <td>Anticipos o préstamos a choferes y proveedores que todavía no se aplicaron a ninguna factura.</td>
+            </tr>
+            <tr>
+              <th scope="row">Emitido sin facturar (+30 días)</th>
+              <td>Liquidaciones emitidas hace más de un mes que siguen sin comprobante, de los dos lados.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
 
-  <section class="par">
-    <h4>Total base ≠ total facturado.</h4>
-    <p>
-      El total de la liquidación es la base: la suma de las operaciones, sin impuestos. El total facturado es lo que
-      la contraparte debe: la base más los impuestos del comprobante. Coinciden en una Factura C, en una liquidación
-      sin comprobante y mientras está emitida. Difieren por el IVA en una Factura A. El saldo de una facturada es lo
-      que falta cobrar del comprobante, IVA incluido.
-    </p>
-  </section>
-
-  <section class="par">
-    <h4>Cobro ≠ imputación.</h4>
-    <p>
-      Un cobro (o un pago) es plata que entró o salió. Tiene fecha, medios (efectivo, transferencia, cheque, e-cheq,
-      retención y otro; una devolución no ofrece retención) y número de seis dígitos: RC para cobros, OPG para pagos
-      (RC-000001). Imputar es decir a qué factura se aplica esa plata. Se puede cobrar sin imputar: eso es un
-      anticipo o un préstamo, y queda como saldo sin imputar hasta que haya una factura a la que aplicarlo.
-    </p>
-  </section>
-
-  <section class="par">
-    <h4>Saldo sin imputar ≠ saldo a favor ≠ anticipo.</h4>
-    <p>
-      Es el mismo dato con tres nombres según de qué lado esté: plata recibida o entregada que todavía no se aplicó a
-      ninguna factura. Del lado de un cliente se lee como saldo a favor; del lado de un chofer o proveedor, como
-      anticipo.
-    </p>
-  </section>
-
-  <section class="par">
-    <h4>Ajuste ≠ cobro.</h4>
-    <p>
-      Un ajuste cierra saldo sin que entre ni salga plata. Cuatro motivos a elección: incobrable (se da por perdido,
-      sólo clientes), bonificación, redondeo (hasta $ 1.000, con la acción "Cerrar diferencia" en la fila de la
-      cuenta) y otro, que pide explicación. A un chofer o proveedor se le ofrecen tres: incobrable no aplica. Lleva
-      número AJ.
-    </p>
-  </section>
-
-  <section class="par">
-    <h4>Anular ≠ revertir ≠ desvincular.</h4>
-    <p>
-      Tres marcha atrás en tres capas distintas, y conviene no mezclarlas. Anular un movimiento deshace un cobro, un
-      pago o un ajuste, y le devuelve el saldo a la factura. Desvincular la factura saca el comprobante y la
-      liquidación vuelve de Facturada a Emitida; no se puede si ya tiene algo cobrado o ajustado. Revertir una
-      liquidación emitida la cancela entera y sus operaciones vuelven a quedar disponibles para liquidar de nuevo;
-      queda como registro histórico, no se borra.
-    </p>
-  </section>
-
-  <section class="par">
-    <h4>Proveedor ≠ proveedor externo.</h4>
-    <p>
-      Proveedor es quien pone choferes: factura por viajes y se le paga por liquidación. Proveedor externo es la
-      aseguradora, el contador, la estación de servicio: no hace viajes, y su deuda se carga a mano como comprobante
-      externo.
-    </p>
-  </section>
-
-  <h3>Las cifras de pantalla</h3>
-  <table class="table table-sm tabla-guia">
-    <thead>
-      <tr>
-        <th scope="col">En pantalla</th>
-        <th scope="col">Qué es exactamente</th>
-      </tr>
-    </thead>
-    <tbody>
-      <tr>
-        <th scope="row">Facturado</th>
-        <td>Saldo de las liquidaciones facturadas. Es lo que se debe de verdad.</td>
-      </tr>
-      <tr>
-        <th scope="row">Emitido sin facturar</th>
-        <td>
-          Liquidaciones emitidas que todavía no tienen comprobante. No se pueden cobrar: figuran aparte para que se vea
-          que falta facturarlas.
-        </td>
-      </tr>
-      <tr>
-        <th scope="row">Vencido</th>
-        <td>
-          La parte del facturado con más de 60 días en clientes y más de 15 en choferes y proveedores: el primer umbral
-          de cada lado, el mismo que separa "al día" de "Atención".
-        </td>
-      </tr>
-      <tr>
-        <th scope="row">Posición neta</th>
-        <td>A cobrar menos a pagar.</td>
-      </tr>
-      <tr>
-        <th scope="row">Neto de caja</th>
-        <td>Lo que entró menos lo que salió en el mes. No incluye ajustes: no mueven plata.</td>
-      </tr>
-      <tr>
-        <th scope="row">Días prom.</th>
-        <td>
-          Antigüedad promedio de las facturas abiertas de esa cuenta, ponderada por saldo: una factura grande pesa más
-          que una chica. Se cuenta desde la fecha de la factura, no desde la emisión.
-        </td>
-      </tr>
-      <tr>
-        <th scope="row">Estado (Antigüedad)</th>
-        <td>
-          Sale de ese promedio, con umbrales distintos por lado: clientes 60 y 90 días, choferes y proveedores 15 y 30.
-          Si una sola factura pasa el umbral crítico de su lado —más de 90 días en clientes, más de 30 en choferes y
-          proveedores— la cuenta sube a "Atención" aunque el promedio dé bien, y aparece la marca "1 fact. +30".
-        </td>
-      </tr>
-      <tr>
-        <th scope="row">Tramos</th>
-        <td>
-          0–30 / 31–60 / 61–90 / +90 días desde la fecha de la factura. "Sin facturar" y "a favor" quedan afuera de
-          los tramos: son referencia.
-        </td>
-      </tr>
-      <tr>
-        <th scope="row">Mayor (cuenta de una entidad)</th>
-        <td>
-          El movimiento de la cuenta en orden de fecha. La liquidación entra con su fecha de emisión; si la factura
-          trae impuestos, el IVA entra como un renglón aparte con la fecha de la factura, no con la de emisión. Los
-          cobros y pagos descuentan. El saldo final es el saldo de la cuenta.
-        </td>
-      </tr>
-    </tbody>
-  </table>
-
-  <h3>Las tres alertas del Resumen</h3>
-  <table class="table table-sm tabla-guia">
-    <thead>
-      <tr>
-        <th scope="col">Alerta</th>
-        <th scope="col">Qué muestra</th>
-      </tr>
-    </thead>
-    <tbody>
-      <tr>
-        <th scope="row">Saldo a favor para imputar</th>
-        <td>
-          Clientes que tienen saldo a favor y facturas abiertas al mismo tiempo. Sin plazo: aparece apenas se dan las
-          dos cosas.
-        </td>
-      </tr>
-      <tr>
-        <th scope="row">Anticipos sin imputar (+60 días)</th>
-        <td>Anticipos o préstamos a choferes y proveedores que todavía no se aplicaron a ninguna factura.</td>
-      </tr>
-      <tr>
-        <th scope="row">Emitido sin facturar (+30 días)</th>
-        <td>Liquidaciones emitidas hace más de un mes que siguen sin comprobante, de los dos lados.</td>
-      </tr>
-    </tbody>
-  </table>
-
-  <h3>Qué hace cada pantalla</h3>
-  <table class="table table-sm tabla-guia">
-    <thead>
-      <tr>
-        <th scope="col">Pestaña</th>
-        <th scope="col">Para qué se entra</th>
-      </tr>
-    </thead>
-    <tbody>
-      <tr>
-        <th scope="row">Resumen</th>
-        <td>
-          La foto del día: cuánto se debe de cada lado, el flujo del mes, los seis meses que terminan en el mes
-          elegido, los cinco más vencidos de cada lado por importe y las alertas.
-        </td>
-      </tr>
-      <tr>
-        <th scope="row">Cuentas</th>
-        <td>
-          Quién debe y cuánto, por entidad, separado en A cobrar y A pagar. Es de donde se sale a cobrar o pagar.
-        </td>
-      </tr>
-      <tr>
-        <th scope="row">Antigüedad</th>
-        <td>Lo mismo, ordenado por cuán atrasado está. Es la pantalla de "a quién reclamarle".</td>
-      </tr>
-      <tr>
-        <th scope="row">Movimientos</th>
-        <td>El historial de cobros, pagos y ajustes por fecha, con lo anulado aparte.</td>
-      </tr>
-      <tr>
-        <th scope="row">Proveedores externos</th>
-        <td>El padrón de los que no hacen viajes.</td>
-      </tr>
-      <tr>
-        <th scope="row">Comprobantes externos</th>
-        <td>Sus facturas, cargadas a mano, y lo que se les debe.</td>
-      </tr>
-      <tr>
-        <th scope="row">Cuenta de una entidad</th>
-        <td>
-          Todo lo de un cliente, chofer o proveedor en un solo lugar: sus facturas, sus movimientos y su Mayor. Se
-          llega haciendo clic en el nombre desde Resumen, Cuentas, Antigüedad, Movimientos y Proveedores externos.
-        </td>
-      </tr>
-    </tbody>
-  </table>
+    </div>
+  </div>
 
 </div>
