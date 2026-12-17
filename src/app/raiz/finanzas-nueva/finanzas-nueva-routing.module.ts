@@ -8,6 +8,7 @@ import { FinanzasAntiguedadComponent } from './antiguedad/finanzas-antiguedad.co
 import { FinanzasResumenComponent } from './resumen/finanzas-resumen.component';
 import { FinanzasProveedoresExternosComponent } from './proveedores-externos/finanzas-proveedores-externos.component';
 import { FinanzasComprobantesExternosComponent } from './comprobantes-externos/finanzas-comprobantes-externos.component';
+import { FinanzasGuiaComponent } from './guia/finanzas-guia.component';
 
 const routes: Routes = [
   {
@@ -22,6 +23,8 @@ const routes: Routes = [
       // Hereda el canMatch de 'finanzas' (dev/admin/demo, lee finanzas): sin roles propios.
       { path: 'proveedores-externos', component: FinanzasProveedoresExternosComponent },
       { path: 'comprobantes-externos', component: FinanzasComprobantesExternosComponent },
+      // Hereda el canMatch de 'finanzas' (dev/admin/demo, lee finanzas): sin roles propios.
+      { path: 'guia', component: FinanzasGuiaComponent },
       { path: 'cuenta/:tipo/:id', component: CuentaEntidadComponent },
     ],
   },

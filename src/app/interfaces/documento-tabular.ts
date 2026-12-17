@@ -35,7 +35,7 @@ export interface DocumentoTabular {
   titulo: string;
   /** Líneas debajo del título. */
   subtitulos: string[];
-  /** Línea chica de identificación (ej. "N° LQCL-000123"); null si no hay. */
+  /** Línea chica de identificación (ej. "N° LQCL-0123"); null si no hay. */
   identificador: string | null;
   /** Marca visible (ej. PROFORMA, VISTA PREVIA, REVERTIDO); null si no hay. */
   marca: string | null;

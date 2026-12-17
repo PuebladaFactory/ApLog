@@ -173,7 +173,7 @@ function textoTramo(periodo: PeriodoLiq): string {
     : periodo.tramo === '1q' ? '1° quincena' : '2° quincena';
 }
 
-/** Ej.: Liquidacion_LQCL-000123_Transportes_SA_2026-08-1q,
+/** Ej.: Liquidacion_LQCL-0123_Transportes_SA_2026-08-1q,
  *  Proforma_Transportes_SA_2026-08, VistaPrevia_…, …_REVERTIDO. */
 function nombreArchivo(liq: InformeLiqNuevo, variante: VarianteDocumentoLiq, nombre: string): string {
   const p = liq.periodo;

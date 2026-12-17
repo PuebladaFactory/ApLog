@@ -68,6 +68,9 @@ export class FinanzasNuevaControlComponent {
     { id: 'proveedoresExternos', name: 'Proveedores externos', route: 'finanzas/proveedores-externos' },
     // No "Comprobantes" a secas: los de Liquidación y Facturación son otra cosa.
     { id: 'comprobantesExternos', name: 'Comprobantes externos', route: 'finanzas/comprobantes-externos' },
+    // Última a propósito: las seis anteriores son el recorrido del trabajo
+    // (Resumen, el circuito de la plata, lo externo); la guía no se visita de paso.
+    { id: 'guia', name: 'Guía', route: 'finanzas/guia' },
   ];
 
   /** Pestaña activa derivada de la URL real (ver tabs-url.util). */

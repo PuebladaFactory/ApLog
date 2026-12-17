@@ -1,0 +1,189 @@
+// Guía de Finanzas. El cuerpo hereda la base (--bs-body-font-size, vía
+// #content) y los encabezados la escala global en em de src/styles.scss: acá
+// no hay :host { font-size } ni reglas sobre familias enteras de elementos.
+// Los tamaños de texto que aparecen son acentos de una clase, en em. Los
+// anchos que acompañan al texto (la medida de lectura, la caja de un paso)
+// también van en em: si el texto crece, tienen que crecer con él.
+
+$azul: #0d6efd;
+$gris-borde: #ced4da;
+$ambar: #fd7e14;
+$ambar-fondo: #fff3cd;
+
+.guia {
+  max-width: 62em;
+}
+
+.bajada {
+  color: #495057;
+  margin-bottom: 2rem;
+}
+
+h3 {
+  margin-top: 2.5rem;
+  margin-bottom: 1rem;
+}
+
+// --- El circuito ----------------------------------------------------------
+
+.circuito {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  max-width: 46em;
+}
+
+.paso {
+  display: flex;
+  gap: 0.9em;
+  align-items: flex-start;
+  border: 1px solid $gris-borde;
+  border-left: 4px solid $azul;
+  border-radius: 0.4rem;
+  background: #fff;
+  padding: 0.8em 1em;
+}
+
+.numero {
+  flex: 0 0 auto;
+  width: 2em;
+  height: 2em;
+  line-height: 2em;
+  border-radius: 50%;
+  background: $azul;
+  color: #fff;
+  text-align: center;
+  font-weight: 600;
+}
+
+.cuerpo {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.titulo {
+  font-weight: 600;
+  font-size: 1.1em;
+}
+
+.resultado {
+  margin-top: 0.2em;
+}
+
+.lugar {
+  margin-top: 0.3em;
+  color: #6c757d;
+  font-size: 0.9em;
+}
+
+// Paso 4: dos caminos que vuelven a juntarse. Si no entran lado a lado, se
+// apilan solos (flex-wrap con base en em), sin @media.
+.bifurcacion {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6em;
+  margin-top: 0.6em;
+}
+
+.camino {
+  flex: 1 1 14em;
+  border: 1px dashed $azul;
+  border-radius: 0.4rem;
+  padding: 0.4em 0.7em;
+  text-align: center;
+  background: #f1f6ff;
+}
+
+.union {
+  margin-top: 0.4em;
+  padding-top: 0.4em;
+  border-top: 2px solid $azul;
+  text-align: center;
+}
+
+// Conector entre pasos: una línea vertical con punta de flecha.
+.conector {
+  position: relative;
+  height: 2.2em;
+  margin-left: 1.9em;
+
+  &::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0.45em;
+    border-left: 2px solid #adb5bd;
+  }
+
+  &::after {
+    content: '';
+    position: absolute;
+    left: -0.35em;
+    bottom: 0;
+    border-left: 0.4em solid transparent;
+    border-right: 0.4em solid transparent;
+    border-top: 0.5em solid #adb5bd;
+  }
+}
+
+// El salto del 3 al 4: línea cortada y en ámbar, con el aviso al costado.
+.conector-traba {
+  height: auto;
+  min-height: 3.2em;
+  display: flex;
+  align-items: center;
+  padding: 0.5em 0 0.9em 1.4em;
+
+  &::before {
+    border-left: 3px dashed $ambar;
+  }
+
+  &::after {
+    border-top-color: $ambar;
+  }
+}
+
+.aviso-traba {
+  background: $ambar-fondo;
+  border: 1px solid $ambar;
+  border-radius: 0.4rem;
+  padding: 0.3em 0.7em;
+  font-weight: 600;
+  color: #7a4100;
+}
+
+// --- La regla ---------------------------------------------------------------
+
+.regla {
+  margin-top: 1.5rem;
+  max-width: 46em;
+  border-left: 4px solid $ambar;
+  background: $ambar-fondo;
+  padding: 0.9em 1.1em;
+  border-radius: 0.4rem;
+  font-weight: 500;
+}
+
+// --- Pares y tablas ---------------------------------------------------------
+
+.par {
+  margin-bottom: 1.2em;
+
+  h4 {
+    margin-bottom: 0.3em;
+  }
+
+  p {
+    margin-bottom: 0;
+  }
+}
+
+.tabla-guia {
+  margin-bottom: 0;
+
+  th[scope='row'] {
+    width: 30%;
+    font-weight: 600;
+  }
+}
