@@ -1,0 +1,16 @@
+{
+  "name": "aplog-mediciones-vantruck",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Mediciones de solo lectura sobre la copia de Vantruck, previas a la migración.",
+  "main": "medir.js",
+  "scripts": {
+    "medir": "node medir.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "firebase-admin": "^13.0.0"
+  }
+}

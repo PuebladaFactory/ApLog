@@ -1,0 +1,7 @@
+node_modules/
+salida/
+
+# Credenciales: cualquier .json que no sea el manifiesto del paquete.
+*.json
+!package.json
+!package-lock.json
