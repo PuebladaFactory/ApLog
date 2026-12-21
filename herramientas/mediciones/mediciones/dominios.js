@@ -52,7 +52,7 @@ module.exports = {
     /** dominio normalizado -> filas */
     const porDominio = Object.create(null);
 
-    for await (const { id, data } of lectura.recorrer(RUTA_CHOFERES)) {
+    for (const { id, data } of await lectura.coleccionCompleta(RUTA_CHOFERES)) {
       choferes++;
       const arr = data[CAMPO_VEHICULOS];
       if (arr === undefined) { sinCampo++; continue; }

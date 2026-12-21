@@ -102,8 +102,28 @@ function crearLectura(db) {
     }
   }
 
+  /** Colecciones completas ya leídas: cada una se trae una sola vez por corrida. */
+  const cache = Object.create(null);
+
+  /**
+   * La colección entera en memoria, leída una sola vez aunque la pidan varias mediciones.
+   * @param {string} rutaCol
+   * @returns {Promise<Array<{id: string, data: Record<string, unknown>}>>}
+   */
+  function coleccionCompleta(rutaCol) {
+    if (!cache[rutaCol]) {
+      cache[rutaCol] = (async () => {
+        const docs = [];
+        for await (const d of recorrer(rutaCol)) docs.push(d);
+        return docs;
+      })();
+    }
+    return cache[rutaCol];
+  }
+
   return Object.freeze({
     contadores,
+    coleccionCompleta,
     coleccionesRaiz,
     subcolecciones,
     idsDeDocumentos,
