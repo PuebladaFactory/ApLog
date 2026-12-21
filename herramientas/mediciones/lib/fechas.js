@@ -71,3 +71,11 @@ function clasificarFecha(v) {
 }
 
 module.exports = { clasificarFecha, FORMATOS };
+
+/** Hoy, como fecha de negocio de Argentina. */
+function hoyArgentina() {
+  return diaArgentinoDe(Date.now());
+}
+
+module.exports.hoyArgentina = hoyArgentina;
+module.exports.diaArgentinoDe = diaArgentinoDe;
