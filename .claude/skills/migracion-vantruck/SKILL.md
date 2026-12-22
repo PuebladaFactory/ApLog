@@ -3,6 +3,11 @@ name: migracion-vantruck
 description: Checklists y deuda pendiente de ApLog para migrar datos y deployar en producción (Vantruck, proyecto pf-logistics) — región de Cloud Functions, bucket de Storage, tarifas y eventuales, choferes/vehículos/legajos, fechas de nacimiento, la carga de proveedores y comprobantes externos y los anticipos ya neteados en las liquidaciones históricas. Leer antes de planificar o ejecutar la migración, un deploy a pf-logistics o cualquier herramienta de /migracion que toque datos de producción.
 ---
 
+El orden de ejecución consolidado de la migración vive en
+`docs/disenos/runbook-migracion-vantruck.md`; esta skill sigue siendo la fuente del detalle por
+frente. Las cifras sobre los datos de producción que siguen salen de las mediciones del
+2026-12-21 sobre `vantruck-logistics`, la copia de `pf-logistics` (`herramientas/mediciones/`).
+
 ## Estrategia de migración — sin decidir
 
 La forma de la migración todavía no está definida. Opciones en análisis:
@@ -57,6 +62,15 @@ entraría un `InformeLiq` así, en qué estado (ver la restricción de arriba so
 `'facturado'`) y qué arrastra (InformeOp, operaciones). Si se confirma o se descarta, reemplazar
 esta subsección por lo decidido.
 
+**Lo que los datos dicen sobre cobros** (2.158 liquidaciones de `resumenLiq`): Firestore no
+registra ningún cobro, así que lo pagado y lo impago no se puede distinguir desde ahí.
+- `estadoFinanciero` y `valoresFinancieros` tienen valor desde 2026-02, en 1.067
+  liquidaciones, pero son el estado inicial de la emisión: en todas, `saldo === total` y
+  `totalCobrado === 0`.
+- `facturaVinculada`, `fechaCobro` y `formaPago` no tienen valor en ninguna.
+- La única excepción, sin explicar: `cobrado: true` en **43** liquidaciones de 2025-01 a
+  2025-03.
+
 ### Restricción — los anticipos ya neteados en las liquidaciones históricas
 
 **Hecho confirmado por el usuario (2026-11-30): en Vantruck los anticipos se cargan como
@@ -85,11 +99,23 @@ Sin decidir, para el frente de migración:
 
 **La segunda opción tiene un costo que hay que medir antes de elegirla:** hay que saber contra
 qué liquidación histórica imputar cada anticipo, y eso puede no estar registrado. El renglón de
-ajuste de `main` no referencia ningún movimiento: lleva texto libre. **Identificar cuáles de
-los ajustes históricos son anticipos es un trabajo de reconocimiento de texto, no de tipos.**
-La expresión regular de la guarda F23 (`AjustesLiqComponent.pareceAdelanto`: *adelanto*,
-*anticipo*, *préstamo*) sirve como punto de partida para el barrido, no como respuesta: hay que
-mirar los `descuentos` reales antes de comprometer un criterio.
+ajuste de `main` no referencia ningún movimiento: lleva texto libre, así que identificar los
+anticipos es reconocimiento de texto, no de tipos.
+
+**El barrido de los `descuentos` reales ya está hecho** (2026-12-21, sobre las 2.158
+liquidaciones de `resumenLiq`; las 5 de `proforma` no tienen renglones):
+- **274** renglones en **241** liquidaciones, **todos de chofer**, todos con `valor` distinto de
+  cero: 151 positivos y 123 negativos. 33 conceptos distintos.
+- **El patrón de anticipo es nítido: `prestamo N/6`**, un préstamo en seis cuotas, una cuota por
+  liquidación. Con 3 o más apariciones: `prestamo 2/6` (3), `4/6`, `5/6` y `6/6` (4 cada uno),
+  todos negativos. No hace falta la expresión regular de la guarda F23
+  (`AjustesLiqComponent.pareceAdelanto`) para encontrarlos.
+- **`combustible` no es anticipo:** 212 renglones, uno por liquidación, con suma **positiva**
+  (+133.365,71): no descuenta el total sino que lo sube.
+- `ajuste tarifa`: 7 renglones, positivos (+659.120), de dos días de 2025-11.
+- Los 27 conceptos restantes aparecen 1 o 2 veces cada uno (40 renglones, suma −1.944.523,83).
+  Su texto no está en el resumen de la medición, así que si alguno es un anticipo con otro
+  nombre hay que mirarlo en el detalle.
 
 Contexto del frente que produjo esta restricción:
 `docs/disenos/compensaciones-fuera-de-liquidacion.md`, §10.
@@ -115,8 +141,14 @@ cambia al versionar (`activo`, `fechaActualizacion`). En ese estado:
 Es **una sola condición**, no tres casos sueltos: también es lo que hay detrás del
 `adExtraValor` ausente (1.1, "Igualdad") y del `acompanianteCant` ausente que normaliza el modal
 (bloque 3). Medido en demo el 2026-11-16 con la validación del lote: de las 53 abiertas de
-octubre de 2026, ninguna desfasada. Demo no dice nada de los datos de Vantruck: medirlo ahí
-(con la misma validación, sobre una copia o en el corte) antes de habilitar el lote. Si aparece, se corrige con un
+octubre de 2026, ninguna desfasada. **En los datos de Vantruck no se puede medir antes de
+migrar:** las operaciones viejas guardan `valores`, del modelo viejo, y no `valoresNuevos`
+(ninguna de las 200 de la muestra de forma lo tiene), así que el desfase sólo existe después
+de que la migración de operaciones lo escriba.
+Es una verificación del día del corte, después de migrar los choferes y las operaciones, con
+la misma validación del lote ("Chequeo del día del corte", abajo). Al relevar había **40**
+operaciones abiertas de 9.259, y 37 de ellas tienen la fecha inválida (no interpretable,
+anterior a 2025 o futura). Si aparece, se corrige con un
 recálculo de las abiertas **antes de habilitar el lote** en producción. Ese recálculo escribe
 `valoresNuevos` y tiene que dejar la marca en `null` (la misma regla que aplica el recálculo por
 vigencia).
@@ -139,8 +171,8 @@ const esProveedor = chofer ? chofer.contratacion.tipo === 'proveedor' : op.prove
 ```
 
 (`ValoresTarifaService`: `calcularCierre`, y lo mismo `calcularAlta` y `armarRegistroEventual`.)
-Los choferes se migran en el corte, junto con Vehículos, Legajos y Proveedores (ver la deuda
-"Choferes/Vehículos/Legajos (y Proveedores/…) deben migrarse en un mismo proceso", más abajo).
+Los choferes se migran en el corte, junto con sus vehículos, los legajos y los proveedores
+(ver "Deuda abierta — migración a Vantruck: Choferes/Vehículos/Legajos", más abajo).
 Si un chofer migrado cambia de tipo de `contratacion`, o si el `op.chofer.id` del snapshot de
 una abierta no resuelve al chofer migrado (y cae al `op.proveedor` del snapshot), las abiertas
 de ese chofer quedan con un `valoresNuevos` que ya no coincide con el recálculo. Pasa sin que
@@ -197,9 +229,12 @@ Para regenerar la lista: `git log --oneline refactor..main`
 Después del backup completo y de deployar este código en `pf-logistics`:
 1. Reglas: `tarifas`, `tarifasEspeciales` ('tarifas') y `registrosOpEventuales`
    ('informesOp'; sin esta, `user` no puede cerrar una eventual).
-2. Auditar en `/migracion` las colecciones viejas de tarifas y
-   `Vehiculo.categoria.nombre` contra la General; corregir los vehículos antes de
-   cargar Especiales de chofer/proveedor.
+2. Categorías de vehículo contra la General: **auditado** (2026-12-21). Los 148 vehículos usan
+   **32 nombres distintos para las 7 categorías** de la General: sólo 1 coincide exacto y 2
+   difieren en mayúsculas o espacios. **El `catOrden` coincide siempre** con el `orden` de la
+   categoría de la General. Corregir los vehículos es entonces normalizar el `nombre` tomándolo
+   de la General por `catOrden`, con `catOrden` intacto, antes de cargar Especiales de
+   chofer/proveedor.
 3. Entidades: `migrar<Entidad>()` y DESPUÉS `migrarTarifasHabilitadas()`; revisar a
    mano los niveles habilitados que quedaron.
 4. Tarifas, a mano con los forms (`tarifas.editar`, `vigenciaDesde` retroactiva): General
@@ -209,10 +244,24 @@ Después del backup completo y de deployar este código en `pf-logistics`:
    al menos un día después de la cabeza de su linaje, así que una versión olvidada no se
    puede insertar después en el medio. Una Especial nueva copia las categorías y la
    distancia de la General que rige en **su** `vigenciaDesde`: cargar la General antes.
+   **Volumen** (historial más vigente, por familia): General de chofer 9 versiones, de cliente
+   10 y de proveedor 6 (cada una un solo linaje); Especial de cliente 21 en 5 entidades, de
+   chofer 13 en 6, de proveedor 5 en 3; Personalizada 26 en 7 clientes. **Versiones del mismo
+   día dentro de una entidad,** que la guarda de fecha no acepta: 1 en la General de cliente, 2
+   en la Especial de proveedor y 5 en la Personalizada. Todas las `fecha` de tarifas son
+   `YYYY-MM-DD`.
+   **Las Especiales viejas llevan `idCliente` además del id de su entidad** (`idChofer`,
+   `idCliente` o `idProveedor`; el campo está en las 14 vigentes). En `main`, `idCliente === 0`
+   es "vale para cualquier cliente" y un valor distinto la restringe a ese cliente
+   (`ValoresOpService`). Se traducen a `AlcanceTarifa`: `idCliente === 0` →
+   `{tipo:'entidad'}`; distinto de 0 → `{tipo:'entidadCliente', idCliente}`, con el
+   `idCliente` resuelto al id de documento del cliente migrado.
 5. Eventual: previsualizar y confirmar → `registrosOpEventuales`. ANTES, corregir el
    parseo de `fecha` en `TarifaMigrationService` (decisión D7 del frente Lazy loading +
-   fechas): en `tarifasEventuales` de Vantruck `fecha` es un string 'YYYY-MM-DD' y el
-   código actual lo pasa por `Date` y lo deja un día antes; tomar el string tal cual.
+   fechas): en `tarifasEventuales` de Vantruck `fecha` es un string 'YYYY-MM-DD' en las
+   **459** (todas, de 2025-01-02 a 2026-12-15), y el código actual lo pasa por `Date` y lo
+   deja un día antes; tomar el string tal cual. La corrección es necesaria para todos los
+   registros, no para una parte.
    Revisar contra la fecha de su operación los 214 registros ya migrados en demo.
 6. Operaciones: método de migración propio (por diseñar), con entidades, vehículos y
    tarifas nuevos ya cargados: cada op vieja → `tarifaAplicada*` /
@@ -221,9 +270,11 @@ Después del backup completo y de deployar este código en `pf-logistics`:
    `resumenesOp` y de comisiones (sin `valoresNuevos`, la op es un error y bloquea).
 7. Entidades: borrar `idTarifa` y `tarifaAsignada` (`deleteField`).
 8. Al terminar, con backup: borrar las colecciones viejas de tarifas (7 vigentes, 7
-   historiales, `tarifasEventuales` y `tarifasChofer`/`tarifasCliente`/
-   `tarifasProveedor`), sus mapeos en `firestore.rules`, `TarifaMigrationService` y
-   su sección de `/migracion`, y los `_backup_*` de entidades que usa.
+   historiales y `tarifasEventuales`), sus mapeos en `firestore.rules`,
+   `TarifaMigrationService` y su sección de `/migracion`, y los `_backup_*` de entidades que
+   usa. `tarifasChofer`/`tarifasCliente`/`tarifasProveedor` (en singular, mapeadas en
+   `legacySoloLectura`) **no existen en producción**: no hay nada que borrar, sólo sus mapeos.
+   De las 16 colecciones de `legacySoloLectura` existen 13.
 
 ### Checklist — migración a Vantruck: frente Lazy loading + fechas
 Después del backup completo y de deployar este código en `pf-logistics`:
@@ -243,12 +294,19 @@ Después del backup completo y de deployar este código en `pf-logistics`:
    Los dos se corrigen solos con la migración (Vantruck pasa a correr este código). Al
    migrar, avisar al usuario que "por vencer" pasa de 30 a 45 días.
 6. **Supabase:** decidir qué hacer con las facturas históricas (ver la skill
-   `modulo-facturacion`, subsección "Deuda abierta — Facturación") y rotar las anon keys.
+   `modulo-facturacion`, subsección "Deuda abierta — Facturación") y rotar las anon keys. En
+   Firestore nada las referencia: ningún `resumenLiq` tiene `facturaVinculada` con valor y las
+   colecciones `factura*` no tienen campo de vínculo, así que no hay nada que poblar. Qué
+   archivos guarda Supabase no se midió.
 
 ### Checklist — migración a Vantruck: frente Ficha de entidad
 Después del backup completo y de migrar `choferes` (incluida la papelera):
 1. `/migracion` → "Fecha de nacimiento de choferes": simular, ejecutar (id
-   `pf-logistics`) y corregir a mano los que queden en "revisar" (editando el chofer).
+   `pf-logistics`) y corregir a mano los que queden en "revisar" (editando el chofer). Las
+   **118** `fechaNac` de producción ya son `YYYY-MM-DD`, así que la herramienta probablemente no
+   tenga nada que normalizar: la simulación lo confirma. Lo que sí hay son valores de relleno
+   (el mínimo es `1111-01-01`), que no son un problema de formato: hay que decidir qué se hace
+   con ellos.
 2. Sin reglas ni índices nuevos: la ficha solo lee colecciones que ya están mapeadas.
 
 ### Checklist — migración a Vantruck: eliminación de la Papelera legado y del log viejo
@@ -257,19 +315,20 @@ El frente (2026-11-04, skills `subsistema-papelera` y `subsistema-log`) sacó la
 Papelera legado y todo escritor de `logs`.
 
 **Primera verificación del día del corte:** abrir `ajustes/registro` (`RegistroComponent`) en
-Vantruck y confirmar que lista el histórico real de `logs`. Motivo: en demo la colección `logs`
-está vacía, así que la pantalla sólo se probó sin filas (abre y consulta sin errores de
-consola); el render con datos nunca se pudo ejercitar antes de la promoción. **La pestaña
-"Registro" está comentada**: si no se le devuelve antes (ítem de abajo), esta verificación
-sólo se ejecuta escribiendo la URL `/ajustes/registro` a mano. Verificar también la columna
-Usuario: desde el frente remanente de StorageService resuelve nombre por uid
-(`UsuariosConsultaService`), incluidas las entradas escritas por un `dev`.
+Vantruck y confirmar que lista el histórico real de `logs` (**55.887** documentos en
+producción). Motivo: en demo la colección `logs` está vacía, así que la pantalla sólo se probó
+sin filas (abre y consulta sin errores de consola); el render con datos nunca se pudo
+ejercitar antes de la promoción. **La pestaña "Registro" está comentada**: si no se le
+devuelve antes (ítem de abajo), esta verificación sólo se ejecuta escribiendo la URL
+`/ajustes/registro` a mano. Verificar también la columna Usuario: desde el frente remanente de
+StorageService resuelve nombre por uid (`UsuariosConsultaService`), incluidas las entradas
+escritas por un `dev`.
 
 Antes del corte:
 
-- **Colección `papelera` de `pf-logistics` — relevada por Nico en la consola, no se volvió a
-  leer.** Tiene muchos documentos, en su mayoría operaciones; en los últimos 2 meses hay 4,
-  todas operaciones. Las viejas no preocupan. Las recientes, si hacen falta, se resuelven
+- **Colección `papelera` de `pf-logistics`: 364 documentos** (copia del 2026-12-21), en su
+  mayoría operaciones según el relevamiento de Nico en la consola; en los últimos 2 meses hay
+  4, todas operaciones. Las viejas no preocupan. Las recientes, si hacen falta, se resuelven
   generando la operación como nueva y dándola de baja a mano con el camino nuevo
   (`bajaOperacion`); las entidades (clientes, choferes, proveedores) son recreables. Los
   documentos quedan en Firestore: lo único que se perdió es poder restaurarlos desde la UI.
@@ -337,54 +396,61 @@ por separado. Aprovechar para confirmar también que la región del bucket de de
 con la de `pf-logistics` — si no coincide, no es un bloqueante pero vale la pena
 saberlo antes de migrar.
 
-## Deuda abierta — migración a Vantruck: Choferes/Vehículos/Legajos (y Proveedores/Choferes-de-proveedor/Vehículos/Legajos) deben migrarse en un mismo proceso, no por colección aislada
+## Deuda abierta — migración a Vantruck: Choferes/Vehículos/Legajos
 
 Detectado durante el chequeo de datos del frente de refactor de Legajos (Bloque 3.5,
 Agosto 2026), al cruzar `choferes` vs `legajos` en `demoapplog`: los legajos con
 `idChofer` en esquema legacy (numérico, ej. `1737721846747`) no matchean contra los
-choferes actuales (IDs de Firestore, ej. `0Uf2a9vefe875nscHT0t`) — arrastre de una
-migración de IDs anterior, no relacionado a permisos ni al frente de Legajos en sí.
+choferes de demo, que ya tienen IDs de Firestore (ej. `0Uf2a9vefe875nscHT0t`).
 
-**Implicancia real para la migración de datos de producción a Vantruck (pendiente, no
-iniciada):** no alcanza con migrar `choferes`, `vehiculos` y `legajos` como tres
-colecciones independientes en tres pasadas separadas — sus IDs legacy se resuelven por
-relación cruzada entre colecciones, no por transformación aislada de cada una. Mismo
-problema, en espejo, para el lado de `proveedores` → choferes de proveedor → vehículos →
-legajos.
+**Cómo es en producción** (medido el 2026-12-21 sobre la copia de `pf-logistics`):
 
-**Secuencia correcta para este bloque de migración** (a definir en detalle cuando se
-encare, pero el orden de dependencia ya es claro):
-1. Backup de las colecciones involucradas (`choferes`, `vehiculos`, `legajos`,
-   `proveedores`), como todo backup de migración del proyecto.
-2. Migrar `choferes` primero (o `proveedores`, según el lado), generando los IDs nuevos
-   de Firestore.
-3. Con los choferes/proveedores ya migrados y su mapeo id-viejo → id-nuevo disponible
-   (posiblemente trazado guardando el id nuevo en el documento de backup del id viejo,
-   o alguna tabla de mapeo auxiliar), recién ahí migrar `legajos`, resolviendo
-   `idChofer` legacy → `idChofer` nuevo por algún campo estable de cruce (CUIT es el
-   candidato natural, dado que es el identificador de negocio que no cambia entre
-   esquemas — a confirmar contra los datos reales si alcanza para un match 1:1 sin
-   ambigüedad).
-4. `vehiculos` tiene la misma dependencia (se resuelve contra el chofer/proveedor ya
-   migrado), y probablemente conviene resolverse en el mismo proceso.
+- **No hay colección `vehiculos`.** Los vehículos son el array `vehiculo[]` dentro del
+  documento de cada chofer: 118 choferes, **148** vehículos, **129** dominios distintos,
+  ningún chofer sin vehículo. **Los proveedores no tienen vehículos:** el campo no existe en
+  ninguno de los 29. La migración crea `vehiculos` explotando ese array, un documento por
+  elemento, sin unicidad global de `dominio` (11 dominios están en más de un chofer, y 1 está
+  dos veces en el mismo chofer).
+- **Cada documento viejo lleva su id numérico al lado de su id de Firestore:** `idChofer` en
+  los 118 choferes, `idCliente` en los 65 clientes, `idProveedor` en los 29 proveedores e
+  `idLegajo` en los 126 legajos. El mapeo id numérico → id de documento sale de la propia
+  colección, sin cruce por otro campo. Hay que armarlo **antes** de quitar esos campos de los
+  documentos (ver "Campo `idXxx`", abajo).
+- **El único cruce real entre colecciones es `legajos.idChofer` → `choferes.idChofer`,
+  numérico y exacto:** de 126 legajos, 118 cruzan uno a uno con los 118 choferes, **8** son
+  huérfanos (su `idChofer` no está en `choferes`), ningún chofer tiene dos legajos y ninguno
+  queda sin legajo. `noOperativo.idChofer` resuelve igual: 0 sin resolver de 74. Los choferes
+  llevan además `idProveedor` numérico (los 118), que es lo que los ata a su proveedor.
+- **El CUIT no sirve de cruce:** no es único (2 valores repetidos entre 4 choferes, y 19 CUIT
+  que son chofer y proveedor a la vez).
+
+**Secuencia:**
+1. Backup de las colecciones involucradas (`choferes`, `legajos`, `proveedores`), como todo
+   backup de migración del proyecto.
+2. Armar el mapeo id numérico → id de documento de choferes, proveedores y clientes.
+3. Migrar `choferes` (cada uno conserva su id de documento) y, en la misma pasada, explotar
+   su `vehiculo[]` en documentos de `vehiculos`.
+4. Migrar `legajos`, resolviendo `idChofer` numérico → id de documento del chofer con el
+   mapeo del paso 2. Los 8 huérfanos no resuelven: decidir qué se hace con ellos.
 5. **Las operaciones abiertas dependen en vivo de estos choferes.** El cálculo de sus valores
    lee la `contratacion` del chofer por `op.chofer.id`. Antes de cerrar cualquier operación
    (también desde el modal, no sólo con el lote), hacer el chequeo de "Restricción — operaciones abiertas al corte con `valoresNuevos` desfasado" →
    "Chequeo del día del corte".
 
 **Fechas de vencimiento (FL4, frente Lazy loading + fechas):** `LegajoMigracionService`
-convierte una `fechaVto` vieja en milisegundos con `toISOString()` (fecha UTC). Es correcto
-solo si el valor era medianoche de Argentina; revisarlo contra los datos reales de Vantruck
-antes de migrar (el Legajos viejo guardaba `new Date(fecha).getTime()`, 00:00 UTC).
+convierte una `fechaVto` vieja en milisegundos con `toISOString()`. **En producción no hay
+ninguna en milisegundos:** de las 269 entradas de documentación, 160 son `YYYY-MM-DD` (de
+2024-12-19 a 2040-10-16) y 109 son `null`, todas con `sinVto` verdadero. La herramienta tiene
+que tomar el string tal cual, no convertirlo. 67 de los 126 legajos no tienen documentación.
 
-**Campo `idCliente` / `idChofer` / `idProveedor` guardado dentro del documento.** Hasta
-2026-11-03, el switch de visibilidad de los listados escribía el objeto en memoria entero
-(`StorageService.updateItem`), incluido el `idXxx` que la convención nunca persiste. En
-demo, relevado ese día: 1 de 61 choferes tiene `idChofer` (igual a su id de documento),
-0 de 41 clientes y 0 de 16 proveedores. Producción no se relevó. Es inofensivo, porque el
-listener lo pisa con el id del documento y cualquier edición posterior lo borra al
-reemplazar con `toFirestore`, pero conviene quitarlo en la migración (o al menos
-verificar que no sea distinto del id del documento).
+**Campo `idCliente` / `idChofer` / `idProveedor` guardado dentro del documento.** En
+producción **todos** los documentos lo tienen, y **no** es el id de documento: es el id
+numérico viejo (`idChofer` en 118 de 118 choferes, `idCliente` en 65 de 65 clientes,
+`idProveedor` en 29 de 29 proveedores). Es la clave del mapeo de arriba, así que se quita en la
+migración **después** de armar el mapeo, nunca antes. Aparte, 52 de los 118 choferes y 40 de
+los 126 legajos llevan un campo `id` de texto. En demo, relevado el 2026-11-03, el caso era
+otro: 1 de 61 choferes tenía `idChofer` igual a su id de documento, escrito por el viejo switch
+de visibilidad (`StorageService.updateItem`), que persistía el objeto en memoria entero.
 
 **No es deuda del modelo de datos de Legajos en sí** (ese frente ya resuelve el modelo
 correcto hacia adelante) — es deuda del PROCESO de migración de datos legacy de
@@ -521,14 +587,22 @@ Diseño y registro: `docs/disenos/tipos-de-factura-y-validacion.md`. Relevamient
 `docs/auditorias/tipos-de-factura-y-validacion.md`. Las restricciones de §9 de la spec se
 agregan acá cuando se cierre el frente.
 
-1. **Contar cuántas entidades tienen hoy un CUIT que no pasa el módulo 11.** Clientes,
-   choferes, proveedores y vendedores de `pf-logistics` cuyo `cuit` (y `datosPersonales.cuit`
-   en choferes) falla `cuitValido` de `shared/utils/datos-empresa.util.ts`. Lo cuenta quien
-   tenga acceso a producción, no una sesión de Claude (producción: nada, ni lecturas). **El
-   dato no bloquea nada en la app:** el dígito verificador se valida sólo con el control
-   `dirty` (convención "Formularios" de CLAUDE.md), así que una entidad con un CUIT heredado
-   inválido se sigue pudiendo editar. Sirve sólo para decidir si esos CUIT se limpian **antes
-   del corte**, porque un CUIT inválido no matchea nunca contra un comprobante.
+1. **CUIT que no pasan el módulo 11: contados, son 20** (2026-12-21, sobre la copia de
+   `pf-logistics`, con el criterio de `cuitValido` de `shared/utils/datos-empresa.util.ts`):
+   **17 choferes y 3 clientes**; proveedores y vendedores, ninguno. Uno de los 17 choferes ni
+   siquiera tiene 11 dígitos. En choferes, clientes y proveedores el CUIT está en `cuit` (número);
+   en vendedores, en `datosPersonales.cuit` (texto).
+   - **Editar la entidad no se bloquea:** el dígito verificador del formulario de entidad se
+     valida sólo con el control `dirty` (convención "Formularios" de CLAUDE.md), así que una
+     entidad con un CUIT heredado inválido se sigue pudiendo editar mientras nadie lo toque.
+   - **Crear un perfil de facturación con ese CUIT sí se bloquea:**
+     `PerfilesFacturacionComponent.cuitConVerificador` valida siempre, sin la guarda de
+     `dirty`.
+   - Además, un CUIT inválido no matchea nunca contra un comprobante.
+
+   Lo que queda por decidir es si esos 20 se limpian **antes del corte**. Dato para esa
+   decisión: el CUIT no es único (2 valores repetidos entre 4 choferes), y hay 22 CUIT presentes
+   en más de una colección (19 de ellos son chofer y proveedor a la vez).
 
 ## Checklist — migración a Vantruck: frente editarInformeOp
 
@@ -551,10 +625,10 @@ Diseño y registro: `docs/disenos/editar-informe-op-en-liquidacion.md`. Relevami
    de Finanzas y **no se puede cobrar**. Cómo
    pesa cada desfase: skill `modulo-finanzas`, "`estadoFinanciero` desfasado: dónde pesa".
 3. **Verificación después de la carga:** ningún `informesLiq` en 'emitido' o 'facturado' sin
-   `estadoFinanciero` o con un valor distinto de `estadoFinancieroDe(valoresFinancieros)`. Si al
-   relevar resultara que `pf-logistics` ya tiene documentos en `informesLiq` (no debería), se
-   cuentan con el mismo criterio antes del corte; lo cuenta quien tenga acceso a producción, no
-   una sesión de Claude (producción: nada, ni lecturas).
+   `estadoFinanciero` o con un valor distinto de `estadoFinancieroDe(valoresFinancieros)`. Es
+   sólo una verificación posterior: **`pf-logistics` no tiene la colección `informesLiq`**
+   (inventario del 2026-12-21, 53 colecciones bajo `Vantruck/datos`), así que antes del corte
+   no hay nada que contar. Tampoco existe `configuracion`.
 4. **La medición en demo que proponía la deuda vieja ya no sirve.** El circuito de demo se
    limpió y se regeneró el 09/12/2026, así que todo lo que hay en demo lo escribió el código
    actual: no aporta datos sobre documentos viejos.

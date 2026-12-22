@@ -530,8 +530,10 @@ restauración son invisibles para ese mecanismo.
 
 El campo es opcional y puede haber ops cerradas de legado sin él. En ésas la baja no resta de
 `resumenesOp` (sólo revierte si `op.resumenProcesado`) pero el recierre después de restaurar
-suma: el resumen queda inflado. Verificar si existen; se corrige con el Recálculo de
-resúmenes de `/migracion` (skill `modulo-reportes`).
+suma: el resumen queda inflado. **Existen, y son casi todas:** en producción (2026-12-21, sobre
+la copia de `pf-logistics`), **8.376** de las 9.259 operaciones no tienen el campo y **883** lo
+tienen en `true`; ninguna lo tiene en `false`. Se corrige con el Recálculo de resúmenes de
+`/migracion` (skill `modulo-reportes`).
 
 ## Deuda abierta — detalles de UI de la baja
 

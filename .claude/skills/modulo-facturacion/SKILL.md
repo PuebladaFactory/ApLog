@@ -416,7 +416,12 @@ recalculaba el estado. Cómo pesa un estado desfasado en Finanzas: skill `modulo
   global.
 - Camino viejo de Facturación: las facturas históricas viven en Supabase;
   decidir en la migración si se copian a Storage (con una herramienta nueva
-  de `/migracion`). ~~`SupabaseStorageService` con anon key hardcodeada~~ y
+  de `/migracion`). En Firestore de producción nada las referencia
+  (medido el 2026-12-21 sobre la copia de `pf-logistics`): ningún
+  `resumenLiq` ni `proforma` tiene `facturaVinculada` con valor, y
+  `facturaCliente` (192), `facturaChofer` (310) y `facturaProveedor` (42)
+  no tienen ningún campo que apunte a una liquidación. Qué archivos guarda
+  Supabase no se midió. ~~`SupabaseStorageService` con anon key hardcodeada~~ y
   ~~`anularLiquidacion` en chunks no atómicos~~ — borrados en el frente Lazy
   loading + fechas (CI2 y LR1). Las anon keys siguen en el historial de git:
   rotarlas en Supabase.
@@ -425,12 +430,21 @@ recalculaba el estado. Cómo pesa un estado desfasado en Finanzas: skill `modulo
   viejos de Facturación (`facturacion-listado` / `-historico`,
   `informes-tabla`, `modal-vincular-factura`) se borraron en el Frente
   Finanzas (F9).
-- Migración a Vantruck, checklist de Facturación: viejo 'anulado' → nuevo
-  'revertido'; `periodoClave` en los documentos migrados; deploy del índice
+- Migración a Vantruck, checklist de Facturación (cifras del 2026-12-21, sobre
+  la copia de `pf-logistics`): viejo 'anulado' → nuevo 'revertido' (2
+  `resumenLiq` en 'anulado'); `periodoClave` en los documentos migrados,
+  **derivado de `fecha`** (`YYYY-MM-DD` en las 2.158 de `resumenLiq`) o de
+  `anio` + `mes` (los dos en 1.195): el campo viejo `periodo` **no es un
+  año-mes** (falta en 822 y, cuando está, tiene formas como `AAA`,
+  `9° AAAAAAAA` o `AAAAAAAA`); deploy del índice
   `informesLiq (estado, periodoClave)`, de las rules de
   `informesLiqSnapshots`/`facturasVinculadas` y de `storage.rules`
   (`facturas/…`) — más la verificación del bucket (ver la skill `migracion-vantruck`,
-  subsección "Deuda abierta — verificar bucket de Storage de `pf-logistics`…"); poblar `facturasVinculadas` con las
-  facturas históricas para que la unicidad valga también para ellas.
+  subsección "Deuda abierta — verificar bucket de Storage de `pf-logistics`…").
+  ~~Poblar `facturasVinculadas` con las facturas históricas~~ — **ya no
+  aplica:** en producción no hay ninguna factura vinculada a una
+  liquidación (ningún `facturaVinculada` con valor y ninguna `factura*` con
+  campo de vínculo), así que no hay nada que poblar ni conflicto previo de
+  unicidad.
 - ~~Finales de línea mezclados~~ — RESUELTO: `.gitattributes` +
   `.editorconfig`, todo el repo en LF (ver "Convenciones").

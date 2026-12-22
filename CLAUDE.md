@@ -222,8 +222,9 @@ token para reactividad de UI.
 ⚠️ **Ventana de propagación conocida y aceptada:** un cambio de rol
 tarda hasta 1 hora en reflejarse en el token de una sesión ya abierta
 (comportamiento estándar de Firebase, sin mitigación agregada — decisión
-consciente, bajo volumen de usuarios). Si hace falta inmediato, la
-persona debe cerrar sesión y volver a entrar.
+consciente, bajo volumen de usuarios: en producción hay 6 cuentas en Auth y
+5 documentos en `/users`, una cuenta sin documento; relevado en diciembre de
+2026). Si hace falta inmediato, la persona debe cerrar sesión y volver a entrar.
 
 **Alta/edición/baja de usuarios — exclusiva de `dev`/`admin`, vía Cloud
 Functions** (`functions/src/gestionUsuarios.ts`), NO por escritura
@@ -236,7 +237,8 @@ no en reglas declarativas):
   verificación out-of-band), crea el documento en Firestore (dispara
   `syncRoleClaim` solo), devuelve un link de "establecer contraseña"
   (`generatePasswordResetLink`) que se comunica manualmente — sin envío
-  automático de mail, no se justifica para 4-5 usuarios totales.
+  automático de mail, no se justifica para el volumen real (en producción, 6 cuentas
+  en Auth y 5 documentos en `/users`).
   `role` nunca puede ser `'dev'`.
 - `editarUsuario(uid, name?, role?)`, `editarEmailUsuario(uid, nuevoEmail)`,
   `eliminarUsuario(uid)`: mismo patrón de autorización, centralizado en
@@ -489,6 +491,13 @@ a que los claims existentes se sincronicen, recién después
 Si las reglas se despliegan antes de que los claims existan, todo el
 proyecto queda bloqueado hasta que se sincronicen.
 
+**Salvedad para un proyecto nuevo** (la migración de Vantruck): ahí no hay claims
+existentes que esperar. Un import de Firestore no dispara triggers, así que
+`syncRoleClaim` no corre sobre lo importado: cada claim nace cuando se escribe el
+`/users/{uid}` con el `role`. El orden sigue siendo funciones primero, pero lo que hay
+que esperar antes de las reglas es que se escriban esos documentos y se sincronicen
+sus claims. Para `demo`, la regla de arriba queda igual.
+
 Verificación previa a cualquier deploy real: emulador local
 (`firebase emulators:start --only firestore,auth,functions`, requiere
 JRE instalado por el emulador de Firestore). Scripts de prueba
@@ -621,8 +630,9 @@ un invariante.)
   `user`/`demo` leer (`PermisosService` + `ModuloPermiso` 'configuracion').
   Índice compuesto `informesLiq (estado, estadoFinanciero)`. Desplegado
   SOLO en demo. `movimientos` y `resumenFinanzas` (módulo viejo, retirado)
-  conservan su mapeo a 'finanzas' hasta la migración (Vantruck tiene
-  `resumenFinanzas`).
+  conservan su mapeo a 'finanzas' hasta la migración. En Vantruck existe sólo
+  `resumenFinanzas` (117 documentos); `movimientos` no existe (inventario del
+  2026-12-21).
 - `categoriasComprobante` → 'finanzas' (frente comprobantes y pagos a proveedores
   externos, B2): catálogo de categorías de comprobante, mismo perfil que
   `movimientosFin` (`dev`/`admin` todo; `demo` leer; `user`/`manager` nada). No suma
@@ -1092,7 +1102,7 @@ Deuda técnica activa. Actualizar cuando se salda.
 - **`InformeOpNuevo` no tiene chequeo de clasificación de campos** — `Operacion` tiene `CamposSinClasificar`, que no compila si un campo nuevo queda fuera de las listas de `cierre-op.util.ts`. Su par del lado del InformeOp, `CAMPOS_DEL_INFORME_OP_TOMADOS_DEL_DOCUMENTO` (frente editarInformeOp, EIL-5: `estado`, `idInfLiq`, `bloqueadoPorContraparte`), sólo lleva `satisfies`, que ataja un nombre mal escrito y **no una omisión**. Un campo nuevo de `InformeOpNuevo` que sea de la máquina de estados y no entre en la lista se escribiría igual desde la copia del editor en `InformeLiqService.editarInformeOp`, porque el armador (`InformeOpService.armarEscriturasEdicion`) reescribe el InformeOp entero. **Al agregar un campo a `InformeOpNuevo`:** si lo escribe otro gesto que no sea el editor, va en esa lista. El arreglo real no es un chequeo de tipos sino la escritura parcial del InformeOp, que es la salida de la entrada anterior (`observacionInforme`): con ella el editor escribiría sólo lo suyo y la lista dejaría de hacer falta.
 - **El fixture L3 de las cuentas viola el invariante del saldo** — en `cuentas-finanzas.fixtures.ts`, el informe L3 (`CLIENTE_UNO`, facturado por 200) tiene un ajuste vigente M3 de 50 imputado, y su `valoresFinancieros` no lo refleja (`totalAjustado` 0, saldo 200). Por eso el spec del invariante del Mayor (`cuenta-entidad.util.spec.ts`, `base + Σ impuestos − imputaciones = valoresFinancieros.saldo`) afirma sobre una lista explícita de **diez** informes (`CONSISTENTES`), no sobre todos, con un comentario que dice por qué. **El riesgo es que alguien "arregle" la aserción en vez del dato:** sacar un informe de la lista, o relajar la igualdad, para que pase un fixture inconsistente. El arreglo correcto es el dato: poner `totalAjustado` 50 y saldo 150 en L3, sumar L3 a `CONSISTENTES` (o afirmar sobre todos) y **recapturar la foto de no regresión** (`cuentas-no-regresion.esperado.json`, `npm run capturar:cuentas`), porque el saldo de L3 cambia y con él la cuenta de `CLIENTE_UNO`, revisando el diff renglón por renglón. Trabajo chico, pero mueve la foto: por eso no entró en B7b ni en B8.
 - **El alta de una entidad pisa un perfil agregado desde Facturación** — `agregarPerfilFacturacion` (`ClienteService`, `ChoferService`, `ProveedorService`; frente tipos de factura, B5b) es seguro de su lado: relee la entidad en su propia transacción y escribe sólo `perfilesFacturacion` (escritura parcial). El riesgo va en la otra dirección: los tres formularios de alta en modo edición **reemplazan el documento entero** de la entidad (`guardarCliente`, `guardarChoferConVehiculos` y `guardarProveedorConVehiculos` / `guardarProveedor` escriben con `modo: 'reemplazar'`, un `set` sin merge), así que un formulario abierto mientras se agrega un perfil desde la vinculación de una factura pisa ese perfil al guardar, sin aviso. Es la misma familia que las desincronizaciones ya registradas de `InformeOpService.editar` y de `editarOperacion` antes del frente cierre en lote —gestos que reescriben desde una copia posiblemente vieja—, pero **este frente amplió la exposición**: antes el único escritor de `perfilesFacturacion` era el alta, y ahora hay dos pantallas escribiendo el mismo documento. Arreglo: escritura parcial, o comparación contra una base, en los tres altas, que es el patrón que ya aplica `editarOperacion` (base obligatoria, relectura en la transacción). Frente propio: toca los tres formularios.
-- **Baja y restauración de operaciones — pendientes chicos** — la guarda "el tablero no tiene el item" de `restaurarOperacion` quedó sin probar (falla cerrada; probablemente aparezca en la migración); ops cerradas con `resumenProcesado` falsy (legado) no restan en la baja pero suman al recerrar (verificar si existen, se corrige con el Recálculo de `/migracion`); dos títulos distintos para el éxito de la baja y el tacho de `informe-op-listado` sin deshabilitar mientras `guardando`. Detalle: skill `modulo-operaciones`.
+- **Baja y restauración de operaciones — pendientes chicos** — la guarda "el tablero no tiene el item" de `restaurarOperacion` quedó sin probar (falla cerrada; probablemente aparezca en la migración); ops cerradas con `resumenProcesado` falsy (legado) no restan en la baja pero suman al recerrar (existen, y son casi todas: en producción, 8.376 de las 9.259 operaciones no tienen el campo y 883 lo tienen en `true`, ninguna en `false`, medido el 2026-12-21; se corrige con el Recálculo de `/migracion`); dos títulos distintos para el éxito de la baja y el tacho de `informe-op-listado` sin deshabilitar mientras `guardando`. Detalle: skill `modulo-operaciones`.
 - **`timestamp` del tablero al anular o reactivar un item** — el camino nuevo no lo actualiza (el legado, `AsignacionService.reactivarItem`, ya eliminado, sí lo hacía). **Antes de arreglarlo, verificar qué lee ese `timestamp`:** si algo lo usa para invalidar caché, una baja o una restauración son invisibles para ese mecanismo. Detalle: skill `modulo-operaciones`.
 - **Preguntas abiertas de baja y restauración** — coherencia en datos entre `op.estado` y los InformeOp; items del tablero sin `idOperacion` coincidente. (Dos preguntas que figuraban acá las contestó la auditoría `docs/auditorias/cierre-de-operacion.md`: `firestore.rules` no impone nada según el estado de la op —no referencia `resource.data` ni `request.resource.data` en ninguna regla—, y `lockLiquidacion` es campo muerto, ver la entrada siguiente.) Detalle: skill `modulo-operaciones`.
 - **Cierre de operación — deuda menor fuera del frente cierre en lote**, que quedó sin tocar a propósito (auditoría `docs/auditorias/cierre-de-operacion.md`):
@@ -1109,7 +1119,7 @@ Deuda técnica activa. Actualizar cuando se salda.
 - **Deuda menor del tablero de asignaciones** — el borrador del tablero se pierde con F5. Detalle: skill `modulo-operaciones`.
 - **operaciones-editor / Tarifas** — estilos SCSS de tarifa duplicados sin consolidar, y el patrón `@if` obligatorio para bindear tarifas nullable. Detalle: skill `modulo-operaciones`.
 - **Fix de altura del modal limitado a `tablero-op`** — el ajuste que estira `carga-asignacion` dentro del modal vive en `tablero-op.component.scss`: otro caller que abra ese modal tiene que replicarlo. Detalle: skill `modulo-operaciones`.
-- **Migración de `noOperativo`** — la colección anterior de no disponibilidad quedó sin lectores: 6 documentos en demo y los de producción (2 vigentes al relevar), con la forma y el trabajo de "Datos de la colección anterior" en `docs/disenos/no-disponibilidad.md`. **Va después de la migración de Choferes**: 3 de los 6 de demo tienen `idChofer` numéricos del modelo viejo que sólo resuelven con su mapeo; al revés, se pierden.
+- **Migración de `noOperativo`** — la colección anterior de no disponibilidad quedó sin lectores: 6 documentos en demo y 74 en producción (23 con `activa: true`, 8 sin `hasta`; los 74 con `idChofer` numérico que resuelve contra `choferes`, medido el 2026-12-21), con la forma y el trabajo de "Datos de la colección anterior" en `docs/disenos/no-disponibilidad.md`. **Va después de la migración de Choferes**: 3 de los 6 de demo tienen `idChofer` numéricos del modelo viejo que sólo resuelven con su mapeo; al revés, se pierden.
 - **Mapeo de `noOperativo` en `firestore.rules`** — se saca recién cuando termine esa migración.
 - **`manager` sin lectura en lo que abre** (C1 del eje de sesión) — `manager` pasa `canMatch` en seis rutas (`clientes`, `choferes`, `op`, `proveedores`, `liquidacion`, `legajos`), pero `permitido()` no le da `leer` en ningún módulo salvo `legacySoloLectura`: los nueve listeners del arranque le devuelven `permission-denied` y ve la app vacía. La red de sesión inválida no actúa ahí a propósito (Auth y app de acuerdo = matriz, no sesión). Frente diferido de reglas y matriz. Detalle: skill `botones-y-permisos`.
 - **Un `signOut` que falla se deshace en el próximo F5** (C6 del eje de sesión) — `cerrarSesion` limpia la sesión de la app antes del `signOut`; si `signOut` lanza, Auth queda autenticado y la reconciliación del próximo arranque reconstruye la sesión. Aceptado: `signOut` es local y muy raro que falle. No se construyó una marca de "cierre pedido".
@@ -1145,7 +1155,7 @@ Deuda técnica activa. Actualizar cuando se salda.
 - **Filtros vs. listener en background (frente futuro)** — en `tablero-op` los datos pueden quedar congelados al volver de background mientras los filtros muestran otro período; las suscripciones a `operaciones$` no manejan errores. Detalle: skill `modulo-operaciones`.
 - **Permisos de UI dispersos** — quedan `esRol()` puntuales sin migrar a `PermisosService`, con riesgo de mostrar acciones que las Security Rules rechazan: `esRol('demo')` en los templates de `ChoferesListadoComponent`, `ClientesListadoComponent`, `ProveedoresListadoComponent`, `TableroLegajosComponent` y el `ControlComponent` de Legajos, más `PapeleraComponent.puedeRestaurar` e `InformeOpAnuladosComponent.puedeVerPapelera`. Detalle: skill `botones-y-permisos`.
 - **Tarifas tras el cierre** — quedan residuos inertes en datos de demo (`idTarifa`/`tarifaAsignada`, `adExtra: null`) y `tarifa-gral-cliente.ts` sigue vivo por la Liquidación vieja. Detalle: skill `modulo-tarifas`.
-- **Migración conjunta Choferes/Vehículos/Legajos** — los IDs legacy se resuelven por relación cruzada, así que esas colecciones no se pueden migrar aisladas; revisar también las `fechaVto` en milisegundos. Detalle: skill `migracion-vantruck`.
+- **Migración de Choferes/Vehículos/Legajos** — en producción no hay colección `vehiculos`: los vehículos son el array `vehiculo[]` dentro de cada chofer (148 en 118 choferes; los proveedores no tienen), y la migración los explota en documentos. Cada documento viejo lleva su id numérico (`idChofer`, `idCliente`, `idProveedor`) al lado de su id de Firestore, así que el mapeo sale de la propia colección. El único cruce entre colecciones es `legajos.idChofer` → `choferes.idChofer`, numérico y exacto: 118 cruzan uno a uno y 8 legajos son huérfanos. Ninguna `fechaVto` está en milisegundos (160 `YYYY-MM-DD` y 109 `null`). Medido el 2026-12-21. Detalle: skill `migracion-vantruck`.
 - **El ajuste atrapado** — un ajuste imputado sólo se puede quitar anulando el movimiento, y sólo mientras el informe siga en `'facturado'`; un ajuste vigente sobre un informe en cualquier otro estado no se puede quitar por ningún camino existente. La app hoy no lo produce; los ajustes de `'apertura'` de la migración tienen que imputarse sobre informes `'facturado'` o nacen atrapados. Detalle: skill `modulo-finanzas` (y `migracion-vantruck`).
 - **Facturación (InformeLiqNuevo)** — `'anulado'` no tiene escritor y hay que rotar las anon keys de Supabase. Detalle: skill `modulo-facturacion`. (La carga manual de facturas sin QR la cerró B6 del frente tipos de factura: `vincularFacturaManual`. El `console.log` del texto del QR en `FacturaQrService.decodificarQRdesdePDF` también se fue en B6: en su lugar, cuando el payload no valida, el modal muestra el texto detectado recortado a 160 caracteres —`textoQrParaDiagnostico`— dentro de su mensaje de error.)
 - **`jsQR` devuelve un solo código por imagen** — `FacturaQrService.decodificarQRdesdePDF` le pasa cada página a `jsQR`, que devuelve el **primer** QR que encuentra y nada más. Una factura con dos QR es hoy una moneda al aire: si el primero no es el de AFIP, el otro no existe para la app, y el modal ofrece la carga manual por un QR que sí estaba. Defecto latente, no observado: el caso que lo hizo pensar, la factura A de YPF, tiene un solo QR (se verificó). **Arreglo, si aparece:** `jsQR` devuelve la `location` del código encontrado, así que se puede tapar esa zona del canvas y volver a escanear, en bucle, hasta dar con un payload que `decodificarQrAfip` acepte o hasta que no quede ninguno.

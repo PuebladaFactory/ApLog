@@ -909,8 +909,10 @@ inicial bajó de 8,79 a 8,60 MB), `servicios/finanzas`,
 `modal-vincular-factura`, `reglas/informe-liq.rules.ts`,
 `estado-informeliq`). La ruta pasó de `finanzasNueva` a `finanzas`
 (carpetas y clases `finanzas-nueva` / `FinanzasNueva*` sin cambio). Se
-conservan: las colecciones `movimientos` / `resumenFinanzas` en Vantruck y
-sus mapeos en `firestore.rules` (ver "Deuda — Finanzas").
+conservan los mapeos de `movimientos` y `resumenFinanzas` en
+`firestore.rules` (ver "Deuda — Finanzas"). En Vantruck existe sólo
+`resumenFinanzas` (117 documentos); `movimientos` no existe (inventario del
+2026-12-21 sobre la copia de `pf-logistics`).
 
 ## Deuda abierta — Finanzas (`movimientosFin`, camino `InformeLiqNuevo`)
 - Migración a Vantruck, checklist de Finanzas (después del backup
@@ -945,7 +947,8 @@ sus mapeos en `firestore.rules` (ver "Deuda — Finanzas").
   6. Los proveedores y comprobantes externos tienen su propio checklist en
      la skill `migracion-vantruck` (frente comprobantes y pagos a proveedores
      externos): nacen vacíos y se cargan a mano, sin apertura con ajustes.
-  7. Después: borrar `movimientos` y `resumenFinanzas`, sus mapeos en
+  7. Después: borrar `resumenFinanzas` (`movimientos` no existe en
+     producción: sólo se quita su mapeo), los mapeos de las dos en
      `firestore.rules` y sus entradas en `LimpiezaDemoService`;
      `NumeradorService.leerProximoNumeroMovimiento` (módulo viejo, sin uso;
      el contador `numeradores/RC` es el mismo documento que usan los RC
