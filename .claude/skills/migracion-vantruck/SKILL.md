@@ -106,16 +106,32 @@ anticipos es reconocimiento de texto, no de tipos.
 liquidaciones de `resumenLiq`; las 5 de `proforma` no tienen renglones):
 - **274** renglones en **241** liquidaciones, **todos de chofer**, todos con `valor` distinto de
   cero: 151 positivos y 123 negativos. 33 conceptos distintos.
-- **El patrón de anticipo es nítido: `prestamo N/6`**, un préstamo en seis cuotas, una cuota por
-  liquidación. Con 3 o más apariciones: `prestamo 2/6` (3), `4/6`, `5/6` y `6/6` (4 cada uno),
-  todos negativos. No hace falta la expresión regular de la guarda F23
-  (`AjustesLiqComponent.pareceAdelanto`) para encontrarlos.
-- **`combustible` no es anticipo:** 212 renglones, uno por liquidación, con suma **positiva**
-  (+133.365,71): no descuenta el total sino que lo sube.
-- `ajuste tarifa`: 7 renglones, positivos (+659.120), de dos días de 2025-11.
-- Los 27 conceptos restantes aparecen 1 o 2 veces cada uno (40 renglones, suma −1.944.523,83).
-  Su texto no está en el resumen de la medición, así que si alguno es un anticipo con otro
-  nombre hay que mirarlo en el detalle.
+- **El signo del dato no es el signo del negocio.** El modelo viejo cambió de fórmula el
+  2025-11-18 (commit `16b648d3` de `main`: `valores.total -= totalDescuento` pasó a `+=`).
+  Antes, el renglón se cargaba positivo y se restaba; después lleva su signo y se suma. Medido
+  documento por documento (2026-12-22): las 127 liquidaciones con renglones anteriores a ese
+  día tienen todos sus renglones positivos y 125 cierran restando; las 114 posteriores cierran
+  todas sumando. Así que la **suma cruda** de un concepto mezcla dos convenciones y no dice
+  cuánto bajó o subió lo pagado: para eso hay que invertir los renglones que se restaban (el
+  "efecto sobre el total" de abajo).
+- **El criterio de anticipo es `prestamo` y `neumaticos`:** un adelanto recuperado en cuotas
+  (`prestamo N/6`, un préstamo en seis cuotas; `neumaticos N/M`, un adelanto para comprar
+  neumáticos, que es lo mismo), una cuota por liquidación y sin importar si el concepto es
+  frecuente. `prestamo`: 29 renglones, efecto sobre el total −6.179.998,00. `neumaticos`: 14
+  renglones, −2.217.336,57. **Juntos: 43 renglones, −8.397.334,57.** Buscar por esas dos
+  palabras alcanza; no hace falta la expresión regular de la guarda F23
+  (`AjustesLiqComponent.pareceAdelanto`).
+- **`combustible` no es anticipo, porque está atado a la operación logística.** Lo que separa un
+  anticipo de un ajuste no es el signo sino eso: el combustible de un viaje es un costo del
+  viaje; un préstamo personal no tiene que ver con ningún viaje. Es el criterio que dejó el
+  frente de compensaciones. **Es el uso principal del mecanismo de descuentos:** 215 de los 274
+  renglones (212 `combustible` más las erratas `combustibe` ×2 y `combusible` ×1), con un efecto
+  real sobre lo pagado de **−38.590.650,13**. La suma cruda (+133.365,71 sólo para
+  `combustible`) parece subir el total y no lo sube: es la mezcla de las dos convenciones.
+- `ajuste tarifa`: 7 renglones (+659.120 crudo), de dos días de 2025-11, posteriores al cambio
+  de fórmula.
+- El resto de los conceptos poco frecuentes se revisó a mano en el detalle de la medición; los
+  anticipos con otro nombre que aparecieron son los `neumaticos` de arriba.
 
 Contexto del frente que produjo esta restricción:
 `docs/disenos/compensaciones-fuera-de-liquidacion.md`, §10.
@@ -246,10 +262,27 @@ Después del backup completo y de deployar este código en `pf-logistics`:
    distancia de la General que rige en **su** `vigenciaDesde`: cargar la General antes.
    **Volumen** (historial más vigente, por familia): General de chofer 9 versiones, de cliente
    10 y de proveedor 6 (cada una un solo linaje); Especial de cliente 21 en 5 entidades, de
-   chofer 13 en 6, de proveedor 5 en 3; Personalizada 26 en 7 clientes. **Versiones del mismo
-   día dentro de una entidad,** que la guarda de fecha no acepta: 1 en la General de cliente, 2
-   en la Especial de proveedor y 5 en la Personalizada. Todas las `fecha` de tarifas son
-   `YYYY-MM-DD`.
+   chofer 13 en 6, de proveedor 5 en 3; Personalizada 26 en 7 clientes. Todas las `fecha` de
+   tarifas son `YYYY-MM-DD`.
+   **El `vigenciaDesde` sale de `idTarifa`, no de `fecha`:** es el día, en hora de Argentina, del
+   instante que guarda `idTarifa`. `idTarifa` es una marca de tiempo en las 90 versiones (77 en
+   milisegundos; 13 de la Personalizada, en milisegundos con 1 o 2 dígitos pegados al final: el
+   instante son los 13 primeros), y crear una tarifa desplazaba a la vigente, así que el
+   instante de creación es el comienzo de la versión. `fecha` no sirve: se guardó con
+   `toISOString()` (día UTC, así que una carga después de las 21:00 quedó con el día
+   siguiente), y en la Personalizada 10 versiones del historial tienen la `fecha` del
+   reemplazo en vez de la de su creación (medido el 2026-12-22). **Versiones del mismo día
+   dentro de una entidad,** que la guarda de fecha no acepta: con el instante quedan **4**, a
+   entre 4 minutos y 3 horas de distancia (1 en la General de cliente, 2 en la Especial de
+   proveedor —una son las dos vigentes duplicadas— y 1 en la Personalizada); las otras 4 que
+   aparecían leyendo `fecha`, todas de la Personalizada, eran el artefacto del reemplazo. En
+   las 4 se carga la posterior por `idTarifa` y se descarta la anterior: es una carga con error
+   y su corrección, no dos precios. Ninguna operación referencia ninguna de las 4 anteriores.
+   **A verificar antes de cargar la Personalizada:** 766 operaciones referencian una versión de
+   Personalizada que, ordenada por instante dentro de su cliente, ya estaba reemplazada en la
+   fecha de la operación. Puede ser que un cliente tenga varias Personalizadas vivas a la vez
+   (y entonces "crear desplazaba a la vigente" no vale para esa familia), o que se siguiera
+   usando la vieja. No está medido cuál.
    **Las Especiales viejas llevan `idCliente` además del id de su entidad** (`idChofer`,
    `idCliente` o `idProveedor`; el campo está en las 14 vigentes). En `main`, `idCliente === 0`
    es "vale para cualquier cliente" y un valor distinto la restringe a ese cliente
@@ -268,6 +301,21 @@ Después del backup completo y de deployar este código en `pf-logistics`:
    `datosTarifaEventual` / `valoresNuevos` / `adExtra`, sin `valores`, `tarifaTipo`,
    `datosTarifaPersonalizada` ni `adExtraConcepto`. Recién después, Recálculo de
    `resumenesOp` y de comisiones (sin `valoresNuevos`, la op es un error y bloquea).
+   **`tarifaAplicada*` sale del `idTarifa` que registró la operación** (`chofer.idTarifa`,
+   `cliente.idTarifa`), mapeado a la versión migrada: sin derivar nada por fecha. Medido sobre
+   las 9.259 (2026-12-22): lo tienen 7.722 del lado chofer y 7.665 del lado cliente, y **todos
+   resuelven** contra las 90 versiones (ninguno apunta a una versión que no exista). 6 del lado
+   chofer apuntan a una versión de otra entidad. En la General fusionada el mapeo es de uno a
+   varios —un lado viejo queda en todas las versiones fusionadas hasta su próximo cambio—: se
+   elige entre ellas la que rige en la `fecha` de la operación. **El camino por fecha queda
+   como respaldo** para los lados no eventuales sin id: 1.439 del lado chofer (1.352 sin el
+   campo y 87 en 0) y 1.357 del cliente (1.352 sin el campo y 5 en 0). Los que no tienen el
+   campo son casi todos de 2025-01 a 2025-04. Las eventuales sin id (98 del lado chofer, 237 del cliente) van por
+   `datosTarifaEventual`; los tres criterios de eventual coinciden salvo en 4 del lado cliente,
+   que no están en `tarifasEventuales`. **La referencia no siempre cae dentro del intervalo de
+   la versión:** en 268 referencias (130 de chofer, 138 de cliente) la `fecha` de la operación
+   es anterior al comienzo de la versión que usó, y en 901 del lado cliente es posterior a su
+   reemplazo (766 de ellas de Personalizada). Se migra la que registraron.
 7. Entidades: borrar `idTarifa` y `tarifaAsignada` (`deleteField`).
 8. Al terminar, con backup: borrar las colecciones viejas de tarifas (7 vigentes, 7
    historiales y `tarifasEventuales`), sus mapeos en `firestore.rules`,

@@ -153,8 +153,9 @@ cambia.
   históricos se pueden acomodar para cumplir la guarda de fecha. Cambia 4.7, C7 y C8.
 - **RD4 — `tarifaAplicada*` no queda en `null`.** `ResumenOpFactoryService` lanza si las dos son
   nulas y la operación no es eventual, así que el Recálculo de `resumenesOp` moriría en cada
-  operación migrada. Cada operación migrada no eventual apunta a la versión del linaje que rige
-  en su `fecha`. Cambia 4.8. Reemplaza a C5 y a la pregunta abierta A3.
+  operación migrada. Cada operación migrada no eventual apunta a la versión migrada del
+  `idTarifa` que registró (R6; por la `fecha` sólo como respaldo, ver 4.8). Cambia 4.8.
+  Reemplaza a C5 y a la pregunta abierta A3.
 - **RD5 — La operación ambigua de AAA111 sale de la Fase 2.** Corregir el chofer en producción
   no arregla nada (C11). Si hay que hacer algo, es sobre esa única operación en el destino,
   después de migrar: V13 de 4.14.
@@ -170,6 +171,17 @@ cambia.
   nuevo es derivado, y sin sus renglones no cierra. Con ellos, el guardado y los cuatro caminos
   de recálculo coinciden. No contradice el frente de compensaciones, que rige de ahora en
   adelante. Viable por V4. Cambia 4.10. Resuelve A14.
+
+  **El signo (R6).** El modelo viejo cambió de fórmula el 2025-11-18: el commit `16b648d3` de
+  `main` reemplazó `total -= totalDescuento` por `+=`. Antes, el renglón se cargaba positivo
+  y se restaba; después lleva su signo y se suma, que es lo que hace `recalcularTotal`. Medido
+  sobre las 241 (M4-2): 125 cierran restando y 114 sumando, y ninguna mezcla. **El signo de los
+  renglones se invierte sólo en las liquidaciones cuyo `total` cierra restando, determinado
+  documento por documento**, no por su `fecha`, y `descuentoTotal` se invierte junto con
+  ellos. Hoy la fecha separa sin un solo cruce, pero es una aproximación de cuándo se calculó el
+  total: una liquidación anterior al corte que alguien editó después habría quedado con la
+  fórmula nueva y la fecha vieja. La regla por fórmula es robusta ante eso **y es su propia
+  verificación**: la que no cierra con ninguna se marca sola (la lista de excepciones de 4.10).
 - **RD8 (R3) — Las cuatro puntas del item de tablero (V2):**
   - `ref.categoria`, la normalizada (RD9 lo extiende a los tres lugares);
   - `timestamp`, la fecha de la operación;
@@ -494,7 +506,10 @@ de vehículos (C11). Si hace falta hacer algo, es sobre esa única operación en
 después de migrar: V13 de 4.14.
 
 **Con RD3, 2.2 y 2.4 dejan de ser imprescindibles en producción:** los linajes históricos se
-pueden acomodar en la herramienta de 4.7. Siguen en la lista porque la spec los pone, y porque
+pueden acomodar en la herramienta de 4.7. **Desde R6, además, 4.7 los resuelve solo:** las dos
+vigentes duplicadas de 2.2 son una de las 4 colisiones reales, y se carga la posterior por
+`idTarifa` y se descarta la anterior; la inversión de 2.4 es un desorden de `fecha`, y la carga
+se ordena por `idTarifa`. Siguen en la lista porque la spec los pone, y porque
 corregirlos en el origen deja la planilla de 4.7 más simple.
 
 - **Ejecuta:** Nico, en la app vieja.
@@ -783,37 +798,74 @@ puede.
 
   **La fidelidad exigible es la de la tarifa vigente,** que es la que va a tarifar las
   operaciones nuevas: sus valores y su `vigenciaDesde` tienen que ser los reales. Los linajes
-  históricos se pueden acomodar para cumplir la guarda de fecha: descartar o correr un día una
-  versión del mismo día no cambia ningún valor de ninguna operación. Esto baja mucho el riesgo
+  históricos se pueden acomodar para cumplir la guarda de fecha: descartar una versión del mismo
+  día no cambia ningún valor de ninguna operación. Esto baja mucho el riesgo
   del 🟧: un error en un linaje histórico no invalida la pasada si la vigente queda bien.
 - **Dos ajustes distintos, que no hay que mezclar:**
   - **La fusión de la General (C7):** los tres linajes viejos se vuelven uno. Donde los aumentos
     fueron simultáneos, la fusión absorbe la colisión. Que la guarda se cumpla en **todas** las
     fechas lo confirma la lista fusionada (sub-paso de abajo), no se da por supuesto.
-  - **Las colisiones dentro de una misma familia y entidad (C8):** las de
-    `historialTarifasPersCliente` y `tarifasEspProveedor`. Se acomodan por RD3.
+  - **Las colisiones dentro de una misma familia y entidad (C8).** Con `vigenciaDesde` derivado
+    de `idTarifa` quedan **4 reales**; las otras 4 que se veían leyendo `fecha` eran un artefacto
+    (punto siguiente). **Regla: se carga la última por `idTarifa` y se descarta la anterior; no
+    se le corre la fecha.** Dos versiones del mismo linaje creadas con minutos u horas de
+    diferencia no son dos cambios de precio, son una carga con error y su corrección. Conservar
+    la primera mantendría viva una versión que nunca debió existir y abriría una ventana de un
+    día con un precio equivocado. Las cuatro (M5-2):
+
+    | Linaje | Anterior (se descarta) | Posterior (se carga) | Distancia | Operaciones que referencian la anterior |
+    |---|---|---|---:|---:|
+    | General de cliente | 2025-04-21 17:41 | 2025-04-21 20:58 | 3 h 18 min | 0 |
+    | Especial de proveedor | 2026-10-08 10:54 | 2026-10-08 11:02 | 8 min | 0 |
+    | Especial de proveedor (las dos vigentes duplicadas, 2.2) | 2026-10-08 10:56 | 2026-10-08 11:00 | 4 min | 0 |
+    | Personalizada de cliente | 2025-02-14 18:26 | 2025-02-14 18:39 | 13 min | 0 |
+
+    Horas de Argentina, del instante de `idTarifa`. **Ninguna operación referencia una versión
+    descartada**, así que descartarlas es seguro. Las posteriores las referencian 956, 44, 13 y
+    236 operaciones. La de la General de cliente cae dentro de la fusión (C7) y la absorbe
+    igual: se descarta antes de fundir. Si en la copia del ensayo apareciera una operación que
+    referencia una versión a descartar, se decide aparte.
 - **Vuelta atrás:** 🟧 **ninguna en el lugar.** La guarda de fecha es estricta (una versión nueva
   rige desde el día siguiente a la cabeza). No existe cancelar una versión programada ni corregir
   la cabeza (CLAUDE.md, "Deuda abierta", 0.7 y 0.8), y **una versión olvidada no se puede
   insertar después en el medio**. Un error obliga a resetear el destino y rehacer desde 4.2.
   Conviene preparar la planilla de cargas en el ensayo y seguirla al pie de la letra.
-- **Derivación de `vigenciaDesde`:** en el historial viejo, `fecha` es la del **reemplazo**, no
-  la del inicio. Ordenado el historial de una entidad por fecha:
-  - cada versión empieza donde terminó la anterior;
-  - la vigente empieza en su propia `fecha`;
-  - **la más vieja de cada linaje tiene inicio desconocido** (A1).
+- **Derivación de `vigenciaDesde` (R6):** `vigenciaDesde` = **la fecha del instante de
+  `idTarifa`, convertida a hora de Argentina.** `idTarifa` es una marca de tiempo en las 90
+  versiones (M4-1: 77 en milisegundos; 13 de la Personalizada en milisegundos con 1 o 2 dígitos
+  pegados al final, cuyo instante son los 13 primeros). En el modelo viejo crear una tarifa
+  desplazaba a la vigente, así que el instante de creación **es** el momento en que esa versión
+  empezó a regir. `fecha` no se usa. Esto resuelve tres cosas de un saque:
+  - **El lío de la Personalizada desaparece.** En 10 versiones de su historial la `fecha` es la
+    del reemplazo y en 8 la de la creación (M4-1). Deja de importar, porque no se usa `fecha`.
+  - **El bug del UTC desaparece.** `fecha` se guardó con `new Date().toISOString()`, que da el
+    día UTC, así que una carga después de las 21:00 de Argentina quedó con la fecha del día
+    siguiente. Convertir el instante a fecha argentina lo corrige.
+  - **Cuatro de las ocho colisiones se caen:** las de la Personalizada en las que la versión del
+    historial tenía la `fecha` de su reemplazo. Eran un artefacto de leer `fecha`; por
+    instante, las separan entre 3 y 22 semanas.
+
+  Y **cae la pregunta abierta A1** sobre el inicio de la versión más vieja de cada linaje: es el
+  instante de su `idTarifa`, como el de cualquier otra.
+
+  **A verificar antes de cargar la Personalizada:** que "crear desplazaba a la vigente" valga
+  también para esa familia. 766 operaciones referencian una versión de Personalizada que,
+  ordenada por instante dentro de su cliente, ya estaba reemplazada en la `fecha` de la
+  operación (M5-1). Puede ser que un cliente tuviera varias Personalizadas vivas a la vez, y
+  entonces el linaje no es "una por cliente". No está medido cuál de las dos es.
 - **Sub-paso, antes de cargar la General: la lista de versiones fusionadas (artefacto del
   paso).**
   1. Partir de los 25 documentos de versión de las tres familias viejas (9 de chofer, 10 de
      cliente y 6 de proveedor; M2-2), volcados con `volcarHistorialGeneral`.
-  2. Derivar el `vigenciaDesde` de cada uno (punto anterior) y agruparlos por fecha. Cada fecha
-     distinta es **una** versión fusionada, con `aCobrar`, `aPagar` y `aPagarProveedor` tomados
-     de la versión de cada lado que regía al final de ese día.
-  3. Escribir la lista **ordenada por fecha**: fecha, qué lados cambian, y de qué documento
-     viejo sale cada lado.
+  2. Descartar la anterior de la colisión de la General de cliente (C8). Derivar el
+     `vigenciaDesde` de cada uno (punto anterior) y agruparlos por fecha. Cada fecha distinta es
+     **una** versión fusionada, con `aCobrar`, `aPagar` y `aPagarProveedor` tomados de la
+     versión de cada lado que regía al final de ese día (la última por `idTarifa`).
+  3. Escribir la lista **ordenada por `idTarifa`**: fecha, qué lados cambian, de qué documento
+     viejo sale cada lado y su `idTarifa`. La lista es también el mapeo que usa 4.8: cada
+     `idTarifa` viejo de la General → las versiones fusionadas que lo contienen.
   4. Revisarla contra la guarda de un día: cada fecha posterior a la anterior por un día como
-     mínimo. La que no cumpla se acomoda por RD3 y la lista dice cómo (se descarta o se corre un
-     día).
+     mínimo. La que no cumpla se acomoda por RD3 y la lista dice cómo (se descarta la anterior).
 
   La lista se guarda con la planilla de cargas: es lo que se carga, en ese orden, y lo que
   compara la verificación. Cuántas versiones resultan de los 25 eventos no se sabe de antemano
@@ -881,14 +933,31 @@ puede.
   5. **`valoresNuevos`, `adExtra` y `datosTarifaEventual`**, sin `valores`, `tarifaTipo`,
      `datosTarifaPersonalizada` ni `adExtraConcepto`.
   6. **`tarifaAplicadaCliente` y `tarifaAplicadaChofer` en toda operación que no sea
-     eventual, nunca `null` (RD4).** Cada una apunta a la versión **del linaje que rige en su
-     `fecha`**, en el tarifario cargado en 4.7. El nivel sale del `tarifaTipo` de la operación
-     vieja. Las eventuales llevan `datosTarifaEventual` y no necesitan referencia. **Es trabajo
-     que no estaba contado:** resolver, para las 9.222 operaciones (las 9.259 menos las 37
-     descartadas), nivel → linaje → versión vigente a la fecha, con la sección y la categoría
-     de la operación. La referencia es clasificación, no cálculo (RD3): los valores siguen
-     siendo los congelados. Hay que contar en el ensayo cuántas son eventuales: hoy no está
-     medido.
+     eventual, nunca `null` (RD4).** **Salen del `idTarifa` que la operación registró**
+     (`chofer.idTarifa` y `cliente.idTarifa`), mapeado a la versión migrada en 4.7. Exacto,
+     sin derivación, y sin depender de que las fechas de los linajes hayan quedado bien. El
+     nivel sale del `tarifaTipo` de la operación vieja. Las eventuales llevan
+     `datosTarifaEventual` y no necesitan referencia. La referencia es clasificación, no
+     cálculo (RD3): los valores siguen siendo los congelados.
+
+     **Cobertura (M5-1, sobre las 9.259):**
+     - con id: **7.722** del lado chofer y **7.665** del lado cliente, y **todos resuelven**
+       contra las 90 versiones: ninguna operación referencia una versión que ya no exista;
+     - 6 del lado chofer apuntan a una versión de otra entidad: mirarlas en el ensayo;
+     - **la General es de uno a varios:** un `idTarifa` viejo de un lado queda en todas las
+       versiones fusionadas hasta el próximo cambio de ese lado. Se elige, entre las que lo
+       contienen (la lista de 4.7), la que rige en la `fecha` de la operación;
+     - sin id y eventuales: 98 del lado chofer y 237 del cliente. Los tres criterios de eventual
+       (`tarifaTipo.eventual`, `tarifaEventual` con contenido y presencia en
+       `tarifasEventuales`) coinciden, salvo en 4 del lado cliente que no están en
+       `tarifasEventuales`.
+
+     **El camino por fecha, sólo como respaldo,** para los lados no eventuales sin id: **1.439**
+     del lado chofer (1.352 sin el campo y 87 con `idTarifa` en 0) y **1.357** del cliente
+     (1.352 sin el campo y 5 en 0). Los que no tienen el campo son casi todos de 2025-01 a
+     2025-04: el campo no existía. Para ellos, nivel (del `tarifaTipo` del lado) → linaje →
+     versión vigente en la `fecha`, con la sección y la categoría de la operación. Es trabajo
+     acotado a esas, no a las 9.222.
   7. **`proveedor` del snapshot, para las operaciones de chofer de proveedor.** La operación
      vieja **no tiene** `proveedor` en el primer nivel. Lleva `chofer.idProveedor` numérico (A2,
      muestra de 200 documentos). El `RefProveedor` se arma resolviendo ese id contra el
@@ -908,9 +977,16 @@ puede.
   - ninguna sin `valoresNuevos`;
   - ninguna con `vehiculo.categoria.nombre` fuera de los 7 nombres normalizados, y cada
     `catOrden` igual al de la operación vieja (RD9);
-  - **ninguna no eventual con `tarifaAplicadaCliente` o `tarifaAplicadaChofer` en `null`**, y
-    cada referencia apunta a una versión cuyo intervalo de vigencia contiene la `fecha` de la
-    operación;
+  - **ninguna no eventual con `tarifaAplicadaCliente` o `tarifaAplicadaChofer` en `null`**;
+  - cada referencia resuelta por id apunta a la versión migrada de su `idTarifa` (en la
+    General, a una de las fusionadas que lo contienen), y cada una resuelta por fecha, a la
+    versión cuyo intervalo contiene la `fecha` de la operación. **No se exige el intervalo a
+    las resueltas por id:** medido con el `vigenciaDesde` de 4.7 (M5-1), en 268 referencias la
+    `fecha` de la operación es anterior al comienzo de la versión que usó (130 de chofer y 138
+    de cliente) y en 901 del lado cliente es posterior a su reemplazo (766 de la Personalizada,
+    126 de la General). Se migra la que registraron. **Consecuencia para 5.6:** las cerradas
+    sin liquidar entre ellas pueden aparecer como desalineadas en la primera corrida del
+    recálculo por vigencia;
   - la simulación del Recálculo de resúmenes (4.11) da 0 operaciones con error;
   - el `op.chofer.id` de cada abierta resuelve a un chofer migrado ("Chequeo del día del
     corte", punto 2).
@@ -1028,8 +1104,13 @@ puede.
   `resumenLiq`, no se suma desde los InformeOp.** Ese total es lo que efectivamente se liquidó y
   se facturó, y el InformeLiq migrado tiene que ser un registro inalterable de eso.
 - **Los renglones de descuento, todos (RD7, resuelve A14).** Los **274 renglones de las 241
-  liquidaciones** se migran **todos, incluidos los préstamos**. Entran como vienen:
-  - `concepto` y `valor`, con su signo: 151 positivos y 123 negativos;
+  liquidaciones** se migran **todos, incluidos los préstamos**. Entran así:
+  - `concepto` tal cual;
+  - `valor` **con la convención del modelo nuevo (RD7, el signo):** invertido en las
+    liquidaciones cuyo `total` cierra restando (125, todas anteriores al 2025-11-19, con todos
+    sus renglones positivos) y tal cual en las que cierran sumando (114). `descuentoTotal`, igual.
+    Las 2 con renglones que no cierran con ninguna están en la lista de excepciones de abajo y su
+    signo se decide al mirarlas. Hoy, crudos, son 151 positivos y 123 negativos;
   - están todos en `resumenLiq` y todos en liquidaciones de chofer; `proforma` no tiene ninguno
     (M3-3).
 
@@ -1104,7 +1185,8 @@ puede.
   - `periodoClave`: no se deriva de `periodo`, que no es un período calendario (A5). Sale de
     `anio` + `mes` en 1.195 y de `fecha` en las 963 que no tienen `anio` (M3-4; las 822 sin
     `periodo` tienen todas `fecha` válida).
-  - Descuentos: **274** renglones en **241** liquidaciones, todos de chofer (M3-3).
+  - Descuentos: **274** renglones en **241** liquidaciones, todos de chofer (M3-3). Por la
+    fórmula que cierra (M4-2): 125 restan, 114 suman, 2 ninguna.
   - Estado: lo decide RD6 contra el Excel. Las que el Excel da como facturadas pasan a
     `'facturado'` sin comprobante; las demás, `'emitido'`.
 - **Verificación:**
@@ -1115,13 +1197,30 @@ puede.
     "`'facturado'` ⟹ tiene entrada en `facturasVinculadas`" (RD6, pendiente);
   - `total` de cada InformeLiq igual al de su `resumenLiq`, documento por documento;
   - **cada documento cierra (RD7):** `total === totalTarifaBase + totalAcompaniante +
-    totalKmMonto + totalAdExtra + Σ descuentos[].valor`, en los 2.163. **Es la verificación que
-    sostiene RD7.** Los subtotales salen de los InformeOp reconstruidos y el `total` sale de
-    `resumenLiq`. Si en alguna liquidación no cierran (por ejemplo, porque una operación se editó
-    después de liquidada en el modelo viejo, o por redondeo), **no se ajusta ningún número en
-    silencio:** se lista y se decide;
-  - **274** renglones en **241** liquidaciones, con el mismo `concepto` y el mismo `valor` que
-    en `resumenLiq`;
+    totalKmMonto + totalAdExtra + Σ descuentos[].valor`, en los 2.163, **salvo las 16 excepciones
+    documentadas**. **Es la verificación que sostiene RD7.** Los subtotales salen de los InformeOp
+    reconstruidos y el `total` sale de `resumenLiq`. **No puede esperar el 100%:** 16
+    documentos no cierran con ninguna fórmula ya en el origen (M4-2):
+    - **14 sin renglones de descuento**, cuyo `total` no coincide con la suma de sus subtotales,
+      con diferencias redondas que parecen ajustes cargados a mano: LQCL-0080, LQCH-0076,
+      LQCH-0014, LQCL-0053, LQCL-0012, LQCL-0064, LQCL-0065, LQCL-0084, LQPR-0056, LQPR-0004,
+      LQCH-0080, LQCL-0035, LQCL-0329 y LQCL-0098;
+    - **2 con un renglón**, anteriores al corte de fórmula: LQCH-0140 y LQCH-0509.
+
+    La verificación corre con esa lista como excepciones y **falla sólo si aparece una
+    decimoséptima**. Si esperara el 100%, daría error siempre y alguien la terminaría
+    ignorando, que es peor que no tenerla. La lista se midió con los subtotales guardados en
+    `resumenLiq`; en el corte los subtotales salen de los InformeOp reconstruidos, así que una
+    decimoséptima puede ser también una reconstrucción que no da lo mismo: se mira, **no se
+    ajusta ningún número en silencio.** Las dos de mayor monto, **LQPR-0056 y LQCL-0329**,
+    quedan como están por decisión: son de noviembre de 2025 y se toman como hecho consumado.
+
+    **Esas 16 no son una diferencia con el Excel.** Son una inconsistencia interna del documento
+    (el `total` no se descompone en sus partes). El ajuste de partida del corte (4.13)
+    reconcilia **saldos** contra el Excel y no las toca ni necesita tocarlas: el `total` se
+    copia como se facturó;
+  - **274** renglones en **241** liquidaciones, con el mismo `concepto` que en `resumenLiq` y
+    el mismo `valor`, invertido en las que cerraban restando;
   - los numeradores en **LQCH 1069, LQCL 919 y LQPR 243** (M2-8);
   - Σ `total` por tipo igual a la de `resumenLiq`, calculada sobre la misma copia. **Esa suma no
     está medida hoy:** hay que agregarla a `herramientas/mediciones`;
@@ -1387,8 +1486,10 @@ Ninguno está resuelto acá. Cada uno dice qué choca y qué paso afecta.
   el Recálculo **se bloquea** si hay operaciones con error. El nivel por lado de los resúmenes
   sale justamente de `tarifaAplicada*.nivel`. Si quedan en `null`, 4.11 no corre sin cambiar
   `ResumenOpFactoryService.aporteDeOperacion`. **RESUELTA por RD4:** ninguna queda en `null`, y
-  cada operación no eventual apunta a la versión del linaje que rige en su `fecha` (4.8, punto
-  6). Es trabajo que no estaba contado.
+  cada operación no eventual apunta a la versión migrada del `idTarifa` que registró (4.8,
+  punto 6). **Corregido en R6:** esto se presentaba como trabajo pesado que no estaba contado,
+  resolver nivel → linaje → versión vigente a la fecha para las 9.222. Con el id es un mapeo; el
+  camino por fecha queda sólo para los lados sin id (1.439 de chofer y 1.357 de cliente, M5-1).
 
 - **C6 — Los ≈90 minutos no son del Recálculo de `resumenesOp`.** La cifra "tandas de 100, ≈90
   minutos para 9.259 operaciones" coincide con la medición de `TAMANIO_TANDA` del **recálculo
@@ -1432,11 +1533,14 @@ Ninguno está resuelto acá. Cada uno dice qué choca y qué paso afecta.
   - `tarifasEspProveedor`: 2 saltos nulos en la familia (uno es el de las dos vigentes
     duplicadas).
 
-  Esas versiones no se pueden cargar tal cual. **Por RD3, los linajes históricos se acomodan**:
-  se descarta la versión que nunca rigió un día entero, o se la corre un día. No cambia ningún
-  valor de ninguna operación, porque los valores viajan congelados. La Fase 2 corrige 2 de los
-  casos en origen (2.2 y 2.4). Los demás se resuelven en la planilla de 4.7. La `tarifaAplicada*`
-  de las operaciones de ese día apunta a la versión que quede vigente en su fecha (RD4).
+  Esas versiones no se pueden cargar tal cual. **Por RD3, los linajes históricos se acomodan.**
+  **Corregido en R6:** con el `vigenciaDesde` derivado de `idTarifa` las colisiones reales son 4
+  (una de la General de cliente, dos de la Especial de proveedor y una de la Personalizada); las
+  otras de la Personalizada eran el artefacto de la `fecha` de reemplazo. En las 4 se carga la
+  posterior por `idTarifa` y se descarta la anterior, sin correr fechas, y ninguna operación
+  referencia una descartada (4.7, M5-2). No cambia ningún valor de ninguna operación, porque los
+  valores viajan congelados, y la `tarifaAplicada*` sale del `idTarifa` de cada operación
+  (4.8).
 
 - **C9 — InformeOp antes que liquidaciones, pero se referencian mutuamente.** La secuencia pone
   los InformeOp (4.9) antes que `informesLiq` (4.10). Un InformeOp liquidado lleva `idInfLiq`, y
@@ -1627,9 +1731,9 @@ La skill no se modificó. Esto queda acá para que, cuando se actualice, se corr
 
 No se decide acá. Cada uno dice qué paso bloquea.
 
-- **A1 — La fecha de inicio de la versión más vieja de cada linaje de tarifas.** El historial
-  sólo registra cuándo se reemplazó cada versión. Bloquea 4.7. Con C7, la pregunta vale por lado
-  antes de fundir la General.
+- ~~**A1 — La fecha de inicio de la versión más vieja de cada linaje de tarifas.**~~ **Ya no está
+  abierta (R6):** el `vigenciaDesde` de toda versión, la más vieja incluida, es el instante de
+  su `idTarifa` en hora de Argentina (4.7). Ya no hay nada que derivar.
 - **A2 — Dónde aterriza el ajuste de partida de la apertura.** Puede ser sobre un informe real
   en `'facturado'` de cada entidad, o sobre un informe de apertura sintético (el `'saldoInicial'`
   de la checklist de Finanzas, que es código). **Un ajuste imputado sobre un informe que no esté
@@ -1637,8 +1741,8 @@ No se decide acá. Cada uno dice qué paso bloquea.
   necesita construir algo, no sólo cargar datos. Con RD6, los candidatos son las liquidaciones
   que entran en `'facturado'` sin comprobante, o un documento sintético. Bloquea 4.13.
 - ~~**A3 — Si las operaciones migradas reciben `tarifaAplicada*` o quedan en `null`.**~~ **Ya
-  no está abierta: es la decisión RD4.** Cada operación no eventual apunta a la versión del
-  linaje que rige en su `fecha`.
+  no está abierta: es la decisión RD4.** Cada operación no eventual apunta a la versión migrada
+  del `idTarifa` que registró, y por `fecha` sólo si no lo tiene (4.8).
 - **A4 — Qué pasa con los 8 legajos huérfanos.** Su `idChofer` no está en `choferes`. Bloquea el
   número esperado de 4.5.
 - **A5 — Qué es el campo `periodo` de `resumenLiq`.** No es un período calendario (M-C6). No
@@ -1668,8 +1772,9 @@ No se decide acá. Cada uno dice qué paso bloquea.
   sobre `ref.categoria` (nombre crudo o normalizado) lo cerró RD8 en R3, y RD9 en R4 lo extendió
   a los tres lugares: va la normalizada en todos (I2).
 - ~~**A14 — El `total` de los InformeLiq migrados y los renglones de descuento (4.10).**~~
-  **Ya no está abierta: RD7 (R3).** Los 274 renglones se migran todos, con su signo, y el
-  `total` cierra como subtotales + Σ renglones. Así coincide con los cuatro caminos de
+  **Ya no está abierta: RD7 (R3).** Los 274 renglones se migran todos, con el signo del modelo
+  nuevo (invertidos donde el `total` cerraba restando, R6), y el `total` cierra como
+  subtotales + Σ renglones. Así coincide con los cuatro caminos de
   recálculo que encontró V3. V4 confirmó que la forma lo permite: `DescuentoLiq` es
   `{ concepto, valor }`, se suma con signo y no hay guarda por renglón. El candidato anterior
   (no cargar renglones) quedó descartado por V3. Lo que sostiene la decisión es la

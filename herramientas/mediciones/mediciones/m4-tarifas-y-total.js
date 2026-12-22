@@ -322,6 +322,7 @@ module.exports = {
       detalleMd: ['### M4-1 — Linajes con ids', '', ...ids.detalle, '',
         '### M4-2 — Documentos que no cierran', '', ...tot.detalle],
       resumenJson: { ids: ids.json, total: tot.json, anticipos: ant.json },
+      datos: { colisiones: ids.json.colisiones },
     };
   },
 };
