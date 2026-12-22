@@ -16,6 +16,10 @@ de la skill".
 de las cifras medidas que trae la spec del runbook. Donde no hay medición dice "sin medir".
 Donde una cifra es una cuenta hecha sobre dos medidas, dice "derivado".
 
+**Segunda pasada (R2, 2026-12-22):** incorpora seis decisiones (sección "Decisiones de la
+segunda pasada") y tres verificaciones en código (V1, V2, V3, citadas en los pasos 4.8b y
+4.10). La estructura, el orden de los pasos y los irreversibles no cambiaron.
+
 ---
 
 ## Cómo leer cada paso
@@ -53,6 +57,7 @@ Marcas:
 | **Fase 0** | **Preparación — HECHA** | | | |
 | 0.1–0.7 | PITR, copias programadas, bucket, permiso, export, import, `auth:export` | Nico | export 9 s · import ~8 min | sí |
 | **Fase 1** | **Infraestructura del destino** (reversible: se borra el proyecto) | | | |
+| 1.0 | Capturar el mapeo uid → rol de los 5 `/users` de producción | Nico | minutos | — |
 | 1.1 ➕ | Crear el proyecto destino | Nico, consola | sin medir | borrar el proyecto |
 | 1.2 ➕ | Configuración de la app para el destino | código | sin medir | revertir el commit |
 | 1.3 | Cloud Functions (6) en `southamerica-east1` | deploy | sin medir | borrar funciones |
@@ -64,22 +69,22 @@ Marcas:
 | 1.9 | `firestore.rules` | deploy | sin medir | redeploy |
 | 1.10 ➕ | Deploy de la app y prueba de humo | deploy | sin medir | sí |
 | **Fase 2** | **Limpieza previa en producción** | | | |
-| 2.1–2.5 | CUIT, tarifas, numeración, operación ambigua | Nico, app vieja | sin medir | editar de vuelta |
+| 2.1–2.4 | CUIT, tarifas, numeración | Nico, app vieja | sin medir | editar de vuelta |
 | **Fase 3** | **Ensayo** (la Fase 4 sobre la copia) | | | |
 | 3.1–3.5 | Pasada completa, tiempos, diferencias, reset | Nico + herramientas | sin medir | — |
 | **Fase 4** | **El corte** | | | |
 | 4.1 | Congelar | Nico + usuario | — | sí |
-| 4.2 | Export con snapshot e import al destino | comando | 9 s + ~8 min | resetear destino |
+| 4.2 | Export con snapshot (sólo las 25 colecciones que viajan) e import al destino | comando | sin medir con el filtro (base entera: 9 s + ~8 min) | resetear destino |
 | 4.3 | Entidades y vehículos | `/migracion` 🟥 | sin medir | resetear destino |
 | 4.4 | Catálogos | Nico, app nueva | sin medir | sí (UI) |
 | 4.5 | Legajos | `/migracion` | sin medir | resetear destino |
 | 4.6 | `noOperativo` → `noDisponibilidades` | `/migracion` 🟥 | sin medir | resetear destino |
 | 4.7 🟧 | Tarifas, por linaje, en orden cronológico | Nico, forms | sin medir | sólo reset |
 | 4.8 | Operaciones | `/migracion` 🟥 | sin medir | resetear destino |
-| 4.8b ➕🟥 | Tableros de asignaciones de las fechas migradas | sin herramienta | sin medir | resetear destino |
+| 4.8b ➕🟥 | Tableros de asignaciones: uno por cada fecha con operaciones | sin herramienta | sin medir | resetear destino |
 | 4.9 | InformeOp reconstruidos | `/migracion` 🟥 | sin medir | resetear destino |
 | 4.10 | Liquidaciones (`informesLiq`) | `/migracion` 🟥 | sin medir | resetear destino |
-| 4.11 | Recálculo de `resumenesOp` y de comisiones | `/migracion` | ≈90 min (ver C6) | sí, idempotente |
+| 4.11 | Recálculo de `resumenesOp` y de comisiones | `/migracion` | **sin medir** (C6) | sí, idempotente |
 | 4.12 | Proveedores y comprobantes externos pendientes | Nico, app nueva | sin medir | sí (UI) |
 | 4.13 🟧 | Apertura de saldos | `/migracion` 🟥 | sin medir | sólo reset |
 | 4.14 | Verificaciones | Nico + mediciones | sin medir | — |
@@ -92,8 +97,66 @@ Marcas:
 | 5.5 ⛔ | Borrar las colecciones legadas del destino | Nico | sin medir | sólo desde el export |
 | 5.6 | Primera corrida real del recálculo por vigencia | Nico | sin medir | — |
 
-**Pasos:** 7 en Fase 0, 10 en Fase 1, 5 en Fase 2, 5 en Fase 3, 16 en Fase 4 (los 15 de la
-spec más el 4.8b) y 6 en Fase 5: **49 en total**, 43 por ejecutar sin contar la Fase 0.
+**Pasos:** 7 en Fase 0, 11 en Fase 1, 4 en Fase 2, 5 en Fase 3, 16 en Fase 4 (los 15 de la
+spec más el 4.8b) y 6 en Fase 5: **49 en total**, 42 por ejecutar sin contar la Fase 0. En la
+segunda pasada entró el 1.0 y salió el 2.5 (la operación ambigua pasó a la verificación V13
+de 4.14).
+
+---
+
+## Decisiones de la segunda pasada
+
+Tomadas por Nico en R2. Cada una dice qué paso cambia.
+
+- **D1 — El filtro va en el export, no en el import.** El export de producción se hace con
+  `--collection-ids` y lista las 25 colecciones que viajan. El import trae todo lo que el export
+  contenga. La documentación de Firestore se contradice sobre si se puede importar un
+  subconjunto de un export completo (la página de Standard dice que sí, la de Enterprise dice
+  que no). Filtrar en el export está soportado sin discusión. Además, `logs` nunca sale de
+  producción al bucket. Cambia 0.5, 4.2 y 1.0. Resuelve C1 y C2.
+- **D2 — Un tablero de asignaciones por cada fecha con operaciones migradas**, sin ventana.
+  Una ventana es una heurística que puede quedar corta, y quedar corta significa una operación
+  que dentro de meses no se puede tocar sin que nadie recuerde por qué. Cambia 4.8b.
+- **D3 — Los linajes históricos de tarifas son clasificación, no cálculo.** Para las
+  operaciones históricas, `RefTarifaAplicada` no es fuente de cálculo: los valores viajan
+  congelados y nada los recalcula (`recalcularPorVigencia` excluye las liquidadas). Lo que la
+  referencia sostiene es el nivel, que es lo que los reportes agrupan, y sale del `tarifaTipo`
+  de la operación vieja. **La fidelidad exigible es la de la tarifa vigente.** Los linajes
+  históricos se pueden acomodar para cumplir la guarda de fecha. Cambia 4.7, C7 y C8.
+- **D4 — `tarifaAplicada*` no queda en `null`.** `ResumenOpFactoryService` lanza si las dos son
+  nulas y la operación no es eventual, así que el Recálculo de `resumenesOp` moriría en cada
+  operación migrada. Cada operación migrada no eventual apunta a la versión del linaje que rige
+  en su `fecha`. Cambia 4.8. Reemplaza a C5 y a la pregunta abierta A3.
+- **D5 — La operación ambigua de AAA111 sale de la Fase 2.** Corregir el chofer en producción
+  no arregla nada (C11). Si hay que hacer algo, es sobre esa única operación en el destino,
+  después de migrar: V13 de 4.14.
+- **D6 — El corte simula el estado real de las liquidaciones al switch.** Las que el Excel del
+  usuario da como facturadas entran forzadas como `'facturado'`, vinculadas **"sin
+  comprobante"**. El resto queda en `'emitido'`. **No se generan facturas sintéticas:**
+  `facturasVinculadas` usa la identidad de la factura como id de documento, y una sintética
+  podría colisionar con la real si el usuario la carga después, o impedírselo. Cambia 4.10.
+  Reemplaza a C10. **Pendiente de confirmar:** que nada dé por sentado el invariante
+  "`'facturado'` ⟹ tiene entrada en `facturasVinculadas`".
+
+---
+
+## Herramientas por construir
+
+Ésta es la estimación del trabajo de herramental. Ninguna herramienta de la Fase 4 existe lista
+para usar.
+
+| Paso | Herramienta | Estado |
+|---|---|---|
+| 4.3 | Entidades, vehículos explotados, `tarifasHabilitadas`, mapa de clientes para vendedores | **A reescribir.** `ChoferMigrationService`, `ClienteMigrationService` y `ProveedorMigrationService` (`servicios/migracion/`) se escribieron para demo: tienen nombres de backup fijos con fecha y cruzan entidades **por CUIT**. Las mediciones muestran que el CUIT no es único: **2 valores repetidos entre 4 choferes y 19 CUIT que son chofer y proveedor a la vez** (M2-7). El cruce real es por el id numérico viejo (`idChofer`, `idCliente`, `idProveedor`), que está en el propio documento (M-C1) |
+| 4.5 | Legajos | `LegajoMigracionService` existe. **A revisar:** asume `fechaVto` en milisegundos y en la copia son texto (M-C2). El cruce es por `idChofer` numérico, no por CUIT |
+| 4.6 | `noOperativo` → `noDisponibilidades` | No existe |
+| 4.7 | Eventuales → `registrosOpEventuales` | `TarifaMigrationService` existe. Necesita la corrección D7 del parseo de `fecha` y depende de los backups de demo con fecha fija |
+| 4.7 | Planilla de cargas de la General fusionada, las Especiales y las Personalizadas | No existe. `volcarHistorialGeneral` vuelca los tres lados de la General ordenados por fecha: sirve de insumo |
+| 4.8 + 4.8b | Operaciones (estado, numeración, vehículo, `tarifaAplicada*`, proveedor) y, en la misma pasada, los tableros | No existe. `OperacionMigrationService` sólo tiene limpiezas de demo |
+| 4.9 + 4.10 | InformeOp e `informesLiq`, con ids pre-generados de los dos lados (C9) | No existe |
+| 4.13 | Apertura de saldos | No existe, y depende de A2 |
+| 4.11 | Recálculo de resúmenes y de comisiones | **Existen y sirven** en cualquier proyecto (rol dev y el id del proyecto escrito) |
+| 4.5 (ficha) | Fecha de nacimiento de choferes | Existe. Probablemente no tenga nada que normalizar (M-C3) |
 
 ---
 
@@ -115,9 +178,38 @@ en el corte.
 Ningún registro del repo dice el nombre del bucket, la retención de PITR ni la de las copias.
 No las inventé: son los tres huecos de la tabla.
 
-**Lo que hay que mirar antes de repetir 0.5 y 0.6 en el corte:** el import de 0.6 trajo la base
-entera, con `logs` y `users` incluidos. En el corte, eso choca con dos decisiones. Ver C1
-(`users`) y C2 (`logs`).
+**Al repetir 0.5 en el ensayo y en el corte, el export lleva `--collection-ids` (D1).** El export
+de la Fase 0 fue de la base entera, con `logs` y `users` adentro. Desde R2, cada export lista
+las 25 colecciones que viajan, y el import trae todo lo que el export contenga.
+
+**Lo que viaja: 25 colecciones, 12.389 documentos** (suma de los conteos del inventario A1 de la
+copia del 2026-12-21):
+
+```
+choferes, clientes, proveedores, vendedores, legajos, noOperativo, numeradores, operaciones,
+tarifasGralChofer, tarifasGralCliente, tarifasGralProveedor,
+tarifasEspChofer, tarifasEspCliente, tarifasEspProveedor, tarifasPersCliente,
+historialTarifasGralChofer, historialTarifasGralCliente, historialTarifasGralProveedor,
+historialTarifasEspChofer, historialTarifasEspCliente, historialTarifasEspProveedor,
+historialTarifasPersCliente, tarifasEventuales,
+resumenLiq, proforma
+```
+
+**Lo que no viaja, y por qué:**
+
+- `logs` y `papelera`: el histórico queda legible en `pf-logistics`.
+- `users`: **crítico.** Si viajara, el import del corte pisaría los cinco documentos que la
+  Fase 1 escribió con el `role` traducido, los dejaría con el mapa viejo de booleanos, y los
+  cinco usuarios caerían en "Sin acceso". El mapeo uid → rol se captura antes, en 1.0.
+- `resumenFinanzas`: discrepa un 12 % con `resumenLiq` y no sirve de fuente.
+- Las 13 de `legacySoloLectura` que existen (`factura*`, `facturaOp*`, `facOpLiq*`,
+  `resumenLiq{Clientes,Choferes,Proveedores}` y `tableroDiario`), las 3 `copiaFacturaOp*` y
+  `resumenVenta`: legado sin consumidor.
+- `informesOpClientes/Choferes/Proveedores`, `infOpLiq*`, `informesVenta` y
+  `resumenOpMensual`: se reconstruyen o se recalculan desde las operaciones.
+
+El documento raíz `Vantruck/datos` (1 documento, A1) tampoco entra: `--collection-ids` filtra
+por id de colección. **Sin verificar:** que la app no lea ese documento. El ensayo lo confirma.
 
 ---
 
@@ -127,6 +219,25 @@ Va **antes del corte**, sin tocar producción. **Es enteramente reversible:** si
 borra el proyecto destino y se rehace. El orden de 1.3 a 1.9 **no es negociable**: las reglas
 consumen el Custom Claim, y si se deployan antes de que los claims existan, todo el proyecto
 queda bloqueado (CLAUDE.md, "Cloud Functions", orden de deploy obligatorio).
+
+### 1.0 Capturar el mapeo uid → rol de los cinco `/users` de producción
+
+- **Qué:** escribir, para cada uno de los cinco documentos de `/users` de `pf-logistics`, su
+  `uid` y el rol traducido. **Va antes de cualquier export filtrado:** desde D1, `users` no
+  viaja, y si el mapeo no se captura acá no queda en ningún lado.
+- **Traducción:** hoy es el mapa viejo `{admin, god, manager, user, demo}`, y ningún usuario
+  tiene más de uno en `true`. La traducción es directa: `god` → `'dev'`, y los demás conservan
+  su nombre.
+- **Depende de:** nada. **Lo necesita:** 1.7.
+- **Ejecuta:** Nico, leyendo `pf-logistics` (una sesión de Claude no lee producción) o desde la
+  copia del ensayo.
+- **Dura:** minutos.
+- **Vuelta atrás:** no aplica: sólo lee.
+- **Verificación:** 5 filas `uid → role`, cada `role` uno de los cinco válidos, y ninguno con
+  más de un booleano en `true` en el origen.
+- **Dónde queda escrito:** propuesta, a confirmar por Nico: junto al archivo de `auth:export`
+  de 0.7, **fuera del repo**. Son uids de personas reales, así que no van a `docs/`.
+- **Detalle:** la spec de R2.
 
 ### 1.1 ➕ Crear el proyecto destino
 
@@ -235,19 +346,19 @@ queda bloqueado (CLAUDE.md, "Cloud Functions", orden de deploy obligatorio).
 
 ### 1.7 Escribir los 5 `/users` con `role`
 
-- **Qué:** un documento `/users/{uid}` por usuario, con `role` traducido del mapa viejo de
-  booleanos (`god` → `'dev'`; `admin`, `manager` y `user` se mantienen). **Acá nacen los
+- **Qué:** un documento `/users/{uid}` por usuario, con el `role` del mapeo capturado en 1.0
+  (`god` → `'dev'`; los demás conservan su nombre). **Acá nacen los
   Custom Claims:** `auth:import` no dispara triggers; la escritura de `/users` dispara
   `syncRoleClaim`.
-- **Depende de:** 1.3 y 1.6. **Lo necesitan:** 1.8 y 1.9.
+- **Depende de:** 1.0, 1.3 y 1.6. **Lo necesitan:** 1.8 y 1.9.
 - **Ejecuta:** Nico, en la consola de Firestore o con un script con Admin SDK. **No puede ser
   desde la app:** `crearUsuario` no crea `dev` y genera otro `uid`, y no hay todavía ninguna
   sesión con claim.
 - **Dura:** sin medir.
 - **Vuelta atrás:** reescribir los documentos.
 - **Verificación:** 5 documentos, cada uno con un `role` de los cinco válidos.
-- **Detalle:** CLAUDE.md, "Custom Claims + Cloud Function `syncRoleClaim`". **Ver C1:** un
-  import posterior que traiga `users` pisa estos documentos.
+- **Detalle:** CLAUDE.md, "Custom Claims + Cloud Function `syncRoleClaim`". `users` no viaja
+  (D1), así que el import del corte no pisa estos documentos (C1, resuelta).
 
 ### 1.8 Verificar los 5 claims
 
@@ -316,7 +427,15 @@ queda en el log viejo de `pf-logistics`. **Sin verificar:** que la app de `main`
 | 2.2 | Las dos vigentes duplicadas de `tarifasEspProveedor` | 1 colisión: misma entidad, misma `fecha`, 2 versiones (M2-2) | M2-2: colisiones de `tarifasEspProveedor` en 0 |
 | 2.3 | `numeroInterno` duplicados `LQCH-670` y `LQCH-672` | 2 repetidos, cada uno ×2 (M3-6) | M3-6: repetidos de `LQCH-` en 0 |
 | 2.4 | La versión fuera de orden de `historialTarifasPersCliente` | 1 inversión (M2-2) | M2-2: inversiones en 0 |
-| 2.5 | La operación ambigua de las dos AAA111 | 1 operación, 1 chofer con un dominio repetido en su `vehiculo[]` (A3, M2-6) | A3: "repetidos dentro del mismo chofer" en 0. **M2-6 va a seguir dando 1** (ver C11) |
+
+**Fuera de la Fase 2 desde R2 (D5):** la operación ambigua de las dos AAA111. Corregir al chofer en
+producción no la arregla, porque la operación resuelve contra su propia copia congelada del array
+de vehículos (C11). Si hace falta hacer algo, es sobre esa única operación en el destino,
+después de migrar: V13 de 4.14.
+
+**Con D3, 2.2 y 2.4 dejan de ser imprescindibles en producción:** los linajes históricos se
+pueden acomodar en la herramienta de 4.7. Siguen en la lista porque la spec los pone, y porque
+corregirlos en el origen deja la planilla de 4.7 más simple.
 
 - **Ejecuta:** Nico, en la app vieja.
 - **Dura:** sin medir.
@@ -326,7 +445,8 @@ queda en el log viejo de `pf-logistics`. **Sin verificar:** que la app de `main`
   sale de las mediciones.
 
 **Lo que esta fase no cubre y las mediciones muestran:** M2-2 encuentra **8** casos de versiones
-del mismo día en las familias de tarifas, y la Fase 2 corrige 2. Ver C8.
+del mismo día en las familias de tarifas, y la Fase 2 corrige 2. Con D3, los demás se acomodan en
+4.7 y no hace falta tocarlos en producción. Ver C8.
 
 ---
 
@@ -393,17 +513,23 @@ puede.
 
 ### 4.2 Export con snapshot e import al destino
 
-- **Qué:** repetir 0.5 y 0.6 contra el destino.
-- **Depende de:** 4.1 y la Fase 1 completa. **Lo necesitan:** todos los pasos siguientes.
-- **Ejecuta:** un comando (`gcloud firestore export` / `import`), Nico.
-- **Dura:** export **9 s**, import **~8 min** (con la base entera; sin `logs` debería bajar, sin
-  medir).
+- **Qué:** export de `pf-logistics` **con `--collection-ids`**, listando las 25 colecciones que
+  viajan (lista y motivos en la Fase 0). Después, el import al destino de todo lo que el export
+  contenga. El filtro va en el export, no en el import (D1): `logs` y `users` nunca salen de
+  producción.
+- **Depende de:** 4.1 y la Fase 1 completa, incluido 1.0. **Lo necesitan:** todos los pasos
+  siguientes.
+- **Ejecuta:** un comando (`gcloud firestore export --collection-ids=…` / `import`), Nico.
+- **Dura:** sin medir con el filtro. Con la base entera: export **9 s** e import **~8 min**.
+  Sin `logs` (el 58 % de la base) debería bajar bastante. El ensayo lo mide.
 - **Vuelta atrás:** resetear el destino (3.5) y reimportar.
-- **Verificación:** conteo por colección contra A1 de la copia fresca. **Con dos excepciones
-  que no están decididas:**
-  - `users` no puede entrar, o pisa 1.7 (C1);
-  - `logs` no viaja (C2).
-- **Detalle:** la spec del runbook. Ver C1 y C2 antes de ejecutar.
+- **Verificación:**
+  - **12.389 documentos en 25 colecciones** sobre la copia del 2026-12-21. Sobre la copia
+    fresca, la suma de esas 25 en su A1. **El total de 96.697 ya no vale.**
+  - conteo por colección igual al A1 de la copia fresca;
+  - **0** documentos en `users`, `logs` y `papelera` del destino;
+  - `/users` sigue con los 5 documentos de 1.7 y su `role`.
+- **Detalle:** la spec del runbook y D1.
 
 ### 4.3 Entidades y vehículos 🟥
 
@@ -416,7 +542,9 @@ puede.
 - **Ejecuta:** herramienta de `/migracion`. Los servicios de `servicios/migracion/`
   (`ChoferMigrationService`, `ClienteMigrationService`, `ProveedorMigrationService`) se
   escribieron para demo. Tienen nombres de backup fijos (`_backup_choferes_20260531`…) y cruzan
-  chofer y proveedor por CUIT. **No sirven tal como están** (C15).
+  chofer y proveedor por CUIT. El CUIT no es único: 2 valores repetidos entre 4 choferes y 19
+  CUIT que son chofer y proveedor a la vez (M2-7). El cruce real es por el id numérico viejo.
+  **No sirven tal como están** (C15; "Herramientas por construir").
 - **Dura:** sin medir.
 - **Vuelta atrás:** resetear el destino.
 - **Orden interno obligatorio:**
@@ -524,14 +652,31 @@ puede.
 
   | Familia | Versiones | Entidades |
   |---|---:|---:|
-  | General | 9 de chofer, 10 de cliente y 6 de proveedor (se funden en un linaje: C7) | 1 |
+  | General | 9 de chofer, 10 de cliente y 6 de proveedor, por familia (se funden en un linaje y **se reducen**: C7) | 1 |
   | Especial de cliente | 21 | 5 |
   | Especial de chofer | 13 | 6 |
   | Especial de proveedor | 5 | 3 |
   | Personalizada de cliente | 26 | 7 |
 
-  Son unas 90 cargas de formulario antes de descontar las del mismo día (C8), más las 459
-  eventuales.
+  Las 65 versiones de Especiales y Personalizadas, más las de la General fusionada (C7), antes
+  de acomodar las del mismo día (C8). A eso se suman las 459 eventuales.
+- **Nota — los linajes históricos son clasificación, no cálculo (D3).** Para las operaciones
+  históricas, `RefTarifaAplicada` no es fuente de cálculo:
+  - los valores viajan congelados desde la operación vieja;
+  - nada los recalcula, porque `recalcularPorVigencia` excluye las liquidadas;
+  - la referencia sostiene el **nivel** de tarifa, que es lo que agrupan los reportes, y el
+    nivel sale del `tarifaTipo` de la operación vieja.
+
+  **La fidelidad exigible es la de la tarifa vigente,** que es la que va a tarifar las
+  operaciones nuevas: sus valores y su `vigenciaDesde` tienen que ser los reales. Los linajes
+  históricos se pueden acomodar para cumplir la guarda de fecha: descartar o correr un día una
+  versión del mismo día no cambia ningún valor de ninguna operación. Esto baja mucho el riesgo
+  del 🟧: un error en un linaje histórico no invalida la pasada si la vigente queda bien.
+- **Dos ajustes distintos, que no hay que mezclar:**
+  - **La fusión de la General (C7):** los tres linajes viejos se vuelven uno. La guarda se
+    cumple sola.
+  - **Las colisiones dentro de una misma familia y entidad (C8):** las de
+    `historialTarifasPersCliente` y `tarifasEspProveedor`. Se acomodan por D3.
 - **Vuelta atrás:** 🟧 **ninguna en el lugar.** La guarda de fecha es estricta (una versión nueva
   rige desde el día siguiente a la cabeza). No existe cancelar una versión programada ni corregir
   la cabeza (CLAUDE.md, "Deuda abierta", 0.7 y 0.8), y **una versión olvidada no se puede
@@ -545,8 +690,8 @@ puede.
 - **Verificación:**
   - antes de cargar, la consulta A5 de linajes (raíces, bifurcaciones, retrodatadas, intervalos
     vacíos), que tiene que dar 0 de cada una;
-  - después, por linaje, la cantidad de versiones igual a la planilla, y la vigente hoy igual a
-    la vigente de `pf-logistics`;
+  - después, por linaje, la cantidad de versiones igual a la planilla, y **la vigente hoy igual a
+    la vigente de `pf-logistics`, valor por valor** (la verificación que importa, por D3);
   - `registrosOpEventuales`: 459, con la fecha igual a la de su operación.
 - **Detalle:** `migracion-vantruck`, "Checklist — migración de Tarifas a Vantruck", pasos 4 y 5,
   y "Checklist — … vigencia de tarifas y recálculo", punto 1; `modulo-tarifas`.
@@ -555,10 +700,12 @@ puede.
 
 - **Qué:** cada operación vieja al modelo nuevo, con los snapshots históricos **como están** y
   los valores **trasladados, no recalculados**.
-- **Depende de:** 4.3 (entidades y vehículos) y 4.7 (tarifas, si reciben `tarifaAplicada*`:
-  A3). **Lo necesitan:** 4.8b, 4.9, 4.10 y 4.11.
+- **Depende de:** 4.3 (entidades y vehículos) y 4.7 (tarifas: cada operación recibe
+  `tarifaAplicada*`, D4). **Lo necesitan:** 4.8b, 4.9, 4.10 y 4.11.
 - **Ejecuta:** herramienta de `/migracion`. El método está "por diseñar"
-  (checklist de Tarifas, paso 6); `OperacionMigrationService` sólo tiene limpiezas de demo.
+  (checklist de Tarifas, paso 6); `OperacionMigrationService` sólo tiene limpiezas de demo. La
+  colección vieja y la nueva se llaman igual (`operaciones`): la herramienta lee las viejas y
+  las reemplaza, y no las puede releer después.
 - **Dura:** sin medir.
 - **Vuelta atrás:** resetear el destino.
 - **Lo que la herramienta tiene que hacer:**
@@ -586,42 +733,108 @@ puede.
 
   5. **`valoresNuevos`, `adExtra` y `datosTarifaEventual`**, sin `valores`, `tarifaTipo`,
      `datosTarifaPersonalizada` ni `adExtraConcepto`.
-  6. **`resumenProcesado: true` en las 9.219 cerradas**, porque 4.11 las va a sumar. Hoy está
+  6. **`tarifaAplicadaCliente` y `tarifaAplicadaChofer` en toda operación que no sea
+     eventual, nunca `null` (D4).** Cada una apunta a la versión **del linaje que rige en su
+     `fecha`**, en el tarifario cargado en 4.7. El nivel sale del `tarifaTipo` de la operación
+     vieja. Las eventuales llevan `datosTarifaEventual` y no necesitan referencia. **Es trabajo
+     que no estaba contado:** resolver, para las 9.222 operaciones (las 9.259 menos las 37
+     descartadas), nivel → linaje → versión vigente a la fecha, con la sección y la categoría
+     de la operación. La referencia es clasificación, no cálculo (D3): los valores siguen
+     siendo los congelados. Hay que contar en el ensayo cuántas son eventuales: hoy no está
+     medido.
+  7. **`proveedor` del snapshot, para las operaciones de chofer de proveedor.** La operación
+     vieja **no tiene** `proveedor` en el primer nivel. Lleva `chofer.idProveedor` numérico (A2,
+     muestra de 200 documentos). El `RefProveedor` se arma resolviendo ese id contra el
+     proveedor migrado, así que lleva la razón social **actual**, no la del día de la
+     operación. Lo necesitan 4.8b (V2) y el cálculo de las abiertas ("Chequeo del día del
+     corte").
+  8. **`resumenProcesado: true` en las 9.219 cerradas**, porque 4.11 las va a sumar. Hoy está
      ausente en 8.376 (M2-6). Sin esto, una baja posterior no resta lo que el Recálculo sumó
      (CLAUDE.md, "Deuda abierta", baja y restauración).
-  7. **`listaParaCerrar: null`** en las 3 abiertas.
+  9. **`listaParaCerrar: null`** en las 3 abiertas.
 - **Verificación:**
   - **9.222** operaciones, numeradas sin huecos;
   - la distribución de `ciclo` igual a la de la tabla;
   - ninguna sin `valoresNuevos`;
+  - **ninguna no eventual con `tarifaAplicadaCliente` o `tarifaAplicadaChofer` en `null`**, y
+    cada referencia apunta a una versión cuyo intervalo de vigencia contiene la `fecha` de la
+    operación;
+  - la simulación del Recálculo de resúmenes (4.11) da 0 operaciones con error;
   - el `op.chofer.id` de cada abierta resuelve a un chofer migrado ("Chequeo del día del
     corte", punto 2).
 - **Detalle:** `migracion-vantruck`, "Checklist — migración de Tarifas", paso 6, y "Restricción
   — operaciones abiertas al corte"; `modulo-operaciones`.
 
-### 4.8b ➕🟥 Tableros de asignaciones de las fechas migradas
+### 4.8b ➕🟥 Tableros de asignaciones: uno por cada fecha con operaciones
 
-- **Qué:** un documento de `asignaciones` por fecha con operaciones migradas, con un item por
-  operación.
-- **Por qué hace falta:** `editarOperacion`, `bajaOperacion`, `bajaOperacionCerrada` y
-  `restaurarOperacion` rechazan con "Inconsistencia: no existe tablero de asignaciones para la
-  fecha…" si la fecha de la operación no tiene tablero. Sin este paso, **ninguna operación
-  migrada se puede editar, dar de baja ni restaurar** desde la app.
-- **Depende de:** 4.8. **Lo necesita:** el switch (4.15).
-- **Ejecuta:** sin herramienta y sin decidir. Hay dos fuentes candidatas:
-  - construirlos desde las operaciones;
-  - o traducir los **401** de `tableroDiario` (A1).
-- **Dura:** sin medir.
+- **Qué:** **un documento de `asignaciones` por cada fecha con operaciones migradas, sin
+  ventana** (D2), con un item por operación. Son unos 450 documentos para 9.222 operaciones
+  (cifra de Nico; la cantidad exacta de fechas distintas no está medida). Se emiten **en la
+  misma pasada de 4.8**, que ya recorre las operaciones, agrupándolas por fecha. Fuente: las
+  operaciones migradas, no `tableroDiario` (que no viaja, D1).
+- **Por qué hace falta (V1, verificado en código):** sólo cuatro gestos leen el tablero, y los
+  cuatro rechazan con "Inconsistencia: no existe tablero de asignaciones para la fecha…" si
+  falta:
+  - `OperacionService.editarOperacion`;
+  - `bajaOperacion`;
+  - `bajaOperacionCerrada`;
+  - `restaurarOperacion`, que además exige el item de la operación.
+
+  El camino de Liquidación no lo toca: `InformeLiqService.editarInformeOp` e
+  `InformeOpService.armarEscriturasEdicion` escriben la operación en escritura parcial y
+  **no leen ni escriben `asignaciones`** (no inyectan `AsignacionService` ni nombran la
+  colección). `altaDesdeAsignacion` también lee el tablero de la fecha, pero para sumarle items
+  nuevos si ya está confirmado (`asignado: true`), no para rechazar. Sin este paso, ninguna
+  operación migrada se puede editar desde el modal, dar de baja ni restaurar.
+- **Cómo se arma cada tablero (V2, verificado contra `interfaces/asignacion.ts` y contra cómo
+  lo arma `altaDesdeAsignacion`):**
+  - Documento: el id es la `fecha`, `fecha`, `asignado: true`, `timestamp` (no hay fuente
+    histórica: el instante de la migración) e `items`.
+  - Item, campo por campo:
+
+    | Campo | De dónde sale | ¿Lo tiene la operación migrada? |
+    |---|---|---|
+    | `idItem` | identidad local de la fila; el alta usa `crypto.randomUUID()` | no tiene fuente. Se genera. Para que dos pasadas den lo mismo, puede derivarse del `idOperacion` |
+    | `idCliente` | `op.cliente.id` | sí (4.3 + 4.8) |
+    | `sujeto.tipo` | contratación del chofer: `'proveedor'` o `'directo'` | sí, si 4.8 resuelve el proveedor. En la operación vieja sale de `chofer.idProveedor` (A2) |
+    | `sujeto.idChofer` | `op.chofer.id` | sí |
+    | `sujeto.idProveedor` (sólo `'proveedor'`) | `op.proveedor.id` | **sólo si 4.8 lo arma**: la operación vieja no tiene `proveedor` en el primer nivel (4.8, punto 7) |
+    | `sujeto.idVehiculo` | `op.vehiculo.id` | **sólo si 4.8 resolvió el vehículo** contra los vehículos explotados de 4.3 (4.8, punto 3). El snapshot viejo no tiene id de vehículo |
+    | `ref.dominio` | `op.vehiculo.dominio` | sí (`patenteChofer`) |
+    | `ref.categoria` | `op.vehiculo.categoria` (`catOrden`, `nombre`) | sí, del array congelado. **Sin decidir:** el nombre crudo (32 variantes) o el normalizado de 4.3. La forma de `categoria` dentro del array de la operación no se midió más abajo del primer nivel |
+    | `ref.asignadoA` | chofer: `nombre`, `apellido`; proveedor: `razonSocial` | chofer, sí (snapshot). Proveedor: la razón social actual (4.8, punto 7) |
+    | `observacion` | `op.observaciones` | sí, pero **es `null` en algunas** (7 de 200 en la muestra de A2). Va como `''` |
+    | `hojaDeRuta` | `op.hojaRuta` | sí, pero `null` en algunas (5 de 200 en la muestra). Va como `''` |
+    | `idOperacion` | el id nuevo de la operación | sí |
+    | `estado` | `{ estado: 'activa' }` | sí: las 37 descartadas no tienen item |
+
+  - **Conclusión de V2:** el item se reconstruye entero desde la operación migrada. **No falta
+    ningún dato que la operación no pueda tener**, con dos condiciones que son de 4.8:
+    - que arme `op.proveedor` desde `chofer.idProveedor`;
+    - que resuelva `op.vehiculo.id` contra los vehículos explotados.
+
+    `idItem` y `timestamp` se generan.
+- **Depende de:** 4.8 (es la misma pasada). **Lo necesita:** el switch (4.15).
+- **Ejecuta:** la herramienta de 4.8 (no existe).
+- **Dura:** sin medir. La agrupación es en memoria sobre lo que 4.8 ya recorre.
 - **Vuelta atrás:** resetear el destino.
-- **Verificación:** cada fecha con operaciones tiene su tablero, y cada operación tiene su
-  item, con `idOperacion` coincidente.
-- **Detalle:** ninguna checklist lo cubre. Ver C4.
+- **Verificación:**
+  - la cantidad de tableros es igual a la cantidad de fechas distintas de las 9.222
+    operaciones;
+  - todos con `asignado: true`;
+  - **9.222 items** en total, cada operación con exactamente un item con su `idOperacion`;
+  - V12 de 4.14 (editar, dar de baja y restaurar una operación migrada de prueba).
+- **Detalle:** ninguna checklist lo cubre. Ver C4 y D2.
 
 ### 4.9 InformeOp, reconstruidos desde las operaciones 🟥
 
 - **Qué:** el par de InformeOp (cliente y chofer o proveedor) de cada operación cerrada, armado
   desde la operación. **No se copian** de `informesOp*` ni de `infOpLiq*`: hay dos generaciones,
   27 operaciones sin el par completo y 1 huérfano (M3-8).
+- **Nota — reconstruir no es recalcular.** El InformeOp **se reformatea** desde la operación. La
+  operación ya trae sus valores congelados (4.8), y el InformeOp los recibe tal cual: no hay
+  aritmética. No se llama a ningún motor de valores (`ValoresTarifaService`,
+  `EdicionInformeOpService.calcular`).
 - **Depende de:** 4.8. **Lo necesitan:** 4.10 y 4.11. **Comparte ids con 4.10** (C9).
 - **Ejecuta:** herramienta de `/migracion` (no existe).
 - **Dura:** sin medir.
@@ -630,7 +843,8 @@ puede.
   - **18.438** InformeOp (derivado: 9.219 cerradas × 2), sin duplicados por lado;
   - cada operación cerrada con `informeOpCliente` e `informeOpChofer` apuntando a ellos;
   - en cada InformeOp, `datosOperacion.tarifaAplicada` igual a la `tarifaAplicada*` de su lado
-    en la operación (checklist de vigencia, punto 2; aplica si A3 se decide por asignarla).
+    en la operación (checklist de vigencia, punto 2);
+  - en cada InformeOp, el monto igual al del lado correspondiente de la operación.
 - **Detalle:** la spec del runbook; `modulo-reportes` y `modulo-liquidacion`.
 
 ### 4.10 Liquidaciones (`informesLiq`) 🟥
@@ -640,8 +854,55 @@ puede.
   - viejo `'anulado'` → nuevo `'revertido'`;
   - `periodoClave` en todos;
   - en todo `'emitido'` o `'facturado'`, `estadoFinanciero: estadoFinancieroDe(valoresFinancieros)`;
-  - los `descuentos[]` se trasladan como están.
-- **Depende de:** 4.8 y 4.9. **Lo necesitan:** 4.11 (comisiones, por las liquidadas) y 4.13.
+  - **estado al corte (D6):**
+    - las que el Excel del usuario da como facturadas entran forzadas como `'facturado'`,
+      vinculadas **"sin comprobante"** (el camino de `facturarSinComprobante`), **sin facturas
+      sintéticas** y sin escribir en `facturasVinculadas`;
+    - el resto de las emitidas queda en `'emitido'`;
+  - **el `total` se copia de `resumenLiq`**; qué pasa con los `descuentos[]` está abierto (A14).
+- **Nota — reconstruir no es recalcular.** El `total` del InformeLiq **se copia de
+  `resumenLiq`, no se suma desde los InformeOp.** Ese total es lo que efectivamente se liquidó y
+  se facturó, y el InformeLiq migrado tiene que ser un registro inalterable de eso.
+- **Lo que esa copia abre (A14, pregunta abierta):**
+  - El `total` viejo está **neto de descuentos**, y el modelo nuevo sólo admite ajustes de la
+    operación logística (frente compensaciones).
+  - Copiar el `total` y además cargar los renglones descontaría dos veces.
+  - Cargar los préstamos como renglón contradice el frente de compensaciones.
+  - **Candidato:** copiar el `total` y **no cargar ningún renglón de descuento.** El InformeLiq
+    migrado registra el hecho liquidado, y la derivación (qué se descontó) queda congelada en
+    `pf-logistics`: la misma lógica que con `logs`. Afecta a las **241** liquidaciones con
+    descuentos (M3-3).
+  - **Resultado de V3 (verificado en código):** **ninguna guarda, spec ni pantalla rechaza un
+    InformeLiq porque la suma de sus InformeOp no iguale su `total`.** `errorTotalLiq` sólo
+    rechaza un total negativo, y lo usan `emitirBorrador`, `editarDatos`, `editarInformeOp`, la
+    creación y los dos modales. Pero el `total` **no es un dato inerte en el modelo:**
+    `InformeLiqFactoryService.recalcularTotal` lo deriva como
+    `totalTarifaBase + totalAcompaniante + totalKmMonto + totalAdExtra + Σ descuentos`, y hay
+    cuatro lugares que lo vuelven a derivar en vez de leerlo:
+    1. `InformeLiqService.editarDatos`, cuando cambian los descuentos (estado `'borrador'` o
+       `'emitido'`);
+    2. `InformeLiqService.editarInformeOp`: suma el delta del InformeOp editado a los subtotales
+       guardados y llama a `recalcularTotal` con los descuentos guardados (`'borrador'` o
+       `'emitido'`);
+    3. la vista previa desde el modal de detalle (`InformeLiqNuevoDetalleComponent.vistaPrevia`),
+       en cualquier estado, también en `'facturado'`;
+    4. el Excel de la liquidación: con la columna "A Cobrar" presente, el Total es una
+       **fórmula** (`SUM` de la columna, o subtotal + ajustes) cuyo resultado en caché es
+       `valores.total`. Al recalcular, Excel muestra la suma de los InformeOp
+       (`ExcelTabularService`).
+
+    El PDF y la pantalla toman `valores.total` sin recalcular (`documento-liq.util`: "sale de
+    liq.valores, no se recalcula acá").
+  - **Qué implica para el candidato:** depende de con qué subtotales entre el InformeLiq.
+    - Si entra con el `total` neto copiado, con los cuatro subtotales iguales a la suma de sus
+      InformeOp (brutos) y sin descuentos, el documento queda con
+      `total ≠ subtotales + Σ descuentos`.
+    - Nada lo rechaza, pero en esas 241 liquidaciones los cuatro lugares de arriba mostrarían o
+      escribirían el bruto. En particular, editar un InformeOp o un descuento de una migrada en
+      `'emitido'` **reescribiría su `total` al bruto en silencio**.
+    - **No está decidido cómo se resuelve.** Ver A14.
+- **Depende de:** 4.8 y 4.9, y el Excel del usuario (qué liquidaciones están facturadas, D6).
+  **Lo necesitan:** 4.11 (comisiones, por las liquidadas) y 4.13.
 - **Ejecuta:** herramienta de `/migracion` (no existe).
 - **Dura:** sin medir.
 - **Vuelta atrás:** resetear el destino.
@@ -656,10 +917,15 @@ puede.
     `anio` + `mes` en 1.195 y de `fecha` en las 963 que no tienen `anio` (M3-4; las 822 sin
     `periodo` tienen todas `fecha` válida).
   - Descuentos: **274** renglones en **241** liquidaciones, todos de chofer (M3-3).
-  - El estado en que entran las 2.156 emitidas **no está decidido**, y de eso depende la
-    apertura (C10).
+  - Estado: lo decide D6 contra el Excel. Las que el Excel da como facturadas pasan a
+    `'facturado'` sin comprobante; las demás, `'emitido'`.
 - **Verificación:**
-  - **2.163** documentos (derivado: 2.158 + 5) o los que resulten de C10;
+  - **2.163** documentos (derivado: 2.158 + 5);
+  - la cantidad de `'facturado'` igual a la de liquidaciones facturadas en el Excel, todas
+    "sin comprobante" y **0** entradas nuevas en `facturasVinculadas`;
+  - **antes del ensayo,** confirmar que ningún lector o gesto da por sentado el invariante
+    "`'facturado'` ⟹ tiene entrada en `facturasVinculadas`" (D6, pendiente);
+  - `total` de cada InformeLiq igual al de su `resumenLiq`, documento por documento;
   - los numeradores en **LQCH 1069, LQCL 919 y LQPR 243** (M2-8);
   - Σ `total` por tipo igual a la de `resumenLiq`, calculada sobre la misma copia. **Esa suma no
     está medida hoy:** hay que agregarla a `herramientas/mediciones`;
@@ -676,12 +942,14 @@ puede.
   operaciones migradas.
 - **Depende de:** 4.8, con todas las operaciones ya traducidas. Una operación sin `valoresNuevos`
   o sin `tarifaAplicada` (y que no sea eventual) es un error del aporte y **bloquea la
-  ejecución** (C5). Las comisiones dependen también de 4.3 (asignaciones de vendedores). **Lo
-  necesita:** 4.14.
+  ejecución**. Por eso las referencias de D4 son obligatorias en 4.8. Las comisiones dependen
+  también de 4.3 (asignaciones de vendedores). **Lo necesita:** 4.14.
 - **Ejecuta:** `/migracion` → Recálculo de resúmenes y Recálculo de comisiones (rol dev y el id
   del proyecto escrito). En cada uno, primero simular un rango.
-- **Dura:** **≈90 minutos**, la cifra de la spec. Ver C6: probablemente no es la de esta
-  herramienta.
+- **Dura:** **sin medir.** La cifra de "≈90 minutos, tandas de 100" no es de esta herramienta:
+  coincide con la medición de `TAMANIO_TANDA` del recálculo **por vigencia** (C6). El Recálculo
+  de `resumenesOp` lee por meses y escribe en lotes de 500, sin tandas de 100. **La duración
+  real la mide el ensayo (3.3).**
 - **Vuelta atrás:** sí. Los dos son idempotentes: se vuelven a ejecutar.
 - **Verificación:**
   - la re-simulación de los dos da **0 diferencias**;
@@ -714,7 +982,8 @@ puede.
 
 - **Qué:** llevar la cuenta de cada entidad al saldo real del Excel del usuario, que es la
   **fuente de verdad** (no lo emitido por la app), con un **ajuste de partida al corte**.
-- **Depende de:** 4.10 (el estado de las liquidaciones: C10) y 4.12. **Lo necesita:** 4.14.
+- **Depende de:** 4.10 (el estado de las liquidaciones, D6: sólo las que entran en
+  `'facturado'` pueden recibir un ajuste) y 4.12. **Lo necesita:** 4.14.
 - **Ejecuta:** herramienta de `/migracion` (no existe), que pasa por
   `MovimientoFinService.registrarAjuste` o reproduce su guarda (`validarDocumentoImputable`). El
   motivo `'apertura'` no se elige en la UI.
@@ -760,6 +1029,8 @@ Todas, en este orden. Cualquiera que falle detiene el switch.
 | V10 | Tableros: toda operación con su item | 0 sin item | 4.8b |
 | V11 | Cada rol entra y ve lo suyo; un legajo sube y baja | 5 de 5 | 1.10 |
 | V12 | Editar, dar de baja y restaurar una operación migrada de prueba, y volver a dejarla como estaba | sin error | 4.8b |
+| V13 | La operación ambigua de las dos AAA111: revisar en el destino que el vehículo resuelto por primera coincidencia sea el correcto, y corregir esa única operación si no lo es | 1 operación revisada | D5, C11 |
+| V14 | Ninguna operación no eventual con `tarifaAplicada*` en `null` | 0 | D4 |
 
 - **Ejecuta:** Nico y la herramienta de mediciones.
 - **Dura:** sin medir.
@@ -843,12 +1114,18 @@ Todas, en este orden. Cualquiera que falle detiene el switch.
 
 ### 5.5 Borrar las colecciones legadas del destino ⛔ IRREVERSIBLE
 
-- **Qué:** si el import de 4.2 trajo colecciones del modelo viejo, borrarlas del destino, con sus
-  mapeos en `firestore.rules`, sus entradas en `LimpiezaDemoService` y el código de `/migracion`
-  que las lee. Son las colecciones viejas de tarifas (7 vigentes, 7 historiales y
-  `tarifasEventuales`), `movimientos`, `resumenFinanzas`, `resumenOpMensual`, `informesVenta`,
-  `resumenVenta` y `noOperativo`. También `TarifaMigrationService` y
-  `NumeradorService.leerProximoNumeroMovimiento`.
+- **Qué:** borrar del destino las colecciones del modelo viejo que trajo el import de 4.2. Con
+  el filtro de D1 son sólo las que viajaron como insumo:
+  - las de tarifas: 7 vigentes, 7 historiales y `tarifasEventuales`;
+  - `noOperativo`;
+  - `resumenLiq` y `proforma`.
+
+  Con ellas se borran sus mapeos en `firestore.rules`, sus entradas en `LimpiezaDemoService` y
+  el código de `/migracion` que las lee (`TarifaMigrationService`,
+  `NumeradorService.leerProximoNumeroMovimiento`). Las que no viajaron (`movimientos`,
+  `resumenFinanzas`, `resumenOpMensual`, `informesVenta`, `resumenVenta` y las de
+  `legacySoloLectura`) **no existen en el destino**: de ellas sólo hay que limpiar mapeos y
+  código.
 - **Depende de:** 4.15 y unas semanas de uso sin incidentes. **No decidido** cuándo.
 - **Ejecuta:** Nico.
 - **Dura:** sin medir.
@@ -860,7 +1137,7 @@ Todas, en este orden. Cualquiera que falle detiene el switch.
   - `modulo-reportes` y `modulo-vendedores`, checklists, puntos de borrado;
   - CLAUDE.md, mapeo de `noOperativo`.
 
-  Ver C2: si el import fue selectivo, este paso se achica.
+  Con D1 el import es selectivo, y este paso se achicó a esas 18 colecciones.
 
 ### 5.6 Primera corrida real del recálculo por vigencia
 
@@ -882,21 +1159,18 @@ Ninguno está resuelto acá. Cada uno dice qué choca y qué paso afecta.
 
 ### Contradicciones
 
-- **C1 — El import pisa los `/users` de la Fase 1.** La Fase 1 escribe los 5 `/users` con `role`
-  (1.7), y el orden no es negociable. Pero el import del corte (4.2) repite el de la Fase 0, que
-  trajo la base entera con `users` adentro, con el mapa viejo de booleanos. Un import pisa los
-  documentos con el mismo id. Sin trigger (el import no los dispara), el claim queda bien, pero
-  **el documento queda sin `role`**. La app lee el rol del documento, así que los 5 usuarios
-  caerían en `/limbo`. Hay dos salidas: excluir `users` del export o del import del corte, o
-  repetir 1.7 y 1.8 después de 4.2. No está decidido.
+- **C1 — El import pisa los `/users` de la Fase 1. RESUELTA por D1.** La Fase 1 escribe los 5
+  `/users` con `role` (1.7), y el orden no es negociable. El import del corte repetía el de la
+  Fase 0, que trajo `users` con el mapa viejo de booleanos, y un import pisa los documentos con
+  el mismo id. Sin trigger, el claim quedaba bien pero el documento quedaba sin `role`, y los 5
+  usuarios caían en `/limbo`. **Con D1, `users` no sale de producción**, y el mapeo uid → rol se
+  captura en 1.0.
 
-- **C2 — `logs` no viaja, pero el import de la Fase 0 fue completo.** La decisión es que los
-  55.887 documentos de `logs` no viajan. **Según la documentación de Firestore, importar sólo
-  algunas colecciones requiere que el export también se haya hecho sólo con esas colecciones;**
-  hay que verificarlo en el ensayo. Si es así, el export del corte tiene que listar las
-  colecciones que viajan (`--collection-ids`), o importar todo y borrar 55.887 documentos en el
-  destino. Afecta 4.2 y 5.5, y la duración del import. La misma pregunta vale para `papelera`
-  (A10).
+- **C2 — `logs` no viaja, pero el import de la Fase 0 fue completo. RESUELTA por D1.** La
+  documentación de Firestore se contradice sobre si se puede importar un subconjunto de un export
+  completo. El export del corte lista las 25 colecciones que viajan (`--collection-ids`), así que
+  `logs` (55.887 documentos) y `papelera` (364) no salen de producción. La verificación del import
+  pasa de 96.697 a **12.389** documentos (4.2).
 
 - **C3 — La "primera verificación del día del corte" verifica `logs`.** La skill
   (`migracion-vantruck`, "Checklist — … eliminación de la Papelera legado y del log viejo") manda
@@ -909,43 +1183,55 @@ Ninguno está resuelto acá. Cada uno dice qué choca y qué paso afecta.
   operación sin `tarifaAplicada` de un lado, y que no sea eventual, es un error del aporte, y que
   el Recálculo **se bloquea** si hay operaciones con error. El nivel por lado de los resúmenes
   sale justamente de `tarifaAplicada*.nivel`. Si quedan en `null`, 4.11 no corre sin cambiar
-  `ResumenOpFactoryService.aporteDeOperacion`. La pregunta sigue abierta, pero tiene ese costo.
+  `ResumenOpFactoryService.aporteDeOperacion`. **RESUELTA por D4:** ninguna queda en `null`, y
+  cada operación no eventual apunta a la versión del linaje que rige en su `fecha` (4.8, punto
+  6). Es trabajo que no estaba contado.
 
 - **C6 — Los ≈90 minutos no son del Recálculo de `resumenesOp`.** La cifra "tandas de 100, ≈90
   minutos para 9.259 operaciones" coincide con la medición de `TAMANIO_TANDA` del **recálculo
   por vigencia** (100 cerradas en unos 50 s: 9.259 / 100 × 50 s ≈ 77 min). El Recálculo de
   `resumenesOp` (`RecalculoResumenesService`) trabaja de otra forma: lee por rango de meses, suma
   en memoria y escribe en lotes de 500. No tiene tandas de 100 ni una transacción por operación.
-  **Lo más probable es que tarde bastante menos, pero no está medido.** El ensayo lo mide (3.3).
-  El runbook usa la cifra de la spec y la marca.
+  **Lo más probable es que tarde bastante menos.** **La duración de 4.11 no está medida, y la
+  mide el ensayo (3.3).** Desde R2, la tabla y el paso 4.11 dicen "sin medir" en vez de la
+  cifra.
 
-- **C7 — La General vieja son tres linajes; la nueva es uno.** El modelo viejo tiene
-  `tarifasGralChofer`, `tarifasGralCliente` y `tarifasGralProveedor`, cada una con su historial
-  (9, 10 y 6 versiones por familia, M2-2) y fechas distintas. En el modelo nuevo, la General es
-  **una sola** tarifa con `aCobrar`, `aPagar` y `aPagarProveedor` por categoría, singleton y con
-  un solo linaje. "Carga manual por linaje" no se traslada uno a uno:
-  - la General nueva necesita una versión en cada fecha en que **cualquiera** de los tres lados
-    cambió;
-  - con los otros dos lados tomados de la versión que regía ese día;
-  - y con el `vigenciaDesde` derivado **por lado antes de fundir**.
+- **C7 — La General vieja son tres linajes; la nueva es uno. CORREGIDA en R2: la fusión reduce
+  las versiones, no las multiplica.** El modelo viejo tiene `tarifasGralChofer`,
+  `tarifasGralCliente` y `tarifasGralProveedor`, cada una con su historial (9, 10 y 6 versiones
+  por familia, M2-2) y fechas distintas. En el modelo nuevo, la General es **una sola** tarifa,
+  con `aCobrar`, `aPagar` y `aPagarProveedor` por categoría, singleton y con un solo linaje. La
+  General fusionada lleva una versión por cada fecha en que cambió algún lado, con los otros dos
+  tomados de la versión que regía ese día. **La primera pasada lo planteaba como un aumento de
+  versiones ("hasta 25"), y es al revés:**
+  - los aumentos de clientes y de choferes fueron simultáneos en tres ocasiones, y cada una
+    produce **una** versión fusionada, no dos;
+  - los dos de proveedores caen a 3 y a 15 días de distancia, con sobra para la guarda;
+  - según el análisis de Nico, ocho eventos de versión se vuelven unas cinco versiones, todas
+    en fechas distintas. **La guarda se cumple sola;**
+  - la colisión del mismo día que M2-2 encuentra **dentro** de la General de cliente (1 salto
+    nulo) también la absorbe la fusión: por fecha queda una sola versión fusionada, con el valor
+    que regía al final de ese día.
 
-  `TarifaMigrationService.volcarHistorialGeneral` ya vuelca los tres lados juntos ordenados por
-  fecha, pero la fusión no la hace nadie. La cantidad de versiones de la General nueva no está
-  medida (hasta 25).
+  **Dato a reconciliar, no corregido acá:** M2-2 cuenta 9, 10 y 6 documentos de versión por
+  familia de la General (25 en total, desde 2025-01). No reconcilié esa cuenta con "ocho eventos
+  de versión". La planilla de 4.7 da el número real.
+  `TarifaMigrationService.volcarHistorialGeneral` vuelca los tres lados ordenados por fecha, y
+  sirve de insumo. Por D3, los linajes históricos se pueden acomodar.
 
-- **C8 — La guarda de fecha estricta contra las versiones del mismo día.** Una versión nueva rige
-  desde el día siguiente a la cabeza, sin excepciones. M2-2 encuentra **8 "saltos nulos"**
-  (versiones consecutivas el mismo día) en las familias:
-  - 1 en la General de cliente;
-  - 2 en la Especial de proveedor;
-  - 5 en la Personalizada de cliente.
+- **C8 — La guarda de fecha estricta contra las versiones del mismo día, dentro de una familia.
+  Se acomoda por D3.** Esto es distinto de la fusión de la General (C7). Una versión nueva rige
+  desde el día siguiente a la cabeza, sin excepciones. Las colisiones que siguen abiertas son las
+  de **una misma familia y una misma entidad**:
+  - `historialTarifasPersCliente`: 5 saltos nulos en la familia;
+  - `tarifasEspProveedor`: 2 saltos nulos en la familia (uno es el de las dos vigentes
+    duplicadas).
 
-  Ninguna de esas versiones se puede cargar con los forms tal como está la secuencia: o se
-  descartan (nunca rigieron un día entero) o se funden con la del mismo día. **La Fase 2 de la
-  spec corrige 2 de los 8:** las vigentes duplicadas de `tarifasEspProveedor` y la inversión de
-  `historialTarifasPersCliente`. Los otros 6 no tienen tratamiento. Afecta 4.7 y, si se
-  descartan versiones, a qué versión apunta la `tarifaAplicada*` de las operaciones de ese día
-  (A3).
+  Esas versiones no se pueden cargar tal cual. **Por D3, los linajes históricos se acomodan**:
+  se descarta la versión que nunca rigió un día entero, o se la corre un día. No cambia ningún
+  valor de ninguna operación, porque los valores viajan congelados. La Fase 2 corrige 2 de los
+  casos en origen (2.2 y 2.4). Los demás se resuelven en la planilla de 4.7. La `tarifaAplicada*`
+  de las operaciones de ese día apunta a la versión que quede vigente en su fecha (D4).
 
 - **C9 — InformeOp antes que liquidaciones, pero se referencian mutuamente.** La secuencia pone
   los InformeOp (4.9) antes que `informesLiq` (4.10). Un InformeOp liquidado lleva `idInfLiq`, y
@@ -964,14 +1250,18 @@ Ninguno está resuelto acá. Cada uno dice qué choca y qué paso afecta.
   Si entran como `'facturado'`, hace falta una factura o "sin comprobante" (`facturarSinComprobante`),
   y Facturación nunca se usó en producción (M3-1, M3-7). Es la pregunta de fondo de la apertura:
   A2 depende de ésta. Reemplaza a la "Hipótesis sin verificar — los `InformeLiq` impagos
-  anteriores al corte" de la skill, que planteaba sólo los impagos.
+  anteriores al corte" de la skill, que planteaba sólo los impagos. **RESUELTA por D6:** las que
+  el Excel da como facturadas entran como `'facturado'` "sin comprobante" y el resto como
+  `'emitido'`. Las que quedan en `'emitido'` siguen apareciendo como abiertas. Dónde aterriza el
+  ajuste de apertura sigue abierto (A2).
 
 - **C11 — Corregir AAA111 en producción no arregla la operación.** La Fase 2 incluye "la
   operación ambigua de las dos AAA111". Lo que la produce es un chofer con el mismo dominio dos
   veces en su `vehiculo[]` (A3). Corregir al chofer en producción arregla al chofer y a sus
   vehículos explotados, pero **la operación resuelve contra su propio `op.chofer.vehiculo[]`
   congelado**, que sigue teniendo las dos entradas. Lo que la resuelve es la decisión "primera
-  coincidencia", no la limpieza. M2-6 va a seguir dando 1 ambigua.
+  coincidencia", no la limpieza. M2-6 va a seguir dando 1 ambigua. **RESUELTA por D5:** sale de la
+  Fase 2 y queda como V13 de 4.14, sobre esa única operación en el destino.
 
 - **C12 — "Desde la app" no está verificado para toda la Fase 2.** La spec dice que la limpieza
   la hace Nico desde la app, como usuario. Nadie verificó que la app de `main` permita:
@@ -1028,7 +1318,10 @@ Ninguno está resuelto acá. Cada uno dice qué choca y qué paso afecta.
   el item de la operación). Ninguna checklist ni la spec dicen cómo se crean los tableros
   para las fechas migradas. `tableroDiario` (401 documentos) es la colección vieja, sin mapeo al
   modelo nuevo. **Sin este paso, ninguna operación migrada se edita, se da de baja ni se
-  restaura.** Agregado como 4.8b, sin decidir.
+  restaura.** Agregado como 4.8b. **En R2:** el alcance está decidido (D2: un tablero por cada
+  fecha, construido desde las operaciones en la pasada de 4.8; `tableroDiario` no viaja). V1
+  confirmó que el camino de Liquidación no toca `asignaciones`, y V2, que el item se reconstruye
+  entero desde la operación migrada (4.8b). Sigue 🟥 porque la herramienta no existe.
 
 - **H2 — La traducción del estado de la operación.** La checklist de Tarifas, paso 6, describe la
   migración de operaciones sólo por sus campos de tarifa. No dice cómo se traducen los estados
@@ -1113,34 +1406,51 @@ No se decide acá. Cada uno dice qué paso bloquea.
   en `'facturado'` de cada entidad, o sobre un informe de apertura sintético (el `'saldoInicial'`
   de la checklist de Finanzas, que es código). **Un ajuste imputado sobre un informe que no esté
   en `'facturado'` nace atrapado y no se puede quitar por ningún camino existente.** La apertura
-  necesita construir algo, no sólo cargar datos. Depende de C10. Bloquea 4.13.
-- **A3 — Si las operaciones migradas reciben `tarifaAplicada*` o quedan en `null`.** Con `null`,
-  el Recálculo se bloquea (C5). Si la reciben, depende de A1 y de C8 (a qué versión apunta una
-  operación de un día cuya versión se descartó). Bloquea 4.8 y 4.11.
+  necesita construir algo, no sólo cargar datos. Con D6, los candidatos son las liquidaciones
+  que entran en `'facturado'` sin comprobante, o un documento sintético. Bloquea 4.13.
+- ~~**A3 — Si las operaciones migradas reciben `tarifaAplicada*` o quedan en `null`.**~~ **Ya
+  no está abierta: es la decisión D4.** Cada operación no eventual apunta a la versión del
+  linaje que rige en su `fecha`.
 - **A4 — Qué pasa con los 8 legajos huérfanos.** Su `idChofer` no está en `choferes`. Bloquea el
   número esperado de 4.5.
 - **A5 — Qué es el campo `periodo` de `resumenLiq`.** No es un período calendario (M-C6). No
   bloquea `periodoClave`, que sale de `anio` + `mes` o de `fecha`. Decide si viaja y con qué
   nombre.
 - **A6 — Qué se hace con las 4 colecciones sin mapeo en `moduloDe()`:** `copiaFacturaOpChofer`
-  (231), `copiaFacturaOpCliente` (224), `copiaFacturaOpProveedor` (67) y `resumenVenta` (2). Si
-  entran al destino, quedan denegadas para todos los roles, `dev` incluido. `resumenVenta` es
-  también la pregunta 4 de la checklist de Vendedores: si lo pagado se marca como liquidado o se
-  cargan liquidaciones de legado.
+  (231), `copiaFacturaOpCliente` (224), `copiaFacturaOpProveedor` (67) y `resumenVenta` (2).
+  **Con D1 no viajan**, así que no quedan denegadas en el destino. Lo abierto es si algo de su
+  contenido hace falta. `resumenVenta` es también la pregunta 4 de la checklist de Vendedores:
+  si lo ya pagado se marca como liquidado o se cargan liquidaciones de legado. Esa decisión se
+  toma leyendo `pf-logistics`, porque la colección no llega al destino.
 - **A7 — Qué proyecto es el destino.** Puede ser `vantruck-logistics` (donde está la copia) o
   uno nuevo. Decide si la Fase 1 se hace sobre el proyecto de la copia y cómo se resetea (3.5).
 - **A8 — La ubicación de Firestore del destino.** Es irreversible dentro del proyecto (1.1).
 - **A9 — Cómo se congela `pf-logistics`,** en 4.1 (que nadie escriba durante el corte) y en 5.2
   (para siempre). Reglas de sólo lectura, quitar usuarios u otra cosa. Cualquiera de esas formas
   es un cambio en producción.
-- **A10 — `papelera` (364 documentos).** No está en las decisiones. La skill lo dejó como "tema
-  de la estrategia de migración". Queda en `pf-logistics` como histórico, igual que `logs`, o
-  viaja como `historicoSoloLectura`.
+- ~~**A10 — `papelera` (364 documentos).**~~ **Ya no está abierta: D1.** No viaja, y el
+  histórico queda legible en `pf-logistics`, igual que `logs`.
 - **A11 — Las 43 liquidaciones con `cobrado: true` de 2025-01 a 2025-03,** en un sistema que no
   registró ningún cobro. No cambia la apertura (la fuente es el Excel), pero conviene saber qué
   marcaba ese campo antes de descartarlo.
 - **A12 — La traducción del estado de las operaciones (tabla de 4.8)** y qué pasa con las 5
   `proforma` y sus 41 operaciones con `proformaCh` (H2).
-- **A13 — Los tableros de asignaciones de las fechas migradas (4.8b):** si se construyen desde
-  las operaciones o desde `tableroDiario`, y si hace falta uno por cada fecha histórica o sólo
-  por las fechas en las que una operación pueda editarse, darse de baja o restaurarse (C4).
+- ~~**A13 — Los tableros de asignaciones de las fechas migradas (4.8b).**~~ **Ya no está
+  abierta: D2.** Uno por cada fecha, construido desde las operaciones. Queda un detalle menor,
+  dentro de 4.8b: si `ref.categoria` lleva el nombre crudo del array congelado o el normalizado
+  de 4.3.
+- **A14 — El `total` de los InformeLiq migrados y los renglones de descuento (4.10).** El
+  `total` se copia de `resumenLiq` (neto de descuentos). **Candidato:** no cargar ningún renglón
+  de descuento, y dejar la derivación congelada en `pf-logistics`. **Resultado de V3:**
+  - no hay guarda, spec ni pantalla que compare la suma de los InformeOp con el `total`, así que
+    nada rechaza el documento;
+  - pero el modelo trata el `total` como derivado
+    (`total = totalTarifaBase + totalAcompaniante + totalKmMonto + totalAdExtra + Σ descuentos`,
+    en `InformeLiqFactoryService.recalcularTotal`);
+  - cuatro lugares lo vuelven a derivar: editar descuentos o un InformeOp de una liquidación en
+    `'emitido'`, la vista previa del modal de detalle y la fórmula del Total del Excel.
+
+  En las 241 liquidaciones con descuentos, un documento con el `total` neto, subtotales brutos
+  y sin descuentos mostraría o escribiría el bruto en esos cuatro lugares. Editar una migrada en
+  `'emitido'` le cambiaría el `total` en silencio. **No está decidido cómo se resuelve.** Bloquea
+  4.10.
