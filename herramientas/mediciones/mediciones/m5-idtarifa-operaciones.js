@@ -38,6 +38,8 @@ function instanteAR(ms) {
 module.exports = {
   id: 'm5-idtarifa-operaciones',
   titulo: 'M5 — idTarifa en las operaciones',
+  /** M5-2 lee las colisiones de M4; sola, las daría vacías sin avisar. */
+  dependeDe: ['m4-tarifas-y-total'],
 
   async medir({ lectura, resultados }) {
     // Índice de versiones por idTarifa (puede haber el mismo id en vigente e historial).

@@ -34,12 +34,14 @@ function fechaLegible(fecha) {
  * @property {number} duracionMs
  */
 
-function crearInforme({ proyecto, inicio }) {
+function crearInforme({ proyecto, inicio, solo = null }) {
   /** @type {Seccion[]} */
   const secciones = [];
   const meta = {
     proyecto,
     inicio: inicio.toISOString(),
+    /** id de la única medición corrida con `--solo`, o null si fue la tanda completa. */
+    solo,
     totalDocumentos: /** @type {number|null} */ (null),
     totalEsperado: /** @type {number|null} */ (null),
     duracionMs: /** @type {number|null} */ (null),
@@ -57,6 +59,7 @@ function crearInforme({ proyecto, inicio }) {
       `- Corrida: ${fechaLegible(inicio)}`,
       `- Proyecto medido: \`${meta.proyecto}\``,
     ];
+    if (meta.solo) lineas.push(`- Corrida parcial: sólo \`${meta.solo}\` (\`--solo\`)`);
     if (meta.totalDocumentos !== null) {
       const contraste =
         meta.totalEsperado === null

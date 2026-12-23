@@ -479,9 +479,16 @@ choferes de demo, que ya tienen IDs de Firestore (ej. `0Uf2a9vefe875nscHT0t`).
 - **No hay colección `vehiculos`.** Los vehículos son el array `vehiculo[]` dentro del
   documento de cada chofer: 118 choferes, **148** vehículos, **129** dominios distintos,
   ningún chofer sin vehículo. **Los proveedores no tienen vehículos:** el campo no existe en
-  ninguno de los 29. La migración crea `vehiculos` explotando ese array, un documento por
-  elemento, sin unicidad global de `dominio` (11 dominios están en más de un chofer, y 1 está
-  dos veces en el mismo chofer).
+  ninguno de los 29. La migración crea `vehiculos` explotando ese array, sin unicidad global
+  de `dominio` (11 dominios están en más de un chofer, y 1 está dos veces en el mismo
+  chofer). **No es "un documento por elemento"** (corregido en la pasada R13 del runbook):
+  el vehículo de un chofer de proveedor pertenece al proveedor (`asignadoA.tipo ===
+  'proveedor'`, invariante de `docs/disenos/no-disponibilidad.md`), y con dueño proveedor
+  un mismo dominio en dos choferes del mismo proveedor es un solo vehículo. Cuántos
+  documentos salen depende de la deduplicación por dueño + dominio, que mide M10-C y decide
+  A18 del runbook. Los ids de los vehículos tienen que ser **derivados** (deterministas
+  desde dueño + dominio), no `doc(vehiculosRef)` al azar como hace hoy
+  `ChoferMigrationService`: el import se repite en cada ensayo.
 - **Cada documento viejo lleva su id numérico al lado de su id de Firestore:** `idChofer` en
   los 118 choferes, `idCliente` en los 65 clientes, `idProveedor` en los 29 proveedores e
   `idLegajo` en los 126 legajos. El mapeo id numérico → id de documento sale de la propia
@@ -500,7 +507,8 @@ choferes de demo, que ya tienen IDs de Firestore (ej. `0Uf2a9vefe875nscHT0t`).
    backup de migración del proyecto.
 2. Armar el mapeo id numérico → id de documento de choferes, proveedores y clientes.
 3. Migrar `choferes` (cada uno conserva su id de documento) y, en la misma pasada, explotar
-   su `vehiculo[]` en documentos de `vehiculos`.
+   su `vehiculo[]` en documentos de `vehiculos`, con dueño proveedor para los choferes de
+   proveedor, deduplicados por dueño + dominio e id derivado (ver arriba; runbook, 4.3).
 4. Migrar `legajos`, resolviendo `idChofer` numérico → id de documento del chofer con el
    mapeo del paso 2. Los 8 huérfanos no resuelven: decidir qué se hace con ellos.
 5. **Las operaciones abiertas dependen en vivo de estos choferes.** El cálculo de sus valores
@@ -508,7 +516,7 @@ choferes de demo, que ya tienen IDs de Firestore (ej. `0Uf2a9vefe875nscHT0t`).
    (también desde el modal, no sólo con el lote), hacer el chequeo de "Restricción — operaciones abiertas al corte con `valoresNuevos` desfasado" →
    "Chequeo del día del corte".
 
-**Fechas de vencimiento (FL4, frente Lazy loading + fechas):** `LegajoMigracionService`
+**Fechas de vencimiento (FL4, frente Lazy loading + fechas):** `LegajoMigrationService`
 convierte una `fechaVto` vieja en milisegundos con `toISOString()`. **En producción no hay
 ninguna en milisegundos:** de las 269 entradas de documentación, 160 son `YYYY-MM-DD` (de
 2024-12-19 a 2040-10-16) y 109 son `null`, todas con `sinVto` verdadero. La herramienta tiene

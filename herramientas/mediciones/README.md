@@ -28,6 +28,33 @@ npm install
 node medir.js --proyecto vantruck-logistics --credencial C:/ruta/fuera/del/repo/clave.json
 ```
 
+### Una sola medición: `--solo <id>`
+
+```
+node medir.js --proyecto vantruck-logistics --credencial C:/ruta/fuera/del/repo/clave.json --solo inventario
+```
+
+Corre sólo la medición con ese `id` (el que exporta su módulo; con un id que no existe, el
+script lista los válidos). **Falla antes de leer** si esa medición lee resultados de otra: hoy
+`formas` (lee el inventario) y `m5-idtarifa-operaciones` (lee las colisiones de M4). Las que
+dependen lo declaran en `dependeDe`.
+
+**La compuerta del vaciado (runbook, 1.1b) se mide con `--solo inventario`.** Sobre una base con
+`Vantruck/datos` vacío el resto de las mediciones puede fallar o dar cifras sin sentido;
+`inventario` no falla. Lo que se lee en su sección: `Colecciones bajo Vantruck/datos: 0`, la
+raíz con sólo `users`, y el conteo de `users`. Que no coincida con el total esperado (96.697, el
+de la Fase 0) y que falte la colección `Vantruck` en la raíz es lo correcto sobre una base
+vaciada. El `role` de cada `/users` no lo mira: se revisa en la consola.
+
+### Sobre qué base tienen sentido
+
+Las mediciones leen **campos del modelo viejo**. Sobre el destino ya migrado no sirven como
+verificación (runbook, 4.14, V1): para eso hace falta un verificador del modelo nuevo.
+
+Sobre una base importada **con el filtro del corte** (las 25 colecciones de RD1, como la base de
+los ensayos), las que leen colecciones que no viajan (`informesOp*`, `infOpLiq*`, `factura*`,
+`logs`…) dan otra cosa que sobre la copia completa. M10 lee sólo colecciones que viajan.
+
 ## Qué emite
 
 En `salida/` (ignorada por git), con la marca de tiempo de la corrida:
@@ -52,6 +79,12 @@ se filtra es `Object.create(null)`, que arma diccionarios sin prototipo y no es 
 
 ## Agregar una medición
 
-Un módulo nuevo en `mediciones/` que exporte `{ id, titulo, medir(ctx) }` y devuelva
-`{ resumenMd, detalleMd, resumenJson, datos? }`, sumado a `MEDICIONES` en `medir.js`.
-`ctx.lectura` es la fachada; `ctx.resultados[id]` trae los `datos` de las anteriores.
+Un módulo nuevo en `mediciones/` que exporte `{ id, titulo, dependeDe?, medir(ctx) }` y
+devuelva `{ resumenMd, detalleMd, resumenJson, datos? }`, sumado a `MEDICIONES` en `medir.js`.
+`ctx.lectura` es la fachada; `ctx.resultados[id]` trae los `datos` de las anteriores. **Si la
+medición lee `ctx.resultados`, declarar esos ids en `dependeDe`:** es lo que hace que `--solo`
+la rechace en vez de correrla con datos vacíos.
+
+Los criterios sobre operaciones que comparten varias mediciones (descarte por `fecha`, viva,
+abierta) están en `lib/operaciones.js`. M3-5 y M7 tienen su copia en línea, anterior a ese
+módulo: es la misma regla.

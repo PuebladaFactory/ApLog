@@ -53,8 +53,8 @@ A14 quedó resuelta (RD7).
 - RD12: proyecto nuevo como destino; cierra A7 y A8;
 - el paso 0 registrado con sus números (Fase 0) y 0.4 corregido;
 - 1.6 con los parámetros del hash ya guardados;
-- 1.1b ➕: vaciar la base del destino antes del import real;
-- la decisión pendiente de dónde se hace el ensayo (Fase 3);
+- 1.1b ➕: vaciar la base del destino antes del import real (el mecanismo cambió en R13);
+- la decisión pendiente de dónde se hace el ensayo (Fase 3; **decidida en R13: RD14**);
 - A15 con los importes (M8) y la regla por defecto.
 
 **Pasada R9 (2026-12-22), limpieza de la deuda que RD12 dejó sin objeto:**
@@ -70,7 +70,7 @@ A14 quedó resuelta (RD7).
 
 **Pasada R12 (2026-12-22), dos correcciones:**
 - RD13: que los pasos manuales dejen entrada depende del rol con que se hacen; pendiente de
-  Nico (A16);
+  Nico (A16; cerrada en R13: se hacen con `dev`);
 - las revertidas de A15 llevan su `cantidadOperaciones` real, no 0 (4.10).
 
 **Pasada R10 (2026-12-22), las decisiones de A15:**
@@ -80,8 +80,25 @@ A14 quedó resuelta (RD7).
 - las 6 revertidas, en las excepciones de "cada documento cierra" (4.10);
 - la pregunta a Vantruck, acotada al par con dos semanas de diferencia (Fase 2).
 
+**Pasada R13 (2026-12-23):**
+- A16 cerrada: los pasos manuales se hacen con `dev`, y RD13 queda sin excepciones. El total de
+  RD13, corregido: 12.389 documentos en 25 colecciones, no 96.697;
+- RD14: el ensayo se hace en `vantruck-logistics`, el mismo destino;
+- 1.1b reescrito como compuerta, con otro mecanismo: `firestore:delete` sobre `Vantruck/datos`,
+  sin recrear la base. Ya no tiene orden respecto de 1.5, 1.7 y 1.9;
+- 3.1: la base de los ensayos es un export fijo de la copia, no de producción;
+- correcciones de población y huecos: los consumidores del mapeo de RD10, el dueño de los
+  vehículos y los ids derivados (4.3, 4.8, 4.9, 4.10), el vehículo contra los choferes actuales
+  (4.8), `periodo` como tramo (4.10 y M-C6; cierra A5), V1, dos referencias colgadas (4.5 y 5.3)
+  y el nombre de `LegajoMigrationService`;
+- A17 a A20, nuevas;
+- "Herramientas por construir" reemplazada por H0 a H8, en orden de dependencia. **Los huecos H1
+  a H3 pasan a llamarse HU1 a HU3**, para no chocar con esos nombres;
+- M10 en `herramientas/mediciones`, escrita y sin correr: las cifras que dependen de ella dicen
+  "pendiente de M10-x" o "lo mide M10-x".
+
 Hasta R7, ninguna pasada cambió la estructura, el orden de los pasos ni los irreversibles. R8
-agregó un paso, 1.1b, y R9 otro, 5.1b, sin mover los demás.
+agregó un paso, 1.1b, y R9 otro, 5.1b, sin mover los demás. R13 no agregó ni movió ninguno.
 
 ---
 
@@ -104,7 +121,7 @@ Marcas:
 - ⛔ **IRREVERSIBLE**: no tiene vuelta atrás por ningún camino.
 - 🟧 **IRREVERSIBLE EN EL LUGAR**: dentro del proyecto destino no se puede deshacer. La única
   vuelta es resetear el destino y rehacer la pasada desde el paso 4.2. Antes del switch eso
-  sigue siendo posible: el costo es el tiempo. **"Resetear el destino" es 1.1b (vaciar la base)
+  sigue siendo posible: el costo es el tiempo. **"Resetear el destino" es 1.1b (vaciar `Vantruck/datos`)
   y después 4.2**, nunca reimportar encima: el import no borra (RD12).
 - 🟥 **SIN DECIDIR / SIN HERRAMIENTA**: el paso hace falta, pero hoy no hay decisión o no hay
   código que lo haga. Bloquea el ensayo hasta resolverse.
@@ -123,7 +140,7 @@ Marcas:
 | **Fase 1** | **Infraestructura del destino** (reversible: se borra el proyecto) | | | |
 | 1.0 | Capturar el mapeo uid → rol de los 5 `/users` de producción | Nico | minutos | — |
 | 1.1 ➕ | Crear el proyecto destino — **hecho en el paso 0** (RD12) | Nico, consola | — | borrar el proyecto |
-| 1.1b ➕ | Vaciar la base del destino antes del import real | Nico, consola | sin medir | — (no hay qué conservar) |
+| 1.1b ➕ | Vaciar `Vantruck/datos` del destino antes de cada import (**compuerta**) | Nico, comando | sin medir | — (no hay qué conservar) |
 | 1.2 ➕ | Configuración de la app para el destino | código | sin medir | revertir el commit |
 | 1.3 | Cloud Functions (6) en `southamerica-east1` | deploy | sin medir | borrar funciones |
 | 1.4 | Bucket de Storage, CORS, `storage.rules` | Nico + deploy | sin medir | sí |
@@ -152,7 +169,7 @@ Marcas:
 | 4.11 | Recálculo de `resumenesOp` y de comisiones | `/migracion` | **sin medir** (C6) | sí, idempotente |
 | 4.12 | Proveedores y comprobantes externos pendientes | Nico, app nueva | sin medir | sí (UI) |
 | 4.13 🟧 | Apertura de saldos | `/migracion` 🟥 | sin medir | sólo reset |
-| 4.14 | Verificaciones | Nico + mediciones | sin medir | — |
+| 4.14 | Verificaciones | Nico + verificador (H8) | sin medir | — |
 | 4.15 ⛔ | Switch | usuario | — | **punto de no retorno** |
 | **Fase 5** | **Después del corte** | | | |
 | 5.1 | Reemplazo de rama `refactor` → `main` | git | minutos | sí, con tag |
@@ -172,7 +189,7 @@ operación ambigua pasó a la verificación V13 de 4.14). En R8 entró el 1.1b y
 
 ## Decisiones del runbook (RD)
 
-Tomadas por Nico: RD1 a RD6 en R2, RD7 y RD8 en R3, RD9 y RD10 en R4, RD11 en R7, RD12 en R8 y RD13 en R11.
+Tomadas por Nico: RD1 a RD6 en R2, RD7 y RD8 en R3, RD9 y RD10 en R4, RD11 en R7, RD12 en R8, RD13 en R11 (sin excepciones desde R13) y RD14 en R13.
 Cada una dice qué paso cambia.
 
 **Convención de nombres (R4):**
@@ -288,68 +305,84 @@ Cada una dice qué paso cambia.
   **La consecuencia operativa de la razón 1 vale también dentro del destino:** un import nuevo
   sobre la copia vieja no borra lo que producción borró en el medio. Por eso existe 1.1b.
   Cambia la Fase 0 (registrada), 1.1 (hecho), 1.1b (nuevo) y la Fase 3. Cierra A7 y A8.
-- **RD13 (R11) — La migración no escribe en `registroLog`.** Ninguna escritura de las
-  herramientas de migración deja entrada: ni las reconstrucciones, ni los recálculos, ni las 6
-  reversiones de A15. Es una regla general, no una decisión sobre esas 6.
+- **RD13 (R11; sin excepciones desde R13) — La migración no escribe en `registroLog`.** Ninguna
+  escritura de la migración deja entrada: ni las reconstrucciones, ni los recálculos, ni las 6
+  reversiones de A15, ni los pasos manuales. Es una regla general, no una decisión sobre esas 6.
   - **Por qué:** `registroLog` registra gestos de usuario. La migración no es un gesto: es una
-    carga inicial de 96.697 documentos. Dejar 6 entradas por las reversiones y ninguna por las
-    9.259 operaciones sería arbitrario. Loguear todo convertiría el registro en ruido desde el
-    primer día.
+    carga inicial, la de los **12.389 documentos en 25 colecciones** que viajan (RD1) y lo que se
+    reconstruye a partir de ellos. Dejar 6 entradas por las reversiones y ninguna por las 9.259
+    operaciones sería arbitrario. Loguear todo convertiría el registro en ruido desde el primer
+    día. **Corregido en R13:** decía "una carga inicial de 96.697 documentos", que es el total de
+    la base, no lo que viaja.
   - **La trazabilidad va en el documento.** Lo que la migración decide queda en el propio dato,
     como `reversion.motivo` y `reversion.usuario` = `sistema:migracion-vantruck` en las
     revertidas de A15. Viaja con el documento, y eso es mejor que una entrada de log que se
     filtra por fecha y se pierde.
-  - **Lo que la regla no cubre:** los pasos que se hacen con los gestos de la app como usuario
-    (los catálogos de 4.4, las tarifas por forms de 4.7, los proveedores y comprobantes externos
-    de 4.12) pasan por el código normal de la app, y **si dejan entrada depende del rol con que
-    se hacen** (corregido en R12: decía que loguean siempre). `LogRegistroService` excluye al
-    rol `dev` (CLAUDE.md, Convenciones):
-    - **Con `dev`:** no dejan ninguna entrada. La carga manual no queda registrada en ningún
-      lado. El rastro de qué se cargó a mano y cuándo existe sólo en este runbook y en la
-      bitácora de la corrida.
-    - **Con `admin`:** quedan registradas, y `registroLog` arranca el primer día con una
-      **ráfaga** de altas: decenas o cientos, según cuántas tarifas, categorías y proveedores
-      externos se carguen, todas del mismo usuario y del mismo día. No es un problema, pero
-      **tiene que estar esperada, no descubierta.** Quien abra el Registro de actividad la
-      primera semana va a ver cientos de altas de un solo usuario, y puede leerlo como que algo
-      se ejecutó solo.
+  - **Los pasos manuales se hacen con `dev` (A16, cerrada en R13).** 4.4, 4.7 y 4.12 pasan por
+    los gestos de la app, y `LogRegistroService` excluye al rol `dev` (CLAUDE.md, Convenciones):
+    no dejan ninguna entrada. **Por qué `dev`:** registrar unas noventa versiones de tarifa y no
+    las 9.259 operaciones, las 2.158 liquidaciones ni los InformeOp sería arbitrario, que es el
+    fundamento de esta misma regla. **El registro de cómo se migró es este runbook**, con la
+    bitácora de la corrida. (Hasta R12 había una viñeta para el caso de hacerlos con `admin`,
+    con la ráfaga de altas que dejaría: ya no aplica.)
 
-    **Pendiente de Nico (A16):** con qué rol se hacen esos pasos.
-
-    Lo que se escribe por consola (los `/users` de 1.7) no deja entrada en ningún caso.
+    Lo que se escribe por consola (los `/users` de 1.7) tampoco deja entrada.
 
   Hoy las herramientas de `servicios/desarrollo/` que se usan en la migración
   (`RecalculoResumenesService`, `RecalculoComisionesService`,
   `NormalizacionFechaNacService`) no inyectan `LogRegistroService`. Las que se construyan tienen
   que seguir igual.
+- **RD14 (R13) — El ensayo se hace en `vantruck-logistics`.** El mismo proyecto que la corrida
+  real: no hay proyecto descartable.
+  - **Por qué:** cada proyecto nuevo con Blaze exigió un pago anticipado de 50 dólares (tres de
+    tres). Un proyecto aparte no compra nada que el vaciado no dé.
+  - **Cómo:** el destino se vacía (1.1b) y se reimporta la base de los ensayos (3.1) tantas veces
+    como haga falta.
+  - **Lo que obliga:** después del último ensayo, el destino tiene datos de ensayo adentro. El
+    vaciado de la corrida real deja de ser un trámite y pasa a ser compuerta (1.1b).
+
+  Cambia 1.1b, 3.1 y la Fase 3. Cierra la decisión pendiente de R8.
 
 ---
 
 ## Herramientas por construir
 
-Ésta es la estimación del trabajo de herramental. Ninguna herramienta de la Fase 4 existe lista
-para usar.
+Ésta es la estimación del trabajo de herramental, **en el orden en que se construye** (R13).
+Ninguna herramienta de la Fase 4 existe lista para usar. "Depende de" nombra otra herramienta, un
+paso o una pregunta abierta.
 
-| Paso | Herramienta | Estado |
-|---|---|---|
-| 4.3 | Entidades, vehículos explotados, `tarifasHabilitadas` y el mapeo único de ids legados (sub-paso 0, RD10), que consumen 4.5, 4.6, 4.7, 4.8 y 4.10 | **A reescribir.** `ChoferMigrationService`, `ClienteMigrationService` y `ProveedorMigrationService` (`servicios/migracion/`) se escribieron para demo: tienen nombres de backup fijos con fecha y cruzan entidades **por CUIT**. Las mediciones muestran que el CUIT no es único: **2 valores repetidos entre 4 choferes y 19 CUIT que son chofer y proveedor a la vez** (M2-7). El cruce real es por el id numérico viejo (`idChofer`, `idCliente`, `idProveedor`), que está en el propio documento (M-C1) |
-| 4.5 | Legajos | `LegajoMigracionService` existe. **A revisar:** asume `fechaVto` en milisegundos y en la copia son texto (M-C2). El cruce es por `idChofer` numérico, no por CUIT |
-| 4.6 | `noOperativo` → `noDisponibilidades` | No existe |
-| 4.7 | Eventuales → `registrosOpEventuales` | `TarifaMigrationService` existe. Necesita la corrección del parseo de `fecha` (D7 del frente Lazy loading + fechas) y depende de los backups de demo con fecha fija |
-| 4.7 | Planilla de cargas de la General fusionada, las Especiales y las Personalizadas | No existe. `volcarHistorialGeneral` vuelca los tres lados de la General ordenados por fecha: sirve de insumo |
-| 4.8 + 4.8b | Operaciones (estado, numeración, vehículo, `tarifaAplicada*`, proveedor) y, en la misma pasada, los tableros | No existe. `OperacionMigrationService` sólo tiene limpiezas de demo |
-| 4.9 + 4.10 | InformeOp e `informesLiq`, con ids pre-generados de los dos lados (C9) | No existe |
-| 4.13 | Apertura de saldos | No existe, y depende de A2 |
-| 4.11 | Recálculo de resúmenes y de comisiones | **Existen y sirven** en cualquier proyecto (rol dev y el id del proyecto escrito) |
-| 4.5 (ficha) | Fecha de nacimiento de choferes | Existe. Probablemente no tenga nada que normalizar (M-C3) |
+**Nombres (R13):** H0 a H8 son estas herramientas. Los huecos que hasta R12 se llamaban H1 a H3
+pasaron a llamarse HU1 a HU3 ("Contradicciones y huecos").
+
+| # | Herramienta | Paso | Depende de | Lo que existe, y por qué no sirve |
+|---|---|---|---|---|
+| H0 | Base común: guardas (proyecto y rol), foto de origen, el mapeo de ids legados (RD10) y el modo simular / ejecutar | todos | — | Nada común. Cada servicio de `servicios/migracion/` trae su backup con nombre fijo y arma su propio mapeo (`ChoferMigrationService` un `mapaIds`; `ProveedorMigrationService` cruza por CUIT): es lo que RD10 prohíbe repetir |
+| H1 | Entidades, vehículos, vendedores y `tarifasHabilitadas` | 4.3 | H0 | **A reescribir.** `ChoferMigrationService`, `ClienteMigrationService` y `ProveedorMigrationService` se escribieron para demo: tienen nombres de backup fijos con fecha y cruzan entidades **por CUIT**, que no es único: **2 valores repetidos entre 4 choferes y 19 CUIT que son chofer y proveedor a la vez** (M2-7). El cruce real es por el id numérico viejo, que está en el propio documento (M-C1). Además, `ChoferMigrationService` crea los vehículos con id aleatorio y bajo el chofer aunque sea de proveedor (4.3, punto 4). La "Fecha de nacimiento de choferes" (4.3, punto 6) existe y probablemente no tenga nada que normalizar (M-C3) |
+| H2 | Legajos | 4.5 | H1, 4.4, A4 | `LegajoMigrationService` existe. **A revisar:** asume `fechaVto` en milisegundos y en la copia son texto (M-C2). El cruce es por `idChofer` numérico, no por CUIT |
+| H3 | `noOperativo` → `noDisponibilidades` | 4.6 | H1, C18 | No existe |
+| H4 | Tarifas: la General fusionada, las Especiales y las Personalizadas | 4.7 | H1, A17 | No existe. `TarifaMigrationService.volcarHistorialGeneral` vuelca los tres lados de la General ordenados por fecha: sirve de insumo de la lista fusionada |
+| H5 | Operaciones, tableros, `registrosOpEventuales` y el numerador `OPER` | 4.8, 4.8b | H1, H4, A12 | No existe. `OperacionMigrationService` sólo tiene limpiezas de demo. **El numerador `OPER` no existe en producción** (M2-8: sólo `LQCH`, `LQCL` y `LQPR`): H5 lo crea. **Las eventuales van acá y no en H4** porque su `idOperacion` se resuelve con el mapeo de operaciones. Hoy las migra `TarifaMigrationService`, que necesita la corrección del parseo de `fecha` (D7 del frente Lazy loading + fechas) y depende de los backups de demo con fecha fija |
+| H6 | InformeOp e `informesLiq`, en una sola herramienta | 4.9, 4.10 | H5, el Excel del usuario | No existe. Una sola herramienta resuelve C9: los ids de los dos lados salen de la misma pasada |
+| H7 | Apertura de saldos | 4.13 | H6, A2 | No existe |
+| H8 | Verificador del modelo nuevo | 4.14 | crece con cada herramienta | No existe. `herramientas/mediciones` lee campos del modelo viejo y no sirve sobre el destino migrado (V1) |
+
+**Lo que ya sirve:** el Recálculo de resúmenes y el de comisiones (4.11), en cualquier proyecto
+(rol `dev` y el id del proyecto escrito).
+
+**Dónde se prueba cada una.** Demo no tiene datos del modelo viejo, y sus colecciones se llaman
+igual que las que se migran (`choferes`, `operaciones`…): correr ahí H1 a H6 no prueba nada y
+puede pisar los datos de demo. En demo se prueban sólo las guardas, la pantalla y la simulación,
+más H7 y H8, que trabajan sobre el modelo nuevo. **La lógica va con specs sobre datos
+sintéticos**, y después contra la copia, en el ensayo.
 
 ---
 
 ## Fase 0 — Preparación. HECHA
 
-Está hecha. Se documenta porque **0.5, 0.6 y 0.7 se repiten en cada pasada**: en cada ensayo y
-en el corte. **Y antes de cada 0.6 que se repita sobre una base con datos va 1.1b:** el import no
-borra.
+Está hecha. Se documenta porque **0.5, 0.6 y 0.7 se repiten**: 0.6 en cada pasada; 0.5 y 0.7 en
+el corte (4.2) y, si se confirma la propuesta de 3.1, antes del último ensayo. **Desde R13 los
+demás ensayos no exportan producción:** importan la base fija de 3.1. **Y antes de cada import va
+1.1b:** el import no borra.
 
 **Ejecutada y verificada el 2026-12-21.** Los números son la línea de base de todo lo que sigue.
 
@@ -385,11 +418,13 @@ borra.
   **`god` es el `dev` del modelo nuevo**, y `demo` existe en un solo usuario (1.0).
 
 **Lo que hay hoy en el destino es la foto del 2026-12-21 a las 22:15**, de la base entera
-(`logs` y `users` incluidos). No sirve para el corte: 1.1b la borra antes del import real.
+(`logs` y `users` incluidos). **De ella sale la base de los ensayos** (3.1), exportada antes del
+primer vaciado. No sirve para el corte: 1.1b la borra.
 
-**Al repetir 0.5 en el ensayo y en el corte, el export lleva `--collection-ids` (RD1).** El export
-de la Fase 0 fue de la base entera, con `logs` y `users` adentro. Desde R2, cada export lista
-las 25 colecciones que viajan, y el import trae todo lo que el export contenga.
+**Todo export posterior lleva `--collection-ids` (RD1):** el de la base de los ensayos (3.1,
+desde la copia) y el del corte (4.2, desde producción). El export de la Fase 0 fue de la base
+entera, con `logs` y `users` adentro. Desde R2, cada export lista las 25 colecciones que viajan, y
+el import trae todo lo que el export contenga.
 
 **Lo que viaja: 25 colecciones, 12.389 documentos** (suma de los conteos del inventario A1 de la
 copia del 2026-12-21):
@@ -467,49 +502,84 @@ queda bloqueado (CLAUDE.md, "Cloud Functions", orden de deploy obligatorio).
 - **Vuelta atrás:** borrar el proyecto. **La ubicación de Firestore no se cambia nunca.**
 - **Verificación:** el proyecto aparece en la consola en Blaze, con Firestore en
   `southamerica-east1`.
-- **Detalle:** no hay checklist. Ver H1.
+- **Detalle:** no hay checklist. Ver HU1.
 
-### 1.1b ➕ Vaciar la base del destino antes del import real
+### 1.1b ➕ Vaciar `Vantruck/datos` del destino antes de cada import
 
-- **Qué:** dejar la base `(default)` de `vantruck-logistics` en **0 documentos** antes del
-  import del corte (4.2). **Por qué:** el import no borra (RD12, razón 1). Lo que hay hoy es la
-  foto del 2026-12-21 a las 22:15. Entre esa foto y el corte, en producción se van a crear,
-  editar **y borrar** documentos. Un import nuevo sobre la foto vieja pisa los documentos que
-  coinciden por id, pero **deja vivo todo lo que producción borró en el medio**. El destino
-  quedaría con documentos que producción ya no tiene, y nada lo avisaría: los conteos cerrarían
-  por arriba del número real.
-- **Cómo:** borrar la base `(default)` y volver a crearla con los mismos parámetros de RD12
-  (edición Standard, `(default)`, `southamerica-east1`, modo producción). Es la forma más
-  verificable: una base recién creada está vacía por construcción.
-- **Lo que se pierde con la base y hay que rehacer:**
-  - **PITR y el backup diario programado**: volver a habilitarlos;
-  - lo que la Fase 1 haya escrito o desplegado en la base: los índices (1.5), los `/users` con
-    su `role` (1.7) y las reglas (1.9). Si alguno se hizo antes del vaciado, se repite después,
-    y con él 1.8. Si los índices y las reglas sobreviven a recrear la base es una de las
-    preguntas que esta corrida contesta (Fase 3, "Cómo se vuelve el destino a cero").
-- **No se pierde:** Auth, las funciones, Storage, Hosting, el bucket de exports y su permiso
-  (0.3, 0.4). No viven en la base.
-- **Cuándo:**
-  - **después del último ensayo que use este proyecto** (decisión pendiente, Fase 3);
-  - **antes de 1.5, 1.7 y 1.9**, o se repiten;
-  - **antes de 4.2.**
+- **Qué:** dejar **0 documentos bajo `Vantruck/datos`** de `vantruck-logistics` antes de cada
+  import: antes del primer ensayo, entre ensayos y antes del import del corte (4.2). `/users` no
+  se toca. **Reescrito en R13:** hasta R12 el mecanismo era borrar la base y recrearla.
+- **Por qué:** el import no borra (RD12, razón 1). Un import nuevo pisa los documentos que
+  coinciden por id, pero **deja vivo todo lo demás**: lo que producción borró entre la foto vieja
+  y el corte, y todo lo que creó el ensayo (`vehiculos`, `tarifas`, `informesOp`, `informesLiq`,
+  `movimientosFin`…). Los conteos cerrarían por arriba del número real, y nada lo avisaría.
 
-  Si el ensayo corre en `vantruck-logistics`, el vaciado se hace dos veces: antes del ensayo y
-  después.
-- **Depende de:** 1.1. **Lo necesitan:** 4.2, y 1.5, 1.7 y 1.9 según el orden de arriba.
-- **Ejecuta:** Nico, en la consola de Google Cloud.
-- **Dura:** sin medir. La primera vez se mide también si el id `(default)` queda disponible
-  enseguida para recrearla.
-- **Vuelta atrás:** no hay qué conservar. La foto vieja también está en el bucket de exports y
-  en `pf-logistics`.
-- **Verificación:**
-  - inmediatamente después del vaciado, **0 colecciones y 0 documentos**: el inventario de las
-    mediciones (`herramientas/mediciones/`) contra el destino no encuentra ninguna colección;
-  - PITR y el backup diario, otra vez habilitados;
-  - antes del import de 4.2, la base tiene sólo los 5 `/users` de 1.7;
-  - después del import, el conteo coincide con el del export, como coincidió en la Fase 0
-    (verificación de 4.2).
-- **Detalle:** RD12.
+> **⚠ COMPUERTA CRÍTICA.** El ensayo se hace en este mismo proyecto (RD14), así que **después del
+> último ensayo el destino tiene datos de ensayo adentro.** Si el vaciado de la corrida real se
+> saltea o falla a medias, la migración corre encima de esa basura y **nada lo avisa**: las
+> herramientas escriben, las cifras se parecen y 4.14 puede no verlo. **La verificación previa al
+> import (abajo) es lo único que separa una corrida limpia de una contaminada. No se importa sin
+> ella.**
+
+- **Cómo:**
+
+  ```
+  firebase firestore:delete Vantruck/datos --recursive --project vantruck-logistics
+  ```
+
+  - Borra el documento `Vantruck/datos` y todas sus subcolecciones, a cualquier profundidad.
+  - **Sin barra inicial en la ruta:** Git Bash convierte `/Vantruck/datos` en una ruta de
+    Windows antes de que la CLI la vea.
+  - **Flags confirmados en R13** contra `firebase firestore:delete --help` de la CLI instalada,
+    **la 14.10.1**: `-r, --recursive`, `--shallow`, `--all-collections`, `-f, --force` y
+    `--database <databaseId>` (sin él, `(default)`). Son los que la spec de R13 citaba de la
+    16.0.1, que no está instalada. Si la CLI se actualiza antes del corte, confirmarlos de nuevo.
+  - El pedido de confirmación muestra el proyecto. En la 14.10.1 dice: "You are about to delete
+    the document at `Vantruck/datos` and all of its subcollections for
+    `projects/vantruck-logistics/databases/(default)/documents`" (leído del código de la CLI).
+    **Hay que leer el proyecto ahí antes de aceptar.**
+  - La primera vez borra unos 96.692 documentos (derivado: la foto de la Fase 0 menos los 5 de
+    `/users`), más de la mitad de ellos de `logs`. Desde la segunda, lo que haya dejado la pasada
+    anterior.
+
+> **⚠ ESTE COMANDO PUEDE BORRAR PRODUCCIÓN.** Hasta 5.1b, el alias `vantruck` de `.firebaserc`
+> **es `pf-logistics`.** El mismo comando con `--project vantruck`, o sin `--project` con ese
+> alias activo (`firebase use`), borra `Vantruck/datos` de producción. **La guarda del deploy
+> (1.2) no lo cubre:** corre sólo en `predeploy:vantruck`. Sin excepciones:
+> - **siempre el id literal `vantruck-logistics`**, nunca un alias;
+> - **nunca `--force` ni `-f`:** salta la confirmación, que es la única pantalla que muestra el
+>   proyecto.
+
+- **Por qué no `--all-collections`:** borra también `/users`, que está fuera de
+  `Vantruck/datos`. Sin esos documentos nadie entra a la app (el login termina en `/limbo`), y
+  habría que rehacer 1.7 en cada pasada. Con la ruta, `/users` sobrevive. Los claims viven en
+  Auth: `syncRoleClaim` no los toca cuando se borra un documento (verificado en R13:
+  `functions/src/syncRoleClaim.ts` sale sin hacer nada si el documento ya no existe).
+- **Lo que el vaciado no toca:** PITR, el backup diario programado, los índices (1.5) y las
+  reglas (1.9), que son de la base y no de sus documentos; tampoco Auth, las funciones, Storage,
+  Hosting, el bucket de exports ni su permiso (0.3, 0.4). **Por eso 1.1b no tiene orden respecto
+  de 1.5, 1.7 y 1.9** (R13). Con el mecanismo anterior, recrear la base, había que ir antes de
+  ellos o repetirlos.
+- **Si falla a medias:** se vuelve a correr el mismo comando. Borra lo que haya quedado.
+- **Respaldo, si el comando no sirve:** borrar la base `(default)` y recrearla con los parámetros
+  de RD12 (edición Standard, `(default)`, `southamerica-east1`, modo producción). Obliga a rehacer
+  PITR y el backup diario, los índices (1.5), las reglas (1.9) y los `/users` (1.7), y con ellos
+  1.8. Sin medir si el id `(default)` queda disponible enseguida para recrearla.
+- **Depende de:** 1.1. **Lo necesitan:** 3.1, 3.5 y 4.2.
+- **Ejecuta:** Nico, un comando.
+- **Dura:** sin medir. La primera corrida lo mide (Fase 3, "Cómo se vuelve el destino a cero").
+- **Vuelta atrás:** no hay qué conservar. La base de los ensayos queda en el bucket (3.1); la foto
+  de producción, en el bucket y en `pf-logistics`.
+- **Verificación, antes de cada import (la compuerta):**
+  - `node medir.js … --solo inventario` contra `vantruck-logistics`
+    (`herramientas/mediciones/README.md`): **0 colecciones y 0 documentos bajo `Vantruck/datos`**,
+    y la raíz con sólo `users`;
+  - **`/users` con exactamente los 5 documentos, cada uno con su `role` válido.** El inventario
+    los cuenta, pero no mira el `role`: eso se revisa en la consola. **La primera vez, antes de
+    1.7, `/users` tiene todavía los 5 del formato viejo** (el mapa de booleanos): es lo esperado,
+    1.7 los reescribe;
+  - después del import, el conteo coincide con el del export (verificación de 3.1 y de 4.2).
+- **Detalle:** RD12 y RD14.
 
 ### 1.2 ➕ Configuración de la app para el destino
 
@@ -680,7 +750,7 @@ queda bloqueado (CLAUDE.md, "Cloud Functions", orden de deploy obligatorio).
   - el `dev` ve `/migracion`;
   - un archivo de legajo sube y baja (verifica 1.4);
   - las pantallas abren vacías sin errores de consola.
-- **Detalle:** no hay checklist. Ver H1.
+- **Detalle:** no hay checklist. Ver HU1.
 
 ---
 
@@ -688,7 +758,8 @@ queda bloqueado (CLAUDE.md, "Cloud Functions", orden de deploy obligatorio).
 
 La hace **Nico, desde la app de producción, como usuario**. Va **antes de la copia final** del
 corte (4.2). Si se hace después, hay que rehacerla en el destino. Las cifras son de la copia del
-2026-12-21: hay que repetir la medición sobre la copia fresca del ensayo para ver si cambiaron.
+2026-12-21: hay que repetir la medición sobre una copia fresca (la del último ensayo, si se confirma la propuesta
+de 3.1, o la del corte) para ver si cambiaron.
 
 **Vuelta atrás de toda la fase:** editar de vuelta desde la app. **Toca producción:** cada cambio
 queda en el log viejo de `pf-logistics`. **Sin verificar:** que la app de `main` permita hacer
@@ -747,17 +818,17 @@ todos:
 
 ## Fase 3 — El ensayo
 
-**Qué es:** la Fase 4 entera, pasos 4.2 a 4.14, corrida sobre una copia fresca, con las
-herramientas ya construidas. Se anotan las diferencias y se mide cuánto dura cada paso de verdad.
-Sin switch.
+**Qué es:** la Fase 4 entera, pasos 4.2 a 4.14, corrida sobre la base de los ensayos (3.1), en el
+mismo destino (RD14), con las herramientas ya construidas. Se anotan las diferencias y se mide
+cuánto dura cada paso de verdad. Sin switch.
 
 | Paso | Qué |
 |---|---|
-| 3.1 | Copia fresca: vaciar la base del destino del ensayo (1.1b) y repetir 0.5 y 0.6 (y 0.7) contra ella |
+| 3.1 | La base de los ensayos: exportarla una vez desde la copia; en cada pasada, vaciar `Vantruck/datos` (1.1b) e importarla (detalle abajo) |
 | 3.2 | Correr 4.3 a 4.14 en orden, con las herramientas de `/migracion` |
 | 3.3 | Anotar el tiempo real de cada paso: llena la columna "Dura" de este runbook |
 | 3.4 | Anotar cada diferencia: lo que la herramienta no hizo, lo que hubo que hacer a mano, lo que la verificación no dio. Cada una se convierte en un cambio de herramienta o en una entrada de este runbook |
-| 3.5 | Volver el destino a cero para la pasada siguiente (pregunta abierta, abajo) |
+| 3.5 | Volver el destino a cero para la pasada siguiente: 1.1b ("Cómo se vuelve el destino a cero", abajo) |
 
 - **Ejecuta:** Nico y las herramientas.
 - **Dura:** sin medir. Es justamente lo que mide.
@@ -771,6 +842,30 @@ Sin switch.
 
   **Propuesta de criterio para pasar al corte**, a confirmar por Nico: una pasada completa sin
   intervención manual no prevista y con todas las verificaciones de 4.14 en verde.
+
+### 3.1 — La base de los ensayos sale de la copia, no de producción (R13)
+
+- **Qué:** antes del primer vaciado, Nico exporta desde `vantruck-logistics` las 25 colecciones
+  de RD1 (la lista de la Fase 0) a una ruta fija del bucket:
+
+  ```
+  gcloud firestore export gs://vantruck-logistics-firestore-backups/<ruta fija> --collection-ids=<las 25> --project vantruck-logistics
+  ```
+
+  Cada ensayo vacía el destino (1.1b) e importa **ese** export.
+- **A favor:**
+  - no se lee producción en cada pasada;
+  - los datos son los mismos que midieron A1 a A3 y M2 a M10, así que **las cifras esperadas de
+    este runbook valen exactas** en cada ensayo.
+- **Costo:** los ensayos corren sobre los datos del 2026-12-21, y el corte sobre los del día del
+  corte. **Propuesta, a confirmar por Nico:** el último ensayo antes del corte va con una copia
+  fresca (un export de `pf-logistics` con el filtro de RD1), y sus cifras esperadas se vuelven a
+  medir con `herramientas/mediciones` sobre el destino recién importado, antes de 4.3.
+- **Verificación del primer export:** **12.389 documentos** (la suma de las 25 colecciones en el
+  A1 del 2026-12-21). Cada import de ensayo, el mismo número.
+- **Sobre esta base,** las mediciones que leen colecciones que no viajan (`informesOp*`,
+  `infOpLiq*`, `factura*`…) dan otra cosa que sobre la copia completa
+  (`herramientas/mediciones/README.md`). M10 lee sólo colecciones que viajan.
 
 ### Rarezas conocidas que el ensayo va a encontrar
 
@@ -790,32 +885,34 @@ Ya están medidas. Ninguna aborta la migración, y cada una dice qué se hace cu
 - **6 operaciones del lado chofer que apuntan a una versión de tarifa de otra entidad** (M5-1;
   4.8, punto 6).
 
-### Decisión pendiente de Nico: dónde se hace el ensayo
+### Dónde se hace el ensayo: en `vantruck-logistics` (RD14, decidido en R13)
 
-| Opción | A favor | Costo |
-|---|---|---|
-| **En `vantruck-logistics`** | Menos piezas. El vaciado (1.1b) queda ensayado antes de la corrida real. | El ensayo deja sus documentos nuevos en el proyecto destino (`vehiculos`, `tarifas`, `informesLiq`, `movimientosFin`…), y 1.1b se hace dos veces: antes del ensayo y después. |
-| **En un proyecto descartable** | El destino queda intacto hasta el corte. | Un proyecto más, con su Fase 1, y un export y un import más. El vaciado del destino se hace por primera vez en el corte. |
+Era una decisión pendiente desde R8, entre el destino y un proyecto descartable. **Cada proyecto
+nuevo con Blaze exigió un pago anticipado de 50 dólares (tres de tres)**, y un proyecto aparte no
+compra nada que el vaciado no dé. El destino se vacía (1.1b) y se reimporta la base (3.1) tantas
+veces como haga falta. **Lo que obliga:** el vaciado de la corrida real pasa a ser compuerta
+(1.1b), porque después del último ensayo el destino tiene datos de ensayo adentro.
 
-**En las dos, el vaciado de 1.1b antes del import real es obligatorio:** la foto actual va a
-estar vieja igual.
+### Cómo se vuelve el destino a cero
 
-### Pregunta que el ensayo tiene que contestar: cómo se vuelve el destino a cero
+**Con 1.1b (R13):**
 
-De la respuesta depende cuántos ensayos son prácticos. **Desde R8, el destino se vacía con la
-opción 1 (1.1b).** Lo que queda abierto es lo que esa opción tiene que medir la primera vez que
-se corra. Las opciones:
+```
+firebase firestore:delete Vantruck/datos --recursive --project vantruck-logistics
+```
 
-1. **Borrar la base y recrearla** en el mismo proyecto. **Es la elegida para 1.1b.** Conserva
-   funciones, Auth y Storage. Pierde PITR y el backup programado, que hay que volver a habilitar.
-   Hay que medir:
-   - cuánto tarda el borrado;
-   - si el id de la base queda disponible enseguida;
-   - si los índices y las reglas sobreviven al recrear la base.
-2. **Una base nombrada aparte por pasada** en el mismo proyecto. Esto es sin verificar: hay que
-   confirmar que la app, las reglas, los índices y las funciones (`syncRoleClaim` escucha
-   `users/{uid}` en la base por defecto) funcionan contra una base que no es `(default)`.
-3. **Un proyecto nuevo cada vez.** Repite la Fase 1 entera en cada pasada.
+Borra los documentos y deja la base: PITR, el backup programado, los índices, las reglas y
+`/users` siguen. Las advertencias (el alias `vantruck`, nunca `--force`) están en 1.1b. La primera
+corrida mide:
+- cuánto tarda (la primera vez son unos 96.692 documentos; desde la segunda, lo que dejó el
+  ensayo);
+- que después del vaciado `/users` siga con sus 5 documentos y la app deje entrar.
+
+**Respaldo:** borrar la base y recrearla, con todo lo que obliga a rehacer (1.1b).
+
+**Descartadas en R13:** una base nombrada aparte por pasada (sin verificar que la app, las
+reglas, los índices y `syncRoleClaim` funcionen contra una base que no es `(default)`) y un
+proyecto nuevo por pasada (repite la Fase 1 entera y el pago anticipado de RD14).
 
 **Lo que no sirve:** volver a importar encima. Un import de Firestore pisa los documentos con el
 mismo id, pero **no borra los demás**. Todo lo que creó la pasada anterior (`vehiculos`,
@@ -849,7 +946,7 @@ puede.
   viajan (lista y motivos en la Fase 0). Después, el import al destino de todo lo que el export
   contenga. El filtro va en el export, no en el import (RD1): `logs` y `users` nunca salen de
   producción.
-- **Depende de:** 4.1 y la Fase 1 completa, incluidos 1.0 y **1.1b (la base vaciada)**. **Lo
+- **Depende de:** 4.1 y la Fase 1 completa, incluidos 1.0 y **1.1b (`Vantruck/datos` vaciado, con la compuerta en verde)**. **Lo
   necesitan:** todos los pasos siguientes.
 - **Ejecuta:** un comando (`gcloud firestore export --collection-ids=…` / `import`), Nico.
 - **Dura:** sin medir con el filtro. Con la base entera: export **9 s** e import **~8 min**.
@@ -861,7 +958,9 @@ puede.
   - **12.389 documentos en 25 colecciones** sobre la copia del 2026-12-21. Sobre la copia
     fresca, la suma de esas 25 en su A1. **El total de 96.697 ya no vale.**
   - conteo por colección igual al A1 de la copia fresca;
-  - **0** documentos en `users`, `logs` y `papelera` del destino;
+  - **0** documentos en `logs` y `papelera` del destino, y ninguno de `users` traído por el
+    import (**corregido en R13:** decía "0 documentos en `users`", que contradecía el renglón
+    siguiente);
   - `/users` sigue con los 5 documentos de 1.7 y su `role`.
 - **Detalle:** la spec del runbook y RD1.
 
@@ -872,28 +971,32 @@ puede.
     nuevo;
   - `migrarTarifasHabilitadas` después;
   - las asignaciones de vendedores pasadas a `Cliente.comisionesVenta`.
-- **Depende de:** 4.2. **Lo necesitan:** 4.5, 4.6, 4.7, 4.8 y 4.12 (comprobantes con vehículo).
+- **Depende de:** 4.2. **Lo necesitan:** 4.5, 4.6, 4.7, 4.8, 4.10 (el mapeo, RD10) y 4.12
+  (comprobantes con vehículo).
 - **Ejecuta:** herramienta de `/migracion`. Los servicios de `servicios/migracion/`
   (`ChoferMigrationService`, `ClienteMigrationService`, `ProveedorMigrationService`) se
   escribieron para demo. Tienen nombres de backup fijos (`_backup_choferes_20260531`…) y cruzan
   chofer y proveedor por CUIT. El CUIT no es único: 2 valores repetidos entre 4 choferes y 19
   CUIT que son chofer y proveedor a la vez (M2-7). El cruce real es por el id numérico viejo.
-  **No sirven tal como están** (C15; "Herramientas por construir").
+  **No sirven tal como están** (C15; H1 en "Herramientas por construir").
 - **Mismo id de documento, campos reescritos.** La migración de una entidad reescribe **el mismo
   documento**, con el id de Firestore que trae del export, y reemplaza sus campos por los del
   modelo nuevo. No crea un documento nuevo. De ese id sale el `Ref*.id` del modelo nuevo
   (`RefCliente.id`, `RefChofer.id`, `RefProveedor.id`). **Verificado en código (R4)** para las
   herramientas que existen: `ClienteMigrationService.migrarClientes`,
   `ChoferMigrationService.migrarChoferes`, `ProveedorMigrationService.migrarProveedores` y
-  `LegajoMigracionService.migrarLegajos` escriben con `setDoc` sobre `documento.id`, un `set`
+  `LegajoMigrationService.migrarLegajos` escriben con `setDoc` sobre `documento.id`, un `set`
   sin merge que reemplaza el documento entero. La de vendedores no existe: es el requisito que
   tiene que cumplir. **Excepción: los vehículos.** No tienen documento propio en el modelo
-  viejo (son un array dentro del chofer), así que nacen con un id nuevo
-  (`doc(vehiculosRef)`, aleatorio) en una colección nueva, `vehiculos`. **Por qué importa:**
-  los ids de clientes, choferes, proveedores, legajos y operaciones son los mismos en cada
-  pasada, los del export, así que el mapeo de ids legados (sub-paso 0), las planillas y las
-  verificaciones por id armados en el ensayo valen igual en el corte. Los ids de los vehículos
-  no: cambian en cada pasada.
+  viejo (son un array dentro del chofer), así que nacen en una colección nueva, `vehiculos`.
+  `ChoferMigrationService` les da un id aleatorio (`doc(vehiculosRef)`). **Requisito de H1
+  (R13): el id del vehículo se deriva, no se sortea**, del id de documento de su dueño y del
+  dominio normalizado (o de la posición en el array, si A18 decide no deduplicar). Con un id
+  aleatorio, volver a correr el paso duplica los vehículos, y `op.vehiculo.id` (4.8) apunta a un
+  id distinto en cada pasada. **Por qué importa:** los ids de clientes, choferes, proveedores,
+  legajos y operaciones son los mismos en cada pasada, los del export, así que el mapeo de ids
+  legados (sub-paso 0), las planillas y las verificaciones por id armados en el ensayo valen
+  igual en el corte. Con el id derivado, los de los vehículos también.
 - **Dura:** sin medir.
 - **Vuelta atrás:** resetear el destino.
 - **Orden interno obligatorio:**
@@ -904,10 +1007,15 @@ puede.
 
      | Tipo | Campo legado | Lo consumen |
      |---|---|---|
-     | cliente | `idCliente` | 4.3 (asignaciones de los 3 vendedores a `Cliente.comisionesVenta`, checklist de Vendedores, punto 2) y 4.7 (Especiales de alcance `entidadCliente`) |
-     | chofer | `idChofer` | 4.5 (`legajos.idChofer`) y 4.6 (`noOperativo.idChofer`) |
-     | proveedor | `idProveedor` | 4.3 (`contratacion` de los choferes de proveedor) y 4.8 (`chofer.idProveedor` de la operación → `RefProveedor`) |
-     | operación | `idOperacion` | 4.10 (`resumenLiq.operaciones[]`) |
+     | cliente | `idCliente` | 4.3 (asignaciones de los 3 vendedores a `Cliente.comisionesVenta`, checklist de Vendedores, punto 2); 4.7 (Especiales de alcance `entidadCliente`, y la dueña de las Especiales de cliente y las Personalizadas); las eventuales (`tarifasEventuales.idCliente`); 4.8 (`op.cliente.idCliente`); 4.10 (`resumenLiq.entidad.id` de tipo cliente) |
+     | chofer | `idChofer` | 4.5 (`legajos.idChofer`); 4.6 (`noOperativo.idChofer`); 4.7 (Especiales de chofer); las eventuales (`idChofer`); 4.8 (`op.chofer.idChofer`); 4.10 (`entidad.id` de tipo chofer) |
+     | proveedor | `idProveedor` | 4.3 (`contratacion` de los choferes de proveedor, y el dueño de sus vehículos); 4.7 (Especiales de proveedor); las eventuales (`idProveedor`); 4.8 (`chofer.idProveedor` de la operación → `RefProveedor`); 4.10 (`entidad.id` de tipo proveedor) |
+     | operación | `idOperacion` | 4.10 (`resumenLiq.operaciones[]`); las eventuales (`tarifasEventuales.idOperacion`) |
+
+     **Corregido en R13:** la tabla no tenía los consumidores de 4.8, 4.10 ni las eventuales.
+     **Las eventuales las escribe H5, en la pasada de 4.8**, aunque figuren al final de 4.7.
+     Cuántas referencias de estas fuentes apuntan a una entidad que ya no existe lo mide M10-A
+     (A19).
 
      - **Tiene que ser lo primero**, por dos razones: las entidades pierden su `idXxx` en el
        punto 5, y 4.8 reemplaza las operaciones viejas y no las puede releer después. Las
@@ -927,7 +1035,13 @@ puede.
      del sub-paso 0. Las asignaciones de los 3 vendedores lo usan.
   2. Entidades (`migrar<Entidad>`), dejando `tarifaTipo` en el documento a propósito.
   3. `migrarTarifasHabilitadas()`: lee `tarifaTipo`, arma `tarifasHabilitadas` y lo quita.
-  4. Vehículos: un documento por elemento de `vehiculo[]`. **Sin unicidad global de `dominio`.**
+  4. Vehículos, desde los elementos de `vehiculo[]` de cada chofer, **con el dueño del modelo
+     nuevo (R13):** el de un chofer directo (`idProveedor` 0) es del chofer; **el de un chofer de
+     proveedor es del proveedor** (`asignadoA.tipo === 'proveedor'`), por el invariante de
+     `docs/disenos/no-disponibilidad.md`: un vehículo nunca se asigna a un chofer de proveedor.
+     Un documento por elemento daría duplicados en la flota de un proveedor cuando la misma
+     patente está en varios de sus choferes. Si se deduplica por (dueño, dominio), y qué gana
+     cuando los datos difieren, es A18 (depende de M10-C). **Sin unicidad global de `dominio`.**
      La categoría se normaliza (RD9, que la aplica también en 4.8 y 4.8b) tomando el `nombre` de
      la tarifa por `catOrden`, con `catOrden` intacto: 32 variantes de nombre en 7 categorías,
      y `catOrden` coincide siempre (M2-3). `ChoferMigrationService` hoy copia `v.categoria`
@@ -935,8 +1049,11 @@ puede.
   5. Borrar `idTarifa` y `tarifaAsignada`, y quitar el `idXxx` guardado dentro del documento.
   6. "Fecha de nacimiento de choferes" (`/migracion`): simular y ejecutar.
 - **Verificación:**
-  - **65** clientes, **118** choferes, **29** proveedores, **3** vendedores y **148**
-    documentos de vehículo, con **129** dominios distintos (A1, A3);
+  - **65** clientes, **118** choferes, **29** proveedores y **3** vendedores (A1);
+  - los documentos de vehículo: **pendiente de M10-C y A18.** Los 148 de A3 cuentan elementos de
+    `vehiculo[]` por chofer (con **129** dominios distintos), no documentos: con el dueño del
+    modelo nuevo y lo que decida A18, el número es otro (corregido en R13);
+  - ningún vehículo de un chofer de proveedor queda con el chofer como dueño;
   - cada chofer conserva su tipo de `contratacion` (y su proveedor, si es de proveedor):
     "Chequeo del día del corte", punto 1;
   - ninguna entidad con `idTarifa` o `tarifaAsignada`;
@@ -965,7 +1082,7 @@ puede.
 - **Depende de:** 1.10. Es independiente de 4.3: puede ir en paralelo. **Lo necesitan:** 4.5
   (las categorías de documentación) y 4.12 (las categorías de comprobante).
 - **Ejecuta:** Nico, en la app nueva. Las categorías de documentación también las crea
-  `LegajoMigracionService.crearCatalogoCategorias`, si se usa esa herramienta en 4.5.
+  `LegajoMigrationService.crearCatalogoCategorias`, si se usa esa herramienta en 4.5.
 - **Dura:** sin medir.
 - **Vuelta atrás:** sí, desde la UI.
 - **Verificación:** `configuracion/empresa` existe, y un Recibo de prueba la muestra (en el
@@ -979,8 +1096,8 @@ puede.
   forzar una corrida de `verificarVencimientosDocumentacion`.
 - **Depende de:** 4.3 (el mapeo de ids legados de su sub-paso 0, para `legajos.idChofer`,
   RD10) y 4.4 (categorías). **Lo necesita:** 4.14.
-- **Ejecuta:** `/migracion`, con `LegajoMigracionService` revisado (C24), y una corrida manual de
-  la función.
+- **Ejecuta:** `/migracion`, con H2 (`LegajoMigrationService` revisado: C15 y M-C2), y una
+  corrida manual de la función.
 - **Dura:** sin medir.
 - **Vuelta atrás:** resetear el destino.
 - **Verificación:**
@@ -1014,7 +1131,9 @@ puede.
 - **Qué:** cargar a mano, con los formularios, cada linaje en orden cronológico real:
   1. primero la General;
   2. después las Especiales y las Personalizadas;
-  3. al final, las eventuales (`registrosOpEventuales`).
+  3. al final, las eventuales (`registrosOpEventuales`). **Desde R13 las escribe H5, en la pasada
+     de 4.8**, porque su `idOperacion` se resuelve con el mapeo de operaciones (RD10). El lugar en
+     la secuencia no cambia: van entre las tarifas y las operaciones.
 
   El `vigenciaDesde` se deriva (abajo). Las Especiales viejas se traducen a `AlcanceTarifa`:
   `idCliente === 0` → `{tipo:'entidad'}`; distinto de 0 → `{tipo:'entidadCliente', idCliente}`.
@@ -1026,8 +1145,9 @@ puede.
     General que rige en su `vigenciaDesde`**.
 
   **Lo necesita:** 4.8.
-- **Ejecuta:** Nico, con los forms (`tarifas.editar`). Las eventuales, con `/migracion`
-  (`TarifaMigrationService`: previsualizar y confirmar), **después de corregir el parseo de
+- **Ejecuta:** Nico, con los forms (`tarifas.editar`), **o H4 sobre una planilla que Nico revisa
+  una vez: A17, sin decidir.** Las eventuales, con H5 (hoy existe `TarifaMigrationService`:
+  previsualizar y confirmar), **después de corregir el parseo de
   `fecha`** (D7 del frente Lazy loading + fechas): las **459** de `tarifasEventuales` son
   `YYYY-MM-DD` (M2-1), y el código actual las corre un día.
 - **Dura:** sin medir. Volumen (M2-2, por familia):
@@ -1129,7 +1249,8 @@ puede.
   - después, la General con exactamente las versiones y las fechas de la lista fusionada;
   - por linaje, la cantidad de versiones igual a la planilla, y **la vigente hoy igual a
     la vigente de `pf-logistics`, valor por valor** (la verificación que importa, por RD3);
-  - `registrosOpEventuales`: 459, con la fecha igual a la de su operación.
+  - `registrosOpEventuales`: 459, con la fecha igual a la de su operación. Cuántos registros no
+    tienen operación, o tienen otra fecha, lo mide M10-D.
 - **Detalle:** `migracion-vantruck`, "Checklist — migración de Tarifas a Vantruck", pasos 4 y 5,
   y "Checklist — … vigencia de tarifas y recálculo", punto 1; `modulo-tarifas`.
 
@@ -1141,7 +1262,7 @@ puede.
 - **Depende de:** 4.3 (entidades, vehículos y el mapeo de ids legados de su sub-paso 0, para
   `chofer.idProveedor`, RD10) y 4.7 (tarifas: cada operación recibe `tarifaAplicada*`, RD4).
   **Lo necesitan:** 4.8b, 4.9, 4.10 y 4.11.
-- **Ejecuta:** herramienta de `/migracion`. El método está "por diseñar"
+- **Ejecuta:** herramienta de `/migracion` (H5). El método está "por diseñar"
   (checklist de Tarifas, paso 6); `OperacionMigrationService` sólo tiene limpiezas de demo. La
   colección vieja y la nueva se llaman igual (`operaciones`): la herramienta lee las viejas y
   las reemplaza, y no las puede releer después.
@@ -1155,6 +1276,11 @@ puede.
   lleva `idOperacion` legado → id de documento, y 4.10 lo usa para resolver
   `resumenLiq.operaciones[]`. Si la operación naciera con un id nuevo, ese mapeo apuntaría a un
   documento que ya no existe.
+- **Ids derivados, no aleatorios (requisito, R13).** Todo documento nuevo que cree la
+  herramienta lleva un id derivado del id viejo o del de la operación: el item del tablero
+  (`idItem`, 4.8b) y el registro de `registrosOpEventuales`; el vehículo que resuelve tiene el
+  suyo derivado desde 4.3. Así, volver a correr el paso reescribe los mismos documentos en vez de
+  duplicarlos.
 - **`idOperacion` no es una marca de tiempo simple (M6, R7).** **5.506 de las 9.259 operaciones
   tienen un id de 16 dígitos**, porque la carga múltiple y la del tablero diario de `main` lo
   arman concatenando `Date.now()` con un contador de 3 dígitos. Los primeros 13 dígitos son la
@@ -1175,10 +1301,15 @@ puede.
   2. **Numerar desde cero** ordenando por **`(fecha, idOperacion)`**. El desempate es
      obligatorio: la migración tiene que dar el mismo resultado en cada pasada. Quedan
      **9.222** operaciones (derivado: 9.259 − 37), y el numerador de operaciones termina en el
-     último número asignado.
+     último número asignado. **Ese numerador (`numeradores/OPER`) no existe en producción**
+     (M2-8: sólo `LQCH`, `LQCL` y `LQPR`): lo crea H5.
   3. **Resolver el vehículo** contra `op.chofer.vehiculo[]` de la propia operación, por
      `patenteChofer`. Con más de un candidato, la primera coincidencia. Medido: 9.258 resuelven
-     con uno solo y 1 es ambigua (M2-6). **La categoría de `op.vehiculo` se normaliza (RD9):**
+     con uno solo y 1 es ambigua (M2-6). **Corregido en R13: esa cifra es contra el array
+     congelado de la propia operación.** No dice que el vehículo exista entre los que crea 4.3
+     desde los choferes **actuales**, que es de donde sale `op.vehiculo.id`. Una patente que el
+     chofer ya no tiene no resuelve; si la tiene otro chofer del mismo proveedor, resuelve contra
+     la flota del proveedor (4.3, punto 4). Sin medir: M10-B. **La categoría de `op.vehiculo` se normaliza (RD9):**
      `catOrden` intacto, del vehículo viejo, y `nombre` de la tarifa por ese `catOrden`, igual
      que en el `Vehiculo` de 4.3 y en el item de 4.8b. No queda el nombre crudo en el
      snapshot.
@@ -1203,7 +1334,8 @@ puede.
      `datosTarifaPersonalizada` ni `adExtraConcepto`.
   6. **`tarifaAplicadaCliente` y `tarifaAplicadaChofer` en toda operación que no sea
      eventual, nunca `null` (RD4).** **Salen del `idTarifa` que la operación registró**
-     (`chofer.idTarifa` y `cliente.idTarifa`), mapeado a la versión migrada en 4.7. Exacto,
+     (`chofer.idTarifa` y `cliente.idTarifa`), mapeado a la versión migrada en 4.7 (esa
+     correspondencia `idTarifa` viejo → versión nueva hoy no la produce nadie: A17). Exacto,
      sin derivación, y sin depender de que las fechas de los linajes hayan quedado bien. El
      nivel sale del `tarifaTipo` de la operación vieja. Las eventuales llevan
      `datosTarifaEventual` y no necesitan referencia. La referencia es clasificación, no
@@ -1389,6 +1521,9 @@ puede.
   aritmética. No se llama a ningún motor de valores (`ValoresTarifaService`,
   `EdicionInformeOpService.calcular`).
 - **Depende de:** 4.8. **Lo necesitan:** 4.10 y 4.11. **Comparte ids con 4.10** (C9).
+- **Ids derivados (requisito, R13):** el id de cada InformeOp se deriva del de su operación y su
+  lado, no se sortea. Volver a correr el paso reescribe en vez de duplicar, y 4.10 conoce los ids
+  sin pre-generarlos (C9, con H6).
 - **Ejecuta:** herramienta de `/migracion` (no existe).
 - **Dura:** sin medir.
 - **Vuelta atrás:** resetear el destino.
@@ -1406,7 +1541,9 @@ puede.
   - conservan su `numeroInterno` y su `fechaEmision` real;
   - viejo `'anulado'` → nuevo `'revertido'`, y la anterior de cada par duplicado de A15 también
     (ver "Los 6 revertidos de A15", abajo);
-  - `periodoClave` en todos;
+  - `periodoClave` en todos, y `periodo.tramo` traducido ("Datos medidos", abajo);
+  - el id del InformeLiq derivado del id de documento de su `resumenLiq` o `proforma`, no
+    sorteado: el mismo requisito que 4.9 (R13);
   - en todo `'emitido'` o `'facturado'`, `estadoFinanciero: estadoFinancieroDe(valoresFinancieros)`;
   - **estado al corte (RD6):**
     - las que el Excel del usuario da como facturadas entran forzadas como `'facturado'`,
@@ -1615,9 +1752,19 @@ puede.
   - Numeración: prefijos `LQCH-` / `LQCL-` / `LQPR-`, uno a uno con el tipo. 23, 48 y 5 huecos;
     los huecos se conservan. `numeroInterno` vacío en las 5 `proforma` y en 1 `resumenLiq`
     (M3-6).
-  - `periodoClave`: no se deriva de `periodo`, que no es un período calendario (A5). Sale de
-    `anio` + `mes` en 1.195 y de `fecha` en las 963 que no tienen `anio` (M3-4; las 822 sin
-    `periodo` tienen todas `fecha` válida).
+  - `periodoClave`: sale de `anio` + `mes` en 1.195 y de `fecha` en las 963 que no tienen
+    `anio` (M3-4; las 822 sin `periodo` tienen todas `fecha` válida). No sale de `periodo`, que
+    no es un año-mes.
+  - **`periodo` es el tramo (R13, cierra A5).** `interfaces/informe-liq.ts` del modelo viejo lo
+    declara `'mes' | '1° quincena' | '2° quincena'`: es el `PeriodoLiq.tramo` del modelo nuevo
+    (`interfaces/informe-liq-nuevo.ts`), **obligatorio**. Traducción: `'mes'` → `'mes'`,
+    `'1° quincena'` → `'1q'`, `'2° quincena'` → `'2q'`. Las formas medidas cuadran con el tipo:
+    `"AAA"` (764) es `'mes'`, y `"9° AAAAAAAA"` (511 en `resumenLiq` y las 5 de `proforma`) son
+    las quincenas (M3-4). Lo que no traduce directo:
+    - **822** `resumenLiq` sin `periodo`: A20. Si la inferencia por las fechas de sus operaciones
+      sirve lo dice M10-E;
+    - **61** con una forma de 8 letras (`"AAAAAAAA"`), fuera de ese tipo. Qué valor tienen lo
+      dice M10-E.
   - Descuentos: **274** renglones en **241** liquidaciones, todos de chofer (M3-3). Por la
     fórmula que cierra (M4-2): 125 restan, 114 suman, 2 ninguna.
   - Estado: lo decide RD6 contra el Excel. Las que el Excel da como facturadas pasan a
@@ -1681,8 +1828,8 @@ puede.
   - **274** renglones en **241** liquidaciones, con el mismo `concepto` que en `resumenLiq` y
     el mismo `valor`, invertido en las que cerraban restando;
   - los numeradores en **LQCH 1069, LQCL 919 y LQPR 243** (M2-8);
-  - Σ `total` por tipo igual a la de `resumenLiq`, calculada sobre la misma copia. **Esa suma no
-    está medida hoy:** hay que agregarla a `herramientas/mediciones`;
+  - Σ `total` por tipo igual a la de `resumenLiq`, calculada sobre la misma copia. **La mide
+    M10-F** (R13; por tipo y por estado, sobre los 2.158), escrita y sin correr todavía;
   - ningún `'emitido'` o `'facturado'` sin `estadoFinanciero` o con uno distinto de
     `estadoFinancieroDe(valoresFinancieros)`.
 - **Detalle:**
@@ -1771,7 +1918,7 @@ Todas, en este orden. Cualquiera que falle detiene el switch.
 
 | # | Verificación | Número esperado | Fuente |
 |---|---|---|---|
-| V1 | Correr `herramientas/mediciones` sobre el destino | cada conteo del destino contra lo esperado de 4.3 a 4.13 | este runbook |
+| V1 | Correr el verificador del modelo nuevo (H8) sobre el destino. **No `herramientas/mediciones`** (corregido en R13): lee campos del modelo viejo, y sobre el destino migrado no mide lo que importa | cada conteo del destino contra lo esperado de 4.3 a 4.13 | este runbook, H8 |
 | V2 | Choferes: `contratacion` igual que en la copia | 118 de 118 | "Chequeo del día del corte", 1 |
 | V3 | Abiertas: `op.chofer.id` resuelve | 3 de 3 (derivado) | "Chequeo del día del corte", 2 |
 | V4 | Validación del lote sobre las abiertas | 0 `valoresDesfasados` | "Chequeo del día del corte", 3; "Restricción — operaciones abiertas…" |
@@ -1786,7 +1933,7 @@ Todas, en este orden. Cualquiera que falle detiene el switch.
 | V13 | La operación ambigua de las dos AAA111: revisar en el destino que el vehículo resuelto por primera coincidencia sea el correcto, y corregir esa única operación si no lo es | 1 operación revisada | RD5, C11 |
 | V14 | Ninguna operación no eventual con `tarifaAplicada*` en `null` | 0 | RD4 |
 
-- **Ejecuta:** Nico y la herramienta de mediciones.
+- **Ejecuta:** Nico y el verificador del modelo nuevo (H8).
 - **Dura:** sin medir.
 - **Vuelta atrás:** no aplica.
 - **Lo que no va acá:** la "primera verificación del día del corte" de la skill (abrir
@@ -1871,7 +2018,8 @@ Todas, en este orden. Cualquiera que falle detiene el switch.
 ### 5.3 Rotar las anon keys de Supabase ⛔ IRREVERSIBLE
 
 - **Qué:** rotar en Supabase las anon keys que quedaron en el historial de git.
-- **Depende de:** 4.15, y saber qué se hace con las facturas que estén en Supabase (C19).
+- **Depende de:** 4.15, y saber qué se hace con las facturas que estén en Supabase (M-C4: nada de lo medido en Firestore
+  las referencia; qué guarda Supabase no se midió).
   **Después de rotar, la app vieja de `pf-logistics` ya no llega a Supabase:** por eso va
   después del punto de no retorno.
 - **Ejecuta:** Nico, en Supabase.
@@ -2124,7 +2272,7 @@ Ninguno está resuelto acá. Cada uno dice qué choca y qué paso afecta.
 
 ### Huecos: pasos que ninguna checklist tenía
 
-- **H1 — Crear el destino y desplegar la app.** Ninguna checklist pide crear el proyecto (1.1),
+- **HU1 (H1 hasta R12) — Crear el destino y desplegar la app.** Ninguna checklist pide crear el proyecto (1.1),
   configurar la app para él (1.2) ni desplegarla y probarla (1.10). Todas suponían un deploy
   sobre `pf-logistics`. Agregados.
 
@@ -2138,15 +2286,16 @@ Ninguno está resuelto acá. Cada uno dice qué choca y qué paso afecta.
   confirmó que el camino de Liquidación no toca `asignaciones`, y V2, que el item se reconstruye
   entero desde la operación migrada (4.8b). Sigue 🟥 porque la herramienta no existe.
 
-- **H2 — La traducción del estado de la operación.** La checklist de Tarifas, paso 6, describe la
+- **HU2 (H2 hasta R12) — La traducción del estado de la operación.** La checklist de Tarifas, paso 6, describe la
   migración de operaciones sólo por sus campos de tarifa. No dice cómo se traducen los estados
   viejos (`facturada`, `facCliente`, `facChofer`, `proformaCh`…) a los tres ejes de `EstadoOp`,
   ni que hay que poner `resumenProcesado: true` en las cerradas. La tabla de 4.8 propone la
   traducción a partir de los invariantes, a confirmar.
 
-- **H3 — La suma de control de las liquidaciones.** Para verificar 4.10 hace falta Σ `total` por
-  tipo de `resumenLiq` sobre todos los documentos. Hoy M3-2 la mide sólo sobre los 1.067 que
-  tienen `valoresFinancieros`. Hay que agregarla a las mediciones.
+- **HU3 (H3 hasta R12) — La suma de control de las liquidaciones.** Para verificar 4.10 hace
+  falta Σ `total` por tipo de `resumenLiq` sobre todos los documentos. M3-2 la mide sólo sobre los
+  1.067 que tienen `valoresFinancieros`. **M10-F la agrega (R13)**, por tipo y por estado, sobre
+  los 2.158; sin correr todavía.
 
 ---
 
@@ -2186,7 +2335,7 @@ La skill no se modificó. Esto queda acá para que, cuando se actualice, se corr
   (C15).
 
 - **M-C2 — Las `fechaVto` de los legajos no están en milisegundos.** La skill (FL4) advierte que
-  `LegajoMigracionService` convierte una `fechaVto` en milisegundos con `toISOString()`, y que
+  `LegajoMigrationService` convierte una `fechaVto` en milisegundos con `toISOString()`, y que
   hay que revisarlo. En la copia, las 269 entradas tienen 160 `YYYY-MM-DD` y 109 `null`, y
   **ninguna en milisegundos** (M2-1). El riesgo de FL4 no aplica a estos datos. Lo que sí aplica
   es que la herramienta tome el string tal cual. El rango va de 2024-12-19 a 2040-10-16.
@@ -2214,10 +2363,13 @@ La skill no se modificó. Esto queda acá para que, cuando se actualice, se corr
   declarada, nunca usada y después retirada. Hay una sola excepción sin explicar: **`cobrado: true` en 43
   liquidaciones de 2025-01 a 2025-03** (A11).
 
-- **M-C6 — `periodo` no es un período.** La checklist de Facturación pide `periodoClave` en los
-  documentos migrados, como si saliera del período de la liquidación. El campo `periodo` de
-  `resumenLiq` tiene formas `AAA`, `9° AAAAAAAA` y `AAAAAAAA` (M3-4), que no son año-mes. El
-  año-mes sale de `anio` + `mes` o de `fecha`.
+- **M-C6 — `periodo` no es el año-mes: es el tramo (corregido en R13).** La checklist de
+  Facturación pide `periodoClave` en los documentos migrados, como si saliera del período de la
+  liquidación. El campo `periodo` de `resumenLiq` tiene formas `AAA`, `9° AAAAAAAA` y `AAAAAAAA`
+  (M3-4), que no son año-mes: el año-mes sale de `anio` + `mes` o de `fecha`. **Lo que `periodo`
+  es** lo declara `interfaces/informe-liq.ts`: `'mes' | '1° quincena' | '2° quincena'`, el
+  `PeriodoLiq.tramo` del modelo nuevo (4.10). Hasta R12 decía "`periodo` no es un período" y
+  dejaba abierto qué era (A5).
 
 - **M-C7 — Los anticipos ya se barrieron.** La skill pide mirar los `descuentos` reales antes de
   comprometer un criterio. Ya está hecho: hay **274** renglones, todos de chofer. "combustible"
@@ -2253,9 +2405,10 @@ No se decide acá. Cada uno dice qué paso bloquea.
   del `idTarifa` que registró, y por `fecha` sólo si no lo tiene (4.8).
 - **A4 — Qué pasa con los 8 legajos huérfanos.** Su `idChofer` no está en `choferes`. Bloquea el
   número esperado de 4.5.
-- **A5 — Qué es el campo `periodo` de `resumenLiq`.** No es un período calendario (M-C6). No
-  bloquea `periodoClave`, que sale de `anio` + `mes` o de `fecha`. Decide si viaja y con qué
-  nombre.
+- ~~**A5 — Qué es el campo `periodo` de `resumenLiq`.**~~ **Ya no está abierta (R13):** es el
+  tramo (`'mes' | '1° quincena' | '2° quincena'` en `interfaces/informe-liq.ts`), y viaja como
+  `PeriodoLiq.tramo`, obligatorio, traducido a `'mes' | '1q' | '2q'` (4.10, M-C6). Lo que queda
+  abierto son las que no traducen directo: A20.
 - **A6 — Qué se hace con las 4 colecciones sin mapeo en `moduloDe()`:** `copiaFacturaOpChofer`
   (231), `copiaFacturaOpCliente` (224), `copiaFacturaOpProveedor` (67) y `resumenVenta` (2).
   **Con RD1 no viajan**, así que no quedan denegadas en el destino. Lo abierto es si algo de su
@@ -2264,10 +2417,11 @@ No se decide acá. Cada uno dice qué paso bloquea.
   toma leyendo `pf-logistics`, porque la colección no llega al destino.
 - ~~**A7 — Qué proyecto es el destino.**~~ **Ya no está abierta: RD12 (R8).** El destino es
   `vantruck-logistics`, el proyecto donde está la copia. La Fase 1 se hace sobre él, y se vacía
-  con 1.1b. Lo que sigue abierto es dónde se hace el ensayo (Fase 3).
+  con 1.1b. Dónde se hace el ensayo quedó decidido en R13: en el mismo destino (RD14).
 - ~~**A8 — La ubicación de Firestore del destino.**~~ **Ya no está abierta (R8):**
   `southamerica-east1`, elegida al crear la base en el paso 0 y alineada con las funciones.
-  1.1b la recrea con la misma.
+  Desde R13, 1.1b no recrea la base (vacía `Vantruck/datos`), así que la ubicación no se vuelve a
+  elegir; sólo el respaldo de 1.1b la recrea, con la misma.
 - **A9 — Cómo se congela `pf-logistics`,** en 4.1 (que nadie escriba durante el corte) y en 5.2
   (para siempre). Reglas de sólo lectura, quitar usuarios u otra cosa. Cualquiera de esas formas
   es un cambio en producción.
@@ -2277,7 +2431,7 @@ No se decide acá. Cada uno dice qué paso bloquea.
   registró ningún cobro. No cambia la apertura (la fuente es el Excel), pero conviene saber qué
   marcaba ese campo antes de descartarlo.
 - **A12 — La traducción del estado de las operaciones (tabla de 4.8)** y qué pasa con las 5
-  `proforma` y sus 41 operaciones con `proformaCh` (H2).
+  `proforma` y sus 41 operaciones con `proformaCh` (HU2).
 - ~~**A13 — Los tableros de asignaciones de las fechas migradas (4.8b).**~~ **Ya no está
   abierta: RD2.** Uno por cada fecha, construido desde las operaciones. El detalle que quedaba
   sobre `ref.categoria` (nombre crudo o normalizado) lo cerró RD8 en R3, y RD9 en R4 lo extendió
@@ -2354,11 +2508,29 @@ No se decide acá. Cada uno dice qué paso bloquea.
 
     Todo está en 4.10, "Los 6 revertidos de A15". Las 6 son excepciones propias de "cada
     documento cierra" (4.10), y V5 verificó el estado contra el código (4.10).
-- **A16 — Con qué rol se hacen los pasos manuales de la migración (R12).** 4.4, 4.7 y 4.12 se
-  hacen con los gestos de la app. Si dejan entrada en `registroLog` depende del rol con que se
-  hacen:
-  - **con `dev`**, la carga manual no queda registrada en ningún lado;
-  - **con `admin`**, queda registrada, y el Registro de actividad arranca con una ráfaga de altas
-    de un solo usuario y del mismo día, que tiene que estar avisada.
-
-  Las dos consecuencias están en RD13. **Pendiente de Nico.**
+- ~~**A16 — Con qué rol se hacen los pasos manuales de la migración (R12).**~~ **Ya no está
+  abierta (R13): con `dev`.** 4.4, 4.7 y 4.12 no dejan entrada en `registroLog`, y RD13 queda sin
+  excepciones: la migración no deja rastro en el registro. El registro de cómo se migró es este
+  runbook.
+- **A17 — Cómo se cargan las tarifas de 4.7 (R13).** Por formularios hay que repetir la carga en
+  cada ensayo, y cada versión cargada nace con un id nuevo: 4.8 necesita una correspondencia
+  `idTarifa` viejo → versión nueva (4.8, punto 6) que hoy no produce nadie. La alternativa: Nico
+  revisa la planilla una vez, y una herramienta (H4) la carga en cada pasada y deja escrita la
+  correspondencia. **Pendiente de Nico. Bloquea:** H4 y, por la correspondencia, 4.8 (H5).
+- **A18 — Vehículos de choferes de proveedor: deduplicar o no (R13).** En el modelo nuevo son de
+  la flota del proveedor (4.3, punto 4), así que la misma patente en varios choferes de un
+  proveedor es, en principio, el mismo vehículo. Falta decidir si se deduplica por (dueño, dominio
+  normalizado) y, cuando los elementos difieren, qué gana; `catOrden` aparte, porque cambia la
+  tarifa. **Depende de M10-C. Bloquea:** el número esperado de vehículos de 4.3 y el id derivado
+  de H1.
+- **A19 — Referencias a entidades que ya no existen (R13).** Una operación, una liquidación, una
+  eventual, una versión de tarifa o una asignación de vendedor puede apuntar a un `idCliente`,
+  `idChofer` o `idProveedor` que hoy no está en su colección. El mapeo de RD10 no lo resuelve, y
+  los pasos que lo consumen (4.3, 4.7, 4.8, 4.10) necesitan una regla para esa referencia. Cuántas
+  son, y si los choferes faltantes son los de los 8 legajos huérfanos (A4), lo mide M10-A.
+  **Depende de M10-A. Bloquea:** esos pasos, para la referencia que no resuelve.
+- **A20 — Qué tramo llevan las liquidaciones sin `periodo` (R13).** `PeriodoLiq.tramo` es
+  obligatorio, y 822 `resumenLiq` no tienen `periodo`. Tampoco traducen directo las 61 de 8 letras,
+  si M10-E muestra que no son uno de los tres valores. Candidata: inferirlo por las fechas de sus
+  operaciones, si M10-E muestra que, en las que sí tienen `periodo`, la inferencia lo acierta.
+  **Depende de M10-E. Bloquea:** 4.10 (H6).

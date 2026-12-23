@@ -21,6 +21,8 @@ const CONCURRENCIA = 6;
 module.exports = {
   id: 'formas',
   titulo: 'A2 — Forma de cada colección',
+  /** Lee `resultados.inventario.colecciones`: no se corre sola (`--solo`). */
+  dependeDe: ['inventario'],
 
   async medir({ lectura, resultados }) {
     /** @type {import('./inventario').ColeccionMedida[]} */
