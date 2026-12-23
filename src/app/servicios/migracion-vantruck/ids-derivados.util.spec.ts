@@ -1,0 +1,42 @@
+import { idChoferRecreado, idVehiculo, textoIdLegado } from './ids-derivados.util';
+import { motivoIdInvalido } from './validacion-plan.util';
+
+describe('ids derivados de la migración (H0, para H1 y H5)', () => {
+  it('chofer recreado: estable y desde el id legado, número o texto', () => {
+    expect(idChoferRecreado(1700000000001)).toBe('mig_chofer_1700000000001');
+    expect(idChoferRecreado('1700000000001')).toBe('mig_chofer_1700000000001');
+    expect(idChoferRecreado(1700000000001)).toBe(idChoferRecreado(1700000000001));
+  });
+
+  it('chofer recreado: rechaza un id legado inválido', () => {
+    for (const v of [0, '0', '', 'abc', 1.5, NaN, '12/3']) {
+      expect(() => idChoferRecreado(v as number)).withContext(String(v)).toThrow();
+    }
+  });
+
+  it('vehículo: del id de documento del chofer y la posición, no del dominio', () => {
+    expect(idVehiculo('docChofer1', 0)).toBe('mig_vehiculo_docChofer1_0');
+    expect(idVehiculo('docChofer1', 2)).toBe('mig_vehiculo_docChofer1_2');
+    expect(idVehiculo('docChofer1', 0)).not.toBe(idVehiculo('docChofer2', 0));
+  });
+
+  it('vehículo: rechaza posición o chofer inválidos', () => {
+    expect(() => idVehiculo('a/b', 0)).toThrow();
+    expect(() => idVehiculo('', 0)).toThrow();
+    expect(() => idVehiculo('x', -1)).toThrow();
+    expect(() => idVehiculo('x', 1.5)).toThrow();
+  });
+
+  it('los ids derivados son ids válidos de Firestore', () => {
+    expect(motivoIdInvalido(idChoferRecreado(1700000000001))).toBeNull();
+    expect(motivoIdInvalido(idVehiculo('docChofer1', 3))).toBeNull();
+  });
+
+  it('textoIdLegado: número entero distinto de 0, incluidos los de 16 dígitos', () => {
+    expect(textoIdLegado(1700000000001123)).toBe('1700000000001123');
+    expect(textoIdLegado(0)).toBeNull();
+    expect(textoIdLegado('1700000000001')).toBeNull();
+    expect(textoIdLegado(NaN)).toBeNull();
+    expect(textoIdLegado(null)).toBeNull();
+  });
+});

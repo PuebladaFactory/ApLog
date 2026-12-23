@@ -1,0 +1,132 @@
+<div class="border border-danger rounded-3 p-3 mb-4">
+  <h4 class="text-danger mb-1">{{ herramienta.id }} — {{ herramienta.titulo }}</h4>
+  <p class="text-muted mb-2">
+    Paso del runbook: {{ herramienta.paso }} · Proyecto: <b>{{ proyecto }}</b>
+    · {{ herramienta.reejecutable ? 'Reejecutable' : 'No reejecutable: una corrida iniciada o terminada pide restaurar el punto de control' }}
+    @if (herramienta.dependeDe.length > 0) {
+      · Depende de: {{ herramienta.dependeDe.join(', ') }}
+    }
+  </p>
+
+  <p class="mb-2">
+    Estado en esta base:
+    @if (ultima) {
+      <b>{{ ultima.estado }}</b> — {{ ultima.inicio }} ({{ ultima.email || 'sin email' }})
+    } @else if (errorEstado) {
+      <span class="text-danger">{{ errorEstado }}</span>
+    } @else {
+      <b>nunca corrió</b>
+    }
+  </p>
+
+  <ul class="small mb-3">
+    @for (linea of herramienta.ayuda; track $index) {
+      <li>{{ linea }}</li>
+    }
+  </ul>
+
+  <div class="d-flex flex-wrap gap-2 align-items-center mb-2">
+    <button type="button" class="btn btn-outline-danger btn-sm" [disabled]="ocupado" (click)="simular()">
+      1. Simular
+    </button>
+    @if (progreso) {
+      <span class="text-muted">{{ progreso }}</span>
+    }
+  </div>
+
+  @if (error) {
+    <div class="alert alert-danger mt-2 mb-2">{{ error }}</div>
+  }
+
+  @if (simulacion) {
+    <div class="d-flex flex-wrap gap-4 mt-3">
+      <table class="table table-sm mb-3" style="max-width: 28rem;">
+        <thead><tr><th>Conteo</th><th class="text-end">Cantidad</th></tr></thead>
+        <tbody>
+          @for (f of filasConteos; track f[0]) {
+            <tr><td>{{ f[0] }}</td><td class="text-end">{{ f[1] | number }}</td></tr>
+          }
+        </tbody>
+      </table>
+      <table class="table table-sm mb-3" style="max-width: 28rem;">
+        <thead><tr><th>Escrituras (colección · modo)</th><th class="text-end">Cantidad</th></tr></thead>
+        <tbody>
+          @for (f of filasEscrituras; track f[0]) {
+            <tr><td>{{ f[0] }}</td><td class="text-end">{{ f[1] | number }}</td></tr>
+          }
+          <tr><td><b>Total</b></td><td class="text-end"><b>{{ simulacion.totalEscrituras | number }}</b></td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    @if (simulacion.bloqueos.length > 0) {
+      <div class="alert alert-danger">
+        <b>{{ simulacion.bloqueos.length }} bloqueos</b> (Ejecutar queda deshabilitado; se muestran hasta {{ MAX_LISTA }}):
+        <ul class="mb-0 small">
+          @for (b of simulacion.bloqueos.slice(0, MAX_LISTA); track $index) {
+            <li>{{ b }}</li>
+          }
+        </ul>
+      </div>
+    }
+    @if (simulacion.problemas.length > 0) {
+      <div class="alert alert-danger">
+        <b>{{ simulacion.problemas.length }} problemas en el plan</b> (no se escribe nada; se muestran hasta {{ MAX_LISTA }}):
+        <ul class="mb-0 small">
+          @for (p of simulacion.problemas.slice(0, MAX_LISTA); track $index) {
+            <li><code>{{ p.coleccion }}/{{ p.id }}</code>{{ p.ruta ? ' · ' + p.ruta : '' }}: {{ p.motivo }}</li>
+          }
+        </ul>
+      </div>
+    }
+    @if (simulacion.avisos.length > 0) {
+      <div class="alert alert-warning">
+        <b>{{ simulacion.avisos.length }} avisos</b> (no impiden ejecutar; se muestran hasta {{ MAX_LISTA }}):
+        <ul class="mb-0 small">
+          @for (a of simulacion.avisos.slice(0, MAX_LISTA); track $index) {
+            <li>{{ a }}</li>
+          }
+        </ul>
+      </div>
+    }
+    @if (simulacion.bloqueos.length === 0 && simulacion.problemas.length === 0) {
+      <div class="alert alert-success">Sin bloqueos ni problemas en el plan.</div>
+    }
+
+    <div class="mb-3">
+      <button type="button" class="btn btn-outline-secondary btn-sm" (click)="descargarInforme()">
+        Descargar el informe de la simulación
+      </button>
+      <div class="form-text text-danger">
+        El informe tiene datos del cliente (ids, nombres de choferes, referencias). Guardalo fuera
+        del repositorio: no va a docs/ ni a herramientas/.
+      </div>
+    </div>
+
+    <label class="form-label">
+      Para ejecutar, escribí el id del proyecto <b>{{ proyecto }}</b>:
+    </label>
+    <div class="d-flex gap-2" style="max-width: 32rem;">
+      <input #conf type="text" class="form-control" [value]="textoConfirmacion" [disabled]="ocupado"
+        (input)="textoConfirmacion = conf.value" />
+      <button type="button" class="btn btn-danger text-nowrap" [disabled]="!puedeEjecutar" (click)="ejecutar()">
+        2. Ejecutar
+      </button>
+    </div>
+  }
+
+  @if (resultado) {
+    <div class="alert mt-3 mb-0" [class.alert-success]="resultado.estado === 'terminada'"
+      [class.alert-danger]="resultado.estado !== 'terminada'">
+      <b>{{ herramienta.id }} {{ resultado.estado }}:</b> {{ resultado.escrituras | number }} escrituras en
+      {{ resultado.lotes }} lotes (bitácora: <code>{{ resultado.idEjecucion }}</code>).
+      @if (resultado.problemasVerificacion.length > 0) {
+        <ul class="mb-0 small">
+          @for (p of resultado.problemasVerificacion; track $index) {
+            <li>{{ p }}</li>
+          }
+        </ul>
+      }
+    </div>
+  }
+</div>

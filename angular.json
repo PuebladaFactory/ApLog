@@ -109,6 +109,21 @@
                 }
               ]
             },
+            "destino": {
+              "budgets": [
+                {
+                  "type": "initial",
+                  "maximumWarning": "2mb",
+                  "maximumError": "3mb"
+                }
+              ],
+              "fileReplacements": [
+                {
+                  "replace": "src/environments/environment.ts",
+                  "with": "src/environments/environment.destino.ts"
+                }
+              ]
+            },
             "development": {
               "optimization": false,
               "extractLicenses": false,
@@ -123,6 +138,9 @@
           "configurations": {
             "production": {
               "buildTarget": "ApLog:build:production"
+            },
+            "destino": {
+              "buildTarget": "ApLog:build:destino"
             },
             "development": {
               "buildTarget": "ApLog:build:development"

@@ -2,6 +2,7 @@
   "projects": {
     "demo": "demoapplog",
     "default": "demoapplog",
+    "destino": "vantruck-logistics",
     "vantruck": "pf-logistics"
   },
   "targets": {},

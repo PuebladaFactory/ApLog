@@ -1,4 +1,8 @@
-import { Component } from '@angular/core';
+import { Component, inject } from '@angular/core';
+import { environment } from 'src/environments/environment';
+import { PROYECTO_DESTINO } from 'src/app/servicios/migracion-vantruck/guarda-acceso.util';
+import { HerramientaMigracion } from 'src/app/servicios/migracion-vantruck/herramienta-migracion';
+import { HerramientaMapeoService } from 'src/app/servicios/migracion-vantruck/h0-mapeo.service';
 import { ChoferMigrationService } from 'src/app/servicios/migracion/chofer-migration.service';
 import { ProveedorMigrationService } from 'src/app/servicios/migracion/proveedor-migration.service';
 import { ClienteMigrationService } from 'src/app/servicios/migracion/cliente-migration.service';
@@ -13,6 +17,15 @@ import Swal from 'sweetalert2';
   standalone: false,
 })
 export class MigracionComponent {
+
+  /** En el destino de la migración no se muestran los paneles viejos de esta pantalla ni
+   *  los generadores y la limpieza de demo: un clic ahí correría una migración de demo sobre
+   *  los datos reales. Quedan las herramientas nuevas, los recálculos y la fecha de
+   *  nacimiento. */
+  readonly esDestino = environment.firebase.projectId === PROYECTO_DESTINO;
+
+  /** Las herramientas de la migración a Vantruck, en el orden en que se corren. */
+  readonly herramientas: HerramientaMigracion[] = [inject(HerramientaMapeoService)];
 
   estadoChoferes: string = '';
   estadoVehiculos: string = '';

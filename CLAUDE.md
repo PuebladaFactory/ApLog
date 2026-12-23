@@ -443,6 +443,7 @@ esta tabla; detalle en `CHANGELOG.md`).
 | `development` | `demoapplog` (por defecto) | Dev local — `environment.ts` apunta a `demo` de forma estándar |
 | `demo` | `demoapplog` | Staging |
 | `vantruck` | `pf-logistics` | Producción |
+| `destino` | `vantruck-logistics` | Destino de la migración, hasta 5.1b del runbook (`docs/disenos/runbook-migracion-vantruck.md`): `start:destino`, `build:destino` y `deploy:destino` (sólo Hosting, `--project vantruck-logistics` literal). `.firebaserc` le da el alias `destino` |
 
 `environment.ts` tiene un segundo bloque de config comentado con `pf-logistics` —
 interruptor manual existente para debug local contra el proyecto de producción real

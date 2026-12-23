@@ -272,7 +272,9 @@ Después del backup completo y de deployar este código en `pf-logistics`:
    chofer/proveedor.
 3. Entidades: `migrar<Entidad>()` y DESPUÉS `migrarTarifasHabilitadas()`; revisar a
    mano los niveles habilitados que quedaron.
-4. Tarifas, a mano con los forms (`tarifas.editar`, `vigenciaDesde` retroactiva): General
+4. Tarifas, a mano con los forms (`tarifas.editar`, `vigenciaDesde` retroactiva), **una sola
+   vez** y restauradas por import en los ensayos y en el corte, con un export después de cada
+   familia (RD15 del runbook: H4 arma la planilla y la correspondencia, no carga): General
    (el linaje se arma con el volcado histórico), Especiales y Personalizadas, en orden
    cronológico real (la vigencia por fecha depende de eso). **Desde el frente vigencia de
    tarifas el orden es obligatorio:** la guarda de fecha rechaza toda versión que no empiece
@@ -308,8 +310,11 @@ Después del backup completo y de deployar este código en `pf-logistics`:
    (`ValoresOpService`). Se traducen a `AlcanceTarifa`: `idCliente === 0` →
    `{tipo:'entidad'}`; distinto de 0 → `{tipo:'entidadCliente', idCliente}`, con el
    `idCliente` resuelto al id de documento del cliente migrado.
-5. Eventual: previsualizar y confirmar → `registrosOpEventuales`. ANTES, corregir el
-   parseo de `fecha` en `TarifaMigrationService` (decisión D7 del frente Lazy loading +
+5. Eventual → `registrosOpEventuales`. **Desde R14 del runbook (RD19) se arman desde las
+   operaciones** (uno por operación eventual migrada y no abierta, con H5), no desde
+   `tarifasEventuales`: de las 459 viejas, 12 apuntan a operaciones que no existen y 3
+   `idOperacion` se repiten en 7 registros; sirven sólo para comparar valores. Si se reusa
+   `TarifaMigrationService`, ANTES corregir su parseo de `fecha` (decisión D7 del frente Lazy loading +
    fechas): en `tarifasEventuales` de Vantruck `fecha` es un string 'YYYY-MM-DD' en las
    **459** (todas, de 2025-01-02 a 2026-12-15), y el código actual lo pasa por `Date` y lo
    deja un día antes; tomar el string tal cual. La corrección es necesaria para todos los
@@ -481,14 +486,16 @@ choferes de demo, que ya tienen IDs de Firestore (ej. `0Uf2a9vefe875nscHT0t`).
   ningún chofer sin vehículo. **Los proveedores no tienen vehículos:** el campo no existe en
   ninguno de los 29. La migración crea `vehiculos` explotando ese array, sin unicidad global
   de `dominio` (11 dominios están en más de un chofer, y 1 está dos veces en el mismo
-  chofer). **No es "un documento por elemento"** (corregido en la pasada R13 del runbook):
-  el vehículo de un chofer de proveedor pertenece al proveedor (`asignadoA.tipo ===
-  'proveedor'`, invariante de `docs/disenos/no-disponibilidad.md`), y con dueño proveedor
-  un mismo dominio en dos choferes del mismo proveedor es un solo vehículo. Cuántos
-  documentos salen depende de la deduplicación por dueño + dominio, que mide M10-C y decide
-  A18 del runbook. Los ids de los vehículos tienen que ser **derivados** (deterministas
-  desde dueño + dominio), no `doc(vehiculosRef)` al azar como hace hoy
-  `ChoferMigrationService`: el import se repite en cada ensayo.
+  chofer). El vehículo de un chofer de proveedor pertenece al proveedor (`asignadoA.tipo ===
+  'proveedor'`, invariante de `docs/disenos/no-disponibilidad.md`). **Es un documento por
+  elemento, sin deduplicar** (RD17 del runbook, R14; corrige lo que decía R13): las únicas 2
+  repeticiones dentro del mismo dueño difieren en marca, modelo y `tipoCombustible`, y los 11
+  dominios repetidos son todos de dueños distintos. Son 148 documentos más los de los 6
+  choferes recreados (abajo). Los ids de los vehículos son **derivados** del id de documento
+  del chofer y de la posición en `vehiculo[]` (`idVehiculo` en
+  `servicios/migracion-vantruck/ids-derivados.util.ts`), no del dominio ni
+  `doc(vehiculosRef)` al azar como hace hoy `ChoferMigrationService`: el import se repite en
+  cada ensayo.
 - **Cada documento viejo lleva su id numérico al lado de su id de Firestore:** `idChofer` en
   los 118 choferes, `idCliente` en los 65 clientes, `idProveedor` en los 29 proveedores e
   `idLegajo` en los 126 legajos. El mapeo id numérico → id de documento sale de la propia
@@ -497,7 +504,11 @@ choferes de demo, que ya tienen IDs de Firestore (ej. `0Uf2a9vefe875nscHT0t`).
 - **El único cruce real entre colecciones es `legajos.idChofer` → `choferes.idChofer`,
   numérico y exacto:** de 126 legajos, 118 cruzan uno a uno con los 118 choferes, **8** son
   huérfanos (su `idChofer` no está en `choferes`), ningún chofer tiene dos legajos y ninguno
-  queda sin legajo. `noOperativo.idChofer` resuelve igual: 0 sin resolver de 74. Los choferes
+  queda sin legajo. **6 de los 8 huérfanos son de choferes borrados** a los que todavía
+  apuntan 131 operaciones, 58 `resumenLiq` y 15 `tarifasEventuales` (M10-A): se recrean como
+  inactivos (`activo: false`, `visible: false`) desde el snapshot de su operación más reciente,
+  con id `mig_chofer_<idChofer>`, y su legajo se engancha; los otros 2 legajos no se migran
+  (RD16 del runbook). `noOperativo.idChofer` resuelve igual: 0 sin resolver de 74. Los choferes
   llevan además `idProveedor` numérico (los 118), que es lo que los ata a su proveedor.
 - **El CUIT no sirve de cruce:** no es único (2 valores repetidos entre 4 choferes, y 19 CUIT
   que son chofer y proveedor a la vez).
@@ -505,12 +516,18 @@ choferes de demo, que ya tienen IDs de Firestore (ej. `0Uf2a9vefe875nscHT0t`).
 **Secuencia:**
 1. Backup de las colecciones involucradas (`choferes`, `legajos`, `proveedores`), como todo
    backup de migración del proyecto.
-2. Armar el mapeo id numérico → id de documento de choferes, proveedores y clientes.
+2. Armar el mapeo id numérico → id de documento de choferes, proveedores y clientes: lo hace
+   H0 (`HerramientaMapeoService`, en `/migracion`) y lo guarda en la base, en
+   `_backup_mapeoIds`; las herramientas siguientes lo leen con `MapeoIdsService` (RD10).
 3. Migrar `choferes` (cada uno conserva su id de documento) y, en la misma pasada, explotar
    su `vehiculo[]` en documentos de `vehiculos`, con dueño proveedor para los choferes de
-   proveedor, deduplicados por dueño + dominio e id derivado (ver arriba; runbook, 4.3).
+   proveedor, uno por elemento e id derivado (ver arriba; runbook, 4.3). Recrear los 6
+   choferes borrados con sus vehículos.
 4. Migrar `legajos`, resolviendo `idChofer` numérico → id de documento del chofer con el
-   mapeo del paso 2. Los 8 huérfanos no resuelven: decidir qué se hace con ellos.
+   mapeo del paso 2. 6 de los 8 huérfanos se enganchan a los choferes recreados; los otros 2
+   no se migran. Antes, copiar los archivos: las 536 entradas de `imagenes[]` (59 legajos)
+   están en `res.cloudinary.com` y pasan a Storage con H9 (RD20 del runbook, 4.5), incluida
+   la advertencia sobre la vista previa de las URL de Storage.
 5. **Las operaciones abiertas dependen en vivo de estos choferes.** El cálculo de sus valores
    lee la `contratacion` del chofer por `op.chofer.id`. Antes de cerrar cualquier operación
    (también desde el modal, no sólo con el lote), hacer el chequeo de "Restricción — operaciones abiertas al corte con `valoresNuevos` desfasado" →

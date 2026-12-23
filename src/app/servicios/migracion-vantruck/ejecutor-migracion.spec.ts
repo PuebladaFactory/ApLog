@@ -1,0 +1,234 @@
+import { EscrituraBatch } from 'src/app/servicios/database/db-firestore.service';
+import { RolUsuario } from 'src/app/interfaces/usuario';
+import { DependenciasEjecutor, EjecutorMigracion, TAMANIO_LOTE } from './ejecutor-migracion';
+import { HerramientaMigracion, PlanHerramienta } from './herramienta-migracion';
+import { COLECCION_BITACORA, EntradaBitacora } from './bitacora.util';
+
+/** Doble de la base: colecciones en memoria, commits contados, y un lote que puede fallar. */
+class BaseDoble {
+  colecciones = new Map<string, Map<string, unknown>>();
+  commits: EscrituraBatch[][] = [];
+  fallarEnCommit: number | null = null;
+
+  async commitBatch(escrituras: EscrituraBatch[]): Promise<void> {
+    const n = this.commits.length;
+    this.commits.push(escrituras);
+    if (this.fallarEnCommit === n) throw new Error('lote rechazado');
+    for (const e of escrituras) {
+      const col = this.colecciones.get(e.coleccion) ?? new Map<string, unknown>();
+      this.colecciones.set(e.coleccion, col);
+      if (e.modo === 'eliminar') col.delete(e.id);
+      else col.set(e.id, structuredClone(e.data));
+    }
+  }
+
+  async leer(coleccion: string): Promise<{ id: string; data: unknown }[]> {
+    return [...(this.colecciones.get(coleccion) ?? new Map()).entries()].map(([id, data]) => ({ id, data }));
+  }
+
+  bitacora(): EntradaBitacora[] {
+    return [...(this.colecciones.get(COLECCION_BITACORA) ?? new Map()).values()] as EntradaBitacora[];
+  }
+
+  escriturasDeNegocio(): number {
+    return this.commits.flat().filter(e => e.coleccion !== COLECCION_BITACORA).length;
+  }
+}
+
+function herramienta(opciones: {
+  id?: string;
+  dependeDe?: string[];
+  reejecutable?: boolean;
+  escrituras?: () => EscrituraBatch[];
+  conteos?: () => Record<string, number>;
+  bloqueos?: string[];
+  verificar?: () => Promise<string[]>;
+} = {}): HerramientaMigracion & { preparadas: number } {
+  const h = {
+    id: opciones.id ?? 'HX',
+    titulo: 'Prueba',
+    paso: '0',
+    dependeDe: opciones.dependeDe ?? [],
+    reejecutable: opciones.reejecutable ?? true,
+    ayuda: [],
+    preparadas: 0,
+    async preparar(): Promise<PlanHerramienta> {
+      h.preparadas++;
+      return {
+        escrituras: (opciones.escrituras ?? (() => [{ coleccion: 'x', id: 'a', data: { v: 1 }, modo: 'reemplazar' as const }]))(),
+        conteos: (opciones.conteos ?? (() => ({ n: 1 })))(),
+        avisos: [],
+        bloqueos: opciones.bloqueos ?? [],
+        verificar: opciones.verificar ?? (async () => []),
+      };
+    },
+  };
+  return h;
+}
+
+function crear(base: BaseDoble, extra: Partial<DependenciasEjecutor> = {}, rol: RolUsuario = 'dev') {
+  let reloj = Date.UTC(2026, 11, 23, 12, 0, 0);
+  const renovaciones: number[] = [];
+  const ejecutor = new EjecutorMigracion({
+    proyecto: 'vantruck-logistics',
+    rol: () => rol,
+    email: () => 'dev@ejemplo.test',
+    commitBatch: e => base.commitBatch(e),
+    leerColeccion: c => base.leer(c),
+    renovarSesion: () => renovaciones.push(base.commits.length),
+    ahora: () => new Date(reloj += 1000),
+    ...extra,
+  });
+  return { ejecutor, renovaciones };
+}
+
+const muchas = (n: number): EscrituraBatch[] =>
+  Array.from({ length: n }, (_, i) => ({ coleccion: 'x', id: `d${i}`, data: { i }, modo: 'reemplazar' as const }));
+
+describe('EjecutorMigracion — simular y ejecutar (H0)', () => {
+  it('simular no escribe nada, tampoco la bitácora', async () => {
+    const base = new BaseDoble();
+    const { ejecutor } = crear(base);
+    const sim = await ejecutor.simular(herramienta({ escrituras: () => muchas(3) }));
+    expect(base.commits).toEqual([]);
+    expect(sim.escrituras).toEqual({ 'x · reemplazar': 3 });
+    expect(sim.totalEscrituras).toBe(3);
+    expect(sim.problemas).toEqual([]);
+  });
+
+  it('la guarda corre antes de preparar: sin dev no prepara ni escribe', async () => {
+    const base = new BaseDoble();
+    const h = herramienta();
+    const { ejecutor } = crear(base, {}, 'admin');
+    await expectAsync(ejecutor.simular(h)).toBeRejectedWithError(/rol dev/);
+    expect(h.preparadas).toBe(0);
+  });
+
+  it('demo: simula pero no ejecuta', async () => {
+    const base = new BaseDoble();
+    const h = herramienta();
+    const { ejecutor } = crear(base, { proyecto: 'demoapplog' });
+    await ejecutor.simular(h);
+    await expectAsync(ejecutor.ejecutar(h, 'demoapplog')).toBeRejectedWithError(/sólo se puede simular/);
+    expect(base.commits).toEqual([]);
+  });
+
+  it('ejecutar exige simulación previa y la confirmación escrita', async () => {
+    const base = new BaseDoble();
+    const h = herramienta();
+    const { ejecutor } = crear(base);
+    await expectAsync(ejecutor.ejecutar(h, 'vantruck-logistics')).toBeRejectedWithError(/Primero simulá/);
+    await ejecutor.simular(h);
+    await expectAsync(ejecutor.ejecutar(h, 'pf-logistics')).toBeRejectedWithError(/Confirmación incorrecta/);
+    expect(base.commits).toEqual([]);
+  });
+
+  it('con bloqueos o problemas en la simulación, no ejecuta', async () => {
+    const base = new BaseDoble();
+    const { ejecutor } = crear(base);
+    const conBloqueo = herramienta({ bloqueos: ['algo'] });
+    await ejecutor.simular(conBloqueo);
+    await expectAsync(ejecutor.ejecutar(conBloqueo, 'vantruck-logistics')).toBeRejectedWithError(/bloqueos o problemas/);
+    const conNaN = herramienta({ id: 'HY', escrituras: () => [{ coleccion: 'x', id: 'a', data: { v: NaN }, modo: 'crear' }] });
+    const sim = await ejecutor.simular(conNaN);
+    expect(sim.problemas.length).toBe(1);
+    await expectAsync(ejecutor.ejecutar(conNaN, 'vantruck-logistics')).toBeRejectedWithError(/bloqueos o problemas/);
+    expect(base.commits).toEqual([]);
+  });
+
+  it('si los conteos cambiaron desde la simulación, no escribe', async () => {
+    const base = new BaseDoble();
+    const { ejecutor } = crear(base);
+    let n = 1;
+    const h = herramienta({ conteos: () => ({ n: n++ }) });
+    await ejecutor.simular(h);
+    await expectAsync(ejecutor.ejecutar(h, 'vantruck-logistics')).toBeRejectedWithError(/Los conteos cambiaron/);
+    expect(base.commits).toEqual([]);
+    // La simulación vigente pasa a ser la nueva, para mostrarla.
+    expect(ejecutor.simulacionVigente(h.id)!.conteos).toEqual({ n: 2 });
+  });
+
+  it('también si cambió la cantidad de escrituras por colección y modo', async () => {
+    const base = new BaseDoble();
+    const { ejecutor } = crear(base);
+    let n = 2;
+    const h = herramienta({ escrituras: () => muchas(n++) });
+    await ejecutor.simular(h);
+    await expectAsync(ejecutor.ejecutar(h, 'vantruck-logistics')).toBeRejectedWithError(/Los conteos cambiaron/);
+    expect(base.commits).toEqual([]);
+  });
+
+  it('ejecuta en lotes de 500, con la bitácora iniciada antes y terminada después, y renueva la sesión', async () => {
+    const base = new BaseDoble();
+    const { ejecutor, renovaciones } = crear(base);
+    const h = herramienta({ escrituras: () => muchas(TAMANIO_LOTE * 2 + 1) });
+    await ejecutor.simular(h);
+    const r = await ejecutor.ejecutar(h, ' vantruck-logistics ');
+    expect(r.estado).toBe('terminada');
+    expect(r.lotes).toBe(3);
+    // bitácora 'iniciada', 3 lotes, bitácora final
+    expect(base.commits.map(c => c.length)).toEqual([1, 500, 500, 1, 1]);
+    expect(base.commits[0][0].coleccion).toBe(COLECCION_BITACORA);
+    expect((base.commits[0][0].data as EntradaBitacora).estado).toBe('iniciada');
+    expect(base.bitacora().length).toBe(1);
+    expect(base.bitacora()[0]).toEqual(jasmine.objectContaining({ herramienta: 'HX', estado: 'terminada', email: 'dev@ejemplo.test', proyecto: 'vantruck-logistics' }));
+    expect(base.bitacora()[0].fin).not.toBeNull();
+    expect(renovaciones).toEqual([1, 2, 3, 4]);
+    // La simulación se consume: no se puede volver a ejecutar sin simular.
+    await expectAsync(ejecutor.ejecutar(h, 'vantruck-logistics')).toBeRejectedWithError(/Primero simulá/);
+  });
+
+  it("si falla un lote, la bitácora queda 'iniciada' y no se sigue", async () => {
+    const base = new BaseDoble();
+    base.fallarEnCommit = 2; // 0: bitácora, 1: primer lote, 2: segundo lote
+    const { ejecutor } = crear(base);
+    const h = herramienta({ escrituras: () => muchas(TAMANIO_LOTE * 3) });
+    await ejecutor.simular(h);
+    await expectAsync(ejecutor.ejecutar(h, 'vantruck-logistics')).toBeRejectedWithError(/lote rechazado/);
+    expect(base.commits.length).toBe(3);
+    expect(base.bitacora().map(e => e.estado)).toEqual(['iniciada']);
+  });
+
+  it("si la verificación encuentra diferencias, la bitácora queda 'fallida'", async () => {
+    const base = new BaseDoble();
+    const { ejecutor } = crear(base);
+    const h = herramienta({ verificar: async () => ['no coincide'] });
+    await ejecutor.simular(h);
+    const r = await ejecutor.ejecutar(h, 'vantruck-logistics');
+    expect(r.estado).toBe('fallida');
+    expect(r.problemasVerificacion).toEqual(['no coincide']);
+    expect(base.bitacora()[0].estado).toBe('fallida');
+  });
+
+  it('respeta las dependencias: sin la dependencia terminada, la simulación bloquea y no se ejecuta', async () => {
+    const base = new BaseDoble();
+    const { ejecutor } = crear(base);
+    const h1 = herramienta({ id: 'H1', dependeDe: ['H0'], reejecutable: false });
+    const sim = await ejecutor.simular(h1);
+    expect(sim.bloqueos[0]).toContain('H0');
+    await expectAsync(ejecutor.ejecutar(h1, 'vantruck-logistics')).toBeRejectedWithError(/bloqueos o problemas/);
+
+    const h0 = herramienta({ id: 'H0' });
+    await ejecutor.simular(h0);
+    await ejecutor.ejecutar(h0, 'vantruck-logistics');
+    expect((await ejecutor.simular(h1)).bloqueos).toEqual([]);
+    expect((await ejecutor.ejecutar(h1, 'vantruck-logistics')).estado).toBe('terminada');
+
+    // H1 no es reejecutable: la segunda vez pide restaurar el punto de control.
+    expect((await ejecutor.simular(h1)).bloqueos[0]).toContain('restaurá el punto de control anterior');
+  });
+
+  it('una dependencia que se vuelve iniciada entre simular y ejecutar también frena', async () => {
+    const base = new BaseDoble();
+    const { ejecutor } = crear(base);
+    const h0 = herramienta({ id: 'H0' });
+    await ejecutor.simular(h0);
+    await ejecutor.ejecutar(h0, 'vantruck-logistics');
+    const h1 = herramienta({ id: 'H1', dependeDe: ['H0'] });
+    await ejecutor.simular(h1);
+    await base.commitBatch([{ coleccion: COLECCION_BITACORA, id: 'H0_otra', data: { herramienta: 'H0', inicio: '2099-01-01T00:00:00.000Z', fin: null, estado: 'iniciada', conteos: {}, email: '', proyecto: '' }, modo: 'reemplazar' }]);
+    const antes = base.escriturasDeNegocio();
+    await expectAsync(ejecutor.ejecutar(h1, 'vantruck-logistics')).toBeRejectedWithError(/bloqueos o problemas/);
+    expect(base.escriturasDeNegocio()).toBe(antes);
+  });
+});
