@@ -13,6 +13,7 @@
     "build:demo": "ng build --configuration=demo",
     "deploy:demo": "node set-version.js && ng build --configuration=demo && firebase use demo && firebase deploy",
     "build:vantruck": "ng build --configuration=vantruck",
+    "predeploy:vantruck": "node guarda-deploy-vantruck.js",
     "deploy:vantruck": "node set-version.js && ng build --configuration=vantruck && firebase use vantruck && firebase deploy"
   },
   "private": true,

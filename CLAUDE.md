@@ -480,9 +480,9 @@ se alineó TODO el codebase a `southamerica-east1` vía
 función 2nd gen ya deployada implica delete + recreate (no hay move
 in-place); la CLI lo marca explícitamente al correr
 `firebase deploy --only functions --project demo` — es esperable, confirmar
-el prompt. **Deuda:** alinear también `pf-logistics`/Vantruck cuando ese
-frente se aborde — ahí sí es un corte real en producción, coordinar el
-momento. Ver la skill `migracion-vantruck`, subsección "Deuda abierta — alinear región de Cloud Functions en `pf-logistics`/Vantruck".
+el prompt. En Vantruck no hay realineación: la migración va a un proyecto
+nuevo, donde las funciones nacen en `southamerica-east1` (runbook de la
+migración, 1.3).
 
 **Orden de deploy obligatorio** (evita ventanas de bloqueo): funciones
 primero (`firebase deploy --only functions --project <alias>`), esperar
@@ -1093,8 +1093,6 @@ este archivo. Antes de trabajar sobre un módulo, leer su skill.
 
 Deuda técnica activa. Actualizar cuando se salda.
 
-- **Región de Cloud Functions en Vantruck** — las funciones de `pf-logistics` siguen en la región default: alinearlas a `southamerica-east1` exige delete + recreate (corte en producción) y agregar `functionsRegion` a `environment.vantruck.ts`. Detalle: skill `migracion-vantruck`.
-- **Bucket de Storage de `pf-logistics`** — antes de llevar Legajos a producción hay que confirmar que el bucket existe, tiene CORS y tiene `storage.rules` desplegadas. Detalle: skill `migracion-vantruck`.
 - **Corregir la cabeza del linaje** (frente vigencia de tarifas, 0.7) — la guarda de fecha es estricta: una versión nueva rige desde el día siguiente a la cabeza, nunca el mismo día. Si la cabeza se cargó mal, la corrección rige desde mañana y **los días entre el inicio de la cabeza y la corrección conservan los valores equivocados**. Se descartó permitir la fecha igual porque deja a la cabeza con intervalo vacío y dos versiones del mismo linaje vigentes a la vez. Arreglo, si hace falta: un gesto propio de corrección, no relajar la guarda. Detalle: skill `modulo-tarifas`.
 - **Cancelar una versión programada** (0.8) — no existe: la baja de una cabeza programada se rechaza. **Devolverle `activo: true` a la anterior no alcanza:** `finConSucesoras` la sigue terminando en la `vigenciaDesde` de la programada, porque la sucesora manda. Es un cambio de modelo, no un gesto. Detalle: skill `modulo-tarifas`.
 - **Editar la documentación de una cerrada desincroniza** (contradicción 4 del frente vigencia de tarifas) — el modal de detalle en modo `editar` sobre una cerrada pasa por `editarOperacion`, que reescribe `valoresNuevos` (la documentación entra en el cálculo) **sin tocar InformeOp, `resumenesOp` ni `comisionesVenta`**. El único detector es el aviso `'otroLadoDesfasado'` del recálculo por vigencia, que lo informa y no lo corrige. Detalle: `docs/auditorias/cierre-de-operacion.md`, B1 (nota "Superada").

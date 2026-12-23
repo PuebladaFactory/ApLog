@@ -57,8 +57,31 @@ A14 quedó resuelta (RD7).
 - la decisión pendiente de dónde se hace el ensayo (Fase 3);
 - A15 con los importes (M8) y la regla por defecto.
 
+**Pasada R9 (2026-12-22), limpieza de la deuda que RD12 dejó sin objeto:**
+- 1.2 dice que el environment del destino es un archivo nuevo, y por qué `deploy:vantruck` no
+  se usa hasta 5.1b;
+- 5.1b ➕: la configuración `vantruck` pasa a apuntar al destino. Ningún paso lo tenía.
+
+**Pasada R11 (2026-12-22), cierre de A15 y guarda del deploy:**
+- RD13: la migración no escribe en `registroLog`;
+- las revertidas de A15 con `informesOp: []` (y `cantidadOperaciones`, corregido en R12), y `fechaAnulacion`
+  medida (M9) con su conversión (4.10);
+- la guarda de `deploy:vantruck` (1.2) y su retiro en 5.1b.
+
+**Pasada R12 (2026-12-22), dos correcciones:**
+- RD13: que los pasos manuales dejen entrada depende del rol con que se hacen; pendiente de
+  Nico (A16);
+- las revertidas de A15 llevan su `cantidadOperaciones` real, no 0 (4.10).
+
+**Pasada R10 (2026-12-22), las decisiones de A15:**
+- los 6 pares de A15 producen 6 liquidaciones en `'revertido'`, con su `reversion`, sus
+  subtotales copiados y su snapshot con copias (4.10, "Los 6 revertidos de A15");
+- V5 registrada como verificación hecha (4.10);
+- las 6 revertidas, en las excepciones de "cada documento cierra" (4.10);
+- la pregunta a Vantruck, acotada al par con dos semanas de diferencia (Fase 2).
+
 Hasta R7, ninguna pasada cambió la estructura, el orden de los pasos ni los irreversibles. R8
-agregó un paso, 1.1b, sin mover los demás.
+agregó un paso, 1.1b, y R9 otro, 5.1b, sin mover los demás.
 
 ---
 
@@ -133,6 +156,7 @@ Marcas:
 | 4.15 ⛔ | Switch | usuario | — | **punto de no retorno** |
 | **Fase 5** | **Después del corte** | | | |
 | 5.1 | Reemplazo de rama `refactor` → `main` | git | minutos | sí, con tag |
+| 5.1b ➕ | La configuración `vantruck` pasa a apuntar al destino | código | minutos | revertir el commit |
 | 5.2 | `pf-logistics` congelado | Nico | sin medir | sí |
 | 5.3 ⛔ | Rotar las anon keys de Supabase | Nico | minutos | no |
 | 5.4 | Historia pagada de comprobantes externos | Nico | sin medir | sí (UI) |
@@ -140,15 +164,15 @@ Marcas:
 | 5.6 | Primera corrida real del recálculo por vigencia | Nico | sin medir | — |
 
 **Pasos:** 7 en Fase 0, 12 en Fase 1, 4 en Fase 2, 5 en Fase 3, 16 en Fase 4 (los 15 de la
-spec más el 4.8b) y 6 en Fase 5: **50 en total**. Sin contar la Fase 0 ni el 1.1, que ya
-están hechos, quedan 42 por ejecutar. En la segunda pasada entró el 1.0 y salió el 2.5 (la
-operación ambigua pasó a la verificación V13 de 4.14). En R8 entró el 1.1b.
+spec más el 4.8b) y 7 en Fase 5: **51 en total**. Sin contar la Fase 0 ni el 1.1, que ya
+están hechos, quedan 43 por ejecutar. En la segunda pasada entró el 1.0 y salió el 2.5 (la
+operación ambigua pasó a la verificación V13 de 4.14). En R8 entró el 1.1b y en R9 el 5.1b.
 
 ---
 
 ## Decisiones del runbook (RD)
 
-Tomadas por Nico: RD1 a RD6 en R2, RD7 y RD8 en R3, RD9 y RD10 en R4, RD11 en R7 y RD12 en R8.
+Tomadas por Nico: RD1 a RD6 en R2, RD7 y RD8 en R3, RD9 y RD10 en R4, RD11 en R7, RD12 en R8 y RD13 en R11.
 Cada una dice qué paso cambia.
 
 **Convención de nombres (R4):**
@@ -264,6 +288,40 @@ Cada una dice qué paso cambia.
   **La consecuencia operativa de la razón 1 vale también dentro del destino:** un import nuevo
   sobre la copia vieja no borra lo que producción borró en el medio. Por eso existe 1.1b.
   Cambia la Fase 0 (registrada), 1.1 (hecho), 1.1b (nuevo) y la Fase 3. Cierra A7 y A8.
+- **RD13 (R11) — La migración no escribe en `registroLog`.** Ninguna escritura de las
+  herramientas de migración deja entrada: ni las reconstrucciones, ni los recálculos, ni las 6
+  reversiones de A15. Es una regla general, no una decisión sobre esas 6.
+  - **Por qué:** `registroLog` registra gestos de usuario. La migración no es un gesto: es una
+    carga inicial de 96.697 documentos. Dejar 6 entradas por las reversiones y ninguna por las
+    9.259 operaciones sería arbitrario. Loguear todo convertiría el registro en ruido desde el
+    primer día.
+  - **La trazabilidad va en el documento.** Lo que la migración decide queda en el propio dato,
+    como `reversion.motivo` y `reversion.usuario` = `sistema:migracion-vantruck` en las
+    revertidas de A15. Viaja con el documento, y eso es mejor que una entrada de log que se
+    filtra por fecha y se pierde.
+  - **Lo que la regla no cubre:** los pasos que se hacen con los gestos de la app como usuario
+    (los catálogos de 4.4, las tarifas por forms de 4.7, los proveedores y comprobantes externos
+    de 4.12) pasan por el código normal de la app, y **si dejan entrada depende del rol con que
+    se hacen** (corregido en R12: decía que loguean siempre). `LogRegistroService` excluye al
+    rol `dev` (CLAUDE.md, Convenciones):
+    - **Con `dev`:** no dejan ninguna entrada. La carga manual no queda registrada en ningún
+      lado. El rastro de qué se cargó a mano y cuándo existe sólo en este runbook y en la
+      bitácora de la corrida.
+    - **Con `admin`:** quedan registradas, y `registroLog` arranca el primer día con una
+      **ráfaga** de altas: decenas o cientos, según cuántas tarifas, categorías y proveedores
+      externos se carguen, todas del mismo usuario y del mismo día. No es un problema, pero
+      **tiene que estar esperada, no descubierta.** Quien abra el Registro de actividad la
+      primera semana va a ver cientos de altas de un solo usuario, y puede leerlo como que algo
+      se ejecutó solo.
+
+    **Pendiente de Nico (A16):** con qué rol se hacen esos pasos.
+
+    Lo que se escribe por consola (los `/users` de 1.7) no deja entrada en ningún caso.
+
+  Hoy las herramientas de `servicios/desarrollo/` que se usan en la migración
+  (`RecalculoResumenesService`, `RecalculoComisionesService`,
+  `NormalizacionFechaNacService`) no inyectan `LogRegistroService`. Las que se construyan tienen
+  que seguir igual.
 
 ---
 
@@ -456,8 +514,10 @@ queda bloqueado (CLAUDE.md, "Cloud Functions", orden de deploy obligatorio).
 ### 1.2 ➕ Configuración de la app para el destino
 
 - **Qué:**
-  - un environment del destino, con su `firebaseConfig` y con
-    `functionsRegion: 'southamerica-east1'` declarado;
+  - un environment del destino, con su `firebaseConfig` (`vantruck-logistics`) y con
+    `functionsRegion: 'southamerica-east1'` declarado. **Es un archivo nuevo, no
+    `environment.vantruck.ts`:** la configuración `vantruck` sigue apuntando a `pf-logistics`
+    hasta el switch, y se repunta en 5.1b (R9);
   - su configuración de build en `angular.json`, con el budget del inicial (aviso 2 MB, error
     3 MB);
   - el alias del destino en `.firebaserc`;
@@ -469,6 +529,14 @@ queda bloqueado (CLAUDE.md, "Cloud Functions", orden de deploy obligatorio).
 - **Vuelta atrás:** revertir el commit.
 - **Verificación:** `npm run build:<destino>` compila. El bundle inicial queda dentro del
   budget (hoy 1,53 MB en demo).
+- **Cuidado, hasta 5.1b:** en `refactor`, `npm run deploy:vantruck` publica la app nueva en
+  `pf-logistics`, sobre los datos del modelo viejo. Entre 1.2 y 5.1b, los deploys de la app nueva
+  van sólo por la configuración del destino.
+  - **Guarda (R11):** `guarda-deploy-vantruck.js`, en la raíz, junto a `set-version.js`. Lo
+    corre `predeploy:vantruck` en `package.json`, y sin `DEPLOY_VANTRUCK=si-confirmo` sale con
+    1 antes de que el deploy arranque.
+  - No toca `deploy:demo`, `build:vantruck` ni `build:demo`: construir no publica.
+  - La guarda la saca 5.1b.
 - **Detalle:** `migracion-vantruck`, "Deuda abierta — alinear región…" (es el
   `functionsRegion`) y "Checklist — … Lazy loading + fechas", punto 2 (budget). Ver C13.
 
@@ -660,6 +728,21 @@ del mismo día en las familias de tarifas, y la Fase 2 corrige 2. Con RD3, los d
 operaciones vivas siguen vivas de verdad (4.8, "Condición conocida"). La respuesta no cambia la
 migración. Las que ya no estén vivas se resuelven en la app, después del corte.
 
+**Consulta al cliente sobre A15 (R10), con los grupos separados.** No se pregunta lo mismo por
+todos:
+- **Los 3 pares del mismo día** (uno del 2025-11-19 y dos del 2026-03-02): mismas operaciones y
+  mismo total. Se leen como una emisión repetida. **Entran con la regla, sin consulta.**
+- **El par con dos semanas de diferencia** (2025-03-21 y 2025-04-04) es el único que se pregunta,
+  con sus dos `numeroInterno` (detalle de M8). Hay dos lecturas posibles:
+  - fue una reliquidación tras una corrección, y la regla acierta;
+  - **las dos salieron de verdad y una se pagó.** Entonces hay un movimiento real que la app no
+    va a reflejar.
+- **La segunda mitad de la pregunta, sobre la conciliación:** si el Excel del usuario tiene esa
+  liquidación **una vez**, sacar el duplicado acerca la app al Excel; si la tiene **dos**, los
+  aleja, y la apertura (4.13) tiene que contar con esa diferencia.
+- **Los 2 pares con la anterior anulada no se preguntan:** la anulación ya la decidió el usuario
+  en la app vieja.
+
 ---
 
 ## Fase 3 — El ensayo
@@ -702,7 +785,8 @@ Ya están medidas. Ninguna aborta la migración, y cada una dice qué se hace cu
     ajusta ningún número.
 - **33 operaciones en dos liquidaciones del mismo lado** (M7, M8). Regla por defecto: se queda
   la posterior y se descarta el renglón de la anterior, y cada descarte se anota acá con su
-  `numeroInterno` (A15). La lista para Vantruck es el detalle de M8.
+  `numeroInterno` (A15). La lista para Vantruck es el detalle de M8. La anterior de cada uno de
+  los 6 pares entra como `'revertido'` (4.10, "Los 6 revertidos de A15", R10).
 - **6 operaciones del lado chofer que apuntan a una versión de tarifa de otra entidad** (M5-1;
   4.8, punto 6).
 
@@ -1320,7 +1404,8 @@ puede.
 
 - **Qué:** cada `resumenLiq` y cada `proforma` a `InformeLiqNuevo`:
   - conservan su `numeroInterno` y su `fechaEmision` real;
-  - viejo `'anulado'` → nuevo `'revertido'`;
+  - viejo `'anulado'` → nuevo `'revertido'`, y la anterior de cada par duplicado de A15 también
+    (ver "Los 6 revertidos de A15", abajo);
   - `periodoClave` en todos;
   - en todo `'emitido'` o `'facturado'`, `estadoFinanciero: estadoFinancieroDe(valoresFinancieros)`;
   - **estado al corte (RD6):**
@@ -1357,6 +1442,120 @@ puede.
   justamente lo que lo hace neto. Los subtotales salen de los InformeOp (brutos) y el `total`
   cierra como subtotales + Σ renglones. No se carga ningún movimiento de Finanzas por esos
   préstamos: siguen sin tratamiento especial.
+- **Los 6 revertidos de A15 (R10).** Cada uno de los 6 pares de A15 produce **una liquidación
+  en `'revertido'`**: la anterior del par. La posterior se migra como cualquier otra y se queda
+  con los InformeOp. Ninguna revertida pasa por `revertirEmitido`: la herramienta escribe lo
+  mismo que escribe ese gesto, que son **cinco cosas**:
+  1. `estado: 'revertido'`;
+  2. `reversion: { motivo, usuario, fecha }`;
+  3. `valoresFinancieros`, con el patrón de `revertirEmitido`: total = `valores.total`, cobrado
+     0, ajustado 0 y saldo = total;
+  4. `estadoFinanciero`, derivado de ese `valoresFinancieros` (`estadoFinancieroDe`);
+  5. el snapshot, documento aparte en `informesLiqSnapshots/{idInfLiq}`: `{ fecha, informesOp }`.
+
+  **La `reversion` no se construye igual en los dos grupos:**
+  - **Los 2 pares con la anterior anulada** (3 operaciones): sale de datos reales.
+    - `motivo` sale de `anuladoMotivo`.
+    - `usuario` sale de `anuladoPor`.
+    - `fecha` sale de `fechaAnulacion`. **Medido en R11 (M9): en los 2 es una fecha de negocio
+      `YYYY-MM-DD`, no un instante**, y no tiene hora. `reversion.fecha` es un instante: el
+      modal la formatea con hora, la leyenda del PDF pasa por `instanteLegible` y el historial
+      del comprobante le corta los 10 primeros caracteres.
+      - **Conversión:** la medianoche de Argentina de ese día, como instante UTC:
+        `YYYY-MM-DDT03:00:00.000Z`. Argentina es UTC−3 fijo, así que el día se conserva en las
+        tres lecturas. En el corte de 10 caracteres y en `fechaNegocioDe` da el mismo
+        `YYYY-MM-DD`.
+      - **El 00:00 que muestra el modal no es una hora real:** el modelo viejo nunca la guardó.
+      - En los 2, `anuladoPor` es un mail y `anuladoMotivo` un texto corto. Van tal cual: son
+        la historia verdadera (M9).
+  - **Los 4 pares duplicados** (30 operaciones de chofer): la inventa la migración.
+    - `motivo`: "Migración: liquidación emitida dos veces con el mismo conjunto de operaciones;
+      se conserva la posterior, <numeroInterno de la posterior>." Se lee sin contexto en la
+      pantalla de revertidos, en el modal y en la leyenda del PDF.
+    - `usuario`: **`sistema:migracion-vantruck`**, el mismo identificador para toda la
+      migración. Es una marca de sistema, **nunca el mail de una persona**: nadie tomó esa
+      decisión en la app, y atribuírsela a alguien sería un registro falso. El campo es texto
+      libre y se muestra tal cual en "Por" de la pantalla de revertidos y en el modal; no pasa
+      por `UsuariosConsultaService`, así que no hace falta que resuelva a un usuario.
+    - `fecha`: **el instante de la migración**, no la fecha de la emisión duplicada. La
+      reversión pasa en la migración. Consecuencia visible: el historial del comprobante en la
+      cuenta de la entidad (`cuenta-entidad.util`) muestra un renglón informativo "Revertido",
+      con importe 0, el día del corte.
+
+  **El documento revertido lleva `informesOp: []` (R11) y su `cantidadOperaciones` real (R12).**
+  El registro de lo que tuvo vive en el snapshot. **El argumento contrario a vaciar
+  `informesOp`, para que nadie lo "arregle":**
+  una reversión real **deja** los ids, así que copiarlos sería lo convencional. Acá no se hace
+  por dos razones:
+  - **El puntero llevaría a documentos que siguen vigentes.** En una reversión real, los
+    InformeOp quedan **liberados**: vuelven a ser liquidables, y el puntero lleva a documentos
+    que no pertenecen a nadie. Acá llevaría a InformeOp **en `'liquidado'` bajo otra
+    liquidación**, y quien siga el puntero puede concluir que esta sigue en vigencia.
+  - **Es lo más seguro contra el error que A15 evita.** Una consulta futura del tipo "sumá los
+    totales de las liquidaciones que tienen `informesOp`" **no** levanta el duplicado.
+
+  **`cantidadOperaciones` es el número real de operaciones de cada una, no 0 (R12; R11 decía
+  0).** Es la cantidad de entradas de su `resumenLiq.operaciones[]`, igual a la cantidad de copias
+  de su snapshot; en los 4 duplicados suman 30.
+  - **Por qué no 0:** el motivo de vaciar `informesOp` (que esa consulta no levante el duplicado)
+    se cumple con el arreglo vacío solo. `cantidadOperaciones` no participa de esa consulta, y
+    ponerlo en 0 era simetría, no una razón.
+  - **El 0 tenía un costo visible:** la columna "Informes" del listado de revertidos y el modal
+    dirían 0 mientras el detalle del modal muestra las copias del snapshot. Estos 6 documentos
+    existen para ser un registro legible de una decisión de migración; una lista que se
+    contradice con su propio detalle es lo contrario.
+  - **Acá los dos campos no son redundantes:** `cantidadOperaciones` es **historia** (cuántas
+    operaciones cubrió) y `informesOp` es **vínculo vivo** (qué tiene hoy). En estas 6, la
+    historia es la cantidad real y el vínculo vivo es ninguno.
+  - **Rompe a propósito la redundancia `cantidadOperaciones === informesOp.length`** que vale en
+    el resto de las liquidaciones (`InformeLiqFactoryService` la arma así). No es una
+    inconsistencia: no unificar.
+
+  **Chequeado en el código (R11): nada calcula sobre `cantidadOperaciones`.** Sólo se muestra:
+  - la columna "Informes" de los listados de borradores, emitidos y revertidos;
+  - "Informes:" en el modal de detalle;
+  - el texto de dos confirmaciones, en borradores y emitidos, que no aplican a un revertido.
+
+  **La asimetría es a propósito.** Los dos primeros tienen historia verdadera: alguien anuló
+  esa liquidación en la app vieja, con su motivo y su fecha. Los otros cuatro son una decisión
+  de migración, y el registro tiene que decir eso y no fingir un gesto que nunca ocurrió.
+
+  **El snapshot lleva copias, no un arreglo vacío.** `informesOp` lleva una copia de cada
+  InformeOp de las operaciones de la liquidación (`resumenLiq.operaciones[]`):
+  - **La liquidación fue emitida con esas operaciones adentro.** El snapshot es cómo se veía al
+    emitirse.
+  - **Sin snapshot, el Excel y el PDF lanzan** (`LiquidacionExportService.obtenerInformesOp`) y
+    el modal de detalle muestra el aviso de copia faltante. Un snapshot vacío no lanza, pero
+    muestra un documento con total y sin detalle.
+  - **Las copias llevan el `idInfLiq` de la revertida, no el de la posterior**, y estado
+    `'liquidado'`: son la copia de lo que esa liquidación tenía, como las deja
+    `revertirEmitido` (copia tomada antes de liberar los InformeOp). Los InformeOp reales viven
+    en la posterior; las copias no son documentos de `informesOp`.
+  - **Duplicar en el snapshot no afecta ninguna cuenta:** Finanzas no lo lee.
+  - La `fecha` del snapshot es la misma que la de su `reversion`: la de la anulación en los dos
+    primeros, la de la migración en los cuatro duplicados. `revertirEmitido` también las
+    escribe iguales.
+
+  **Los subtotales se copian de `resumenLiq`, no se derivan de los InformeOp.** `valores` entero
+  (los cuatro subtotales, `descuentoTotal` y `total`) y `descuentos[]` salen del `resumenLiq` de
+  la anterior, con la misma regla de signo de RD7. **Por qué difiere del resto de 4.10, que los
+  deriva:** una revertida no tiene InformeOp propios de los que derivarlos, y copiarlos preserva
+  exacto lo que se emitió. Si se derivaran darían 0, y la vista previa del modal, que recalcula
+  desde los subtotales guardados, mostraría 0. **No es una inconsistencia: no unificar.**
+- **V5 — el estado `'revertido'` sin InformeOp, verificado contra el código (R9).** No hace
+  falta volver a revisarlo:
+  - **el total no se pisa:** los dos editores (`editarDatos`, `editarInformeOp`) rechazan el
+    estado, y la vista previa recalcula en memoria desde los subtotales guardados, sin persistir.
+    El Excel con filas del snapshot lleva fórmula con `valores.total` en caché; sin filas, el
+    literal;
+  - **ninguna pantalla falla con cero filas** (la de revertidos, el modal, el Excel y el PDF).
+    Lo único que rompe es la **falta** de snapshot;
+  - **Finanzas lo excluye por estado**, no por operaciones ni por saldo:
+    `FinanzasConsultaService`, `cuentas-finanzas.util`, `cuenta-entidad.util` (con
+    `APORTA_A_TOTALES`) y `resumen-finanzas.util`;
+  - **nada busca las operaciones de un revertido esperando encontrarlas libres:** los gestos
+    que leen `liq.informesOp` exigen `'borrador'` o `'emitido'`, y el detalle lee el snapshot;
+  - **ningún gesto saca un documento de `'revertido'`.**
 - **Forma del renglón en el modelo nuevo (V4, verificado en código):**
   - **Campo y forma:** `InformeLiqNuevo.descuentos: DescuentoLiq[]`, con
     `DescuentoLiq = { concepto: string; valor: number }`. Es la misma forma que la vieja, cuyas
@@ -1459,7 +1658,15 @@ puede.
       LQCH-0080, LQCL-0035, LQCL-0329 y LQCL-0098;
     - **2 con un renglón**, anteriores al corte de fórmula: LQCH-0140 y LQCH-0509.
 
-    La verificación corre con esa lista como excepciones y **falla sólo si aparece una
+    **Y las 6 revertidas de A15 (R10), que son de otra naturaleza.** Las 16 son inconsistencias
+    del modelo viejo; estas 6 son un **estado legítimo que la verificación no contempla**: una
+    revertida tiene cero InformeOp, así que sus subtotales no se pueden comparar contra ningún
+    InformeOp reconstruido. Su `valores` se copia de `resumenLiq`, y lo que se verifica en
+    ellas es eso: igual a su `resumenLiq`, campo por campo, y el snapshot presente con una copia
+    por operación, con `informesOp` vacío y `cantidadOperaciones` igual a la cantidad de copias
+    (R12).
+
+    La verificación corre con las dos listas como excepciones y **falla sólo si aparece una
     decimoséptima**. Si esperara el 100%, daría error siempre y alguien la terminaría
     ignorando, que es peor que no tenerla. La lista se midió con los subtotales guardados en
     `resumenLiq`; en el corte los subtotales salen de los InformeOp reconstruidos, así que una
@@ -1623,6 +1830,32 @@ Todas, en este orden. Cualquiera que falle detiene el switch.
 - **Verificación:** `git log --oneline refactor..main` no muestra nada que no esté en la tabla
   con su decisión.
 - **Detalle:** `migracion-vantruck`, "Lo que existe sólo en `main`".
+
+### 5.1b ➕ La configuración `vantruck` pasa a apuntar al destino
+
+- **Qué:** que `vantruck` deje de significar `pf-logistics`. Un solo commit sobre el `main`
+  nuevo:
+  - `environment.vantruck.ts` toma el `firebaseConfig` y el `functionsRegion` del environment
+    de 1.2, y pierde el comentario que dice que `functionsRegion` queda sin definir hasta
+    realinear `pf-logistics` (con RD12 esa realineación no ocurre);
+  - el alias `vantruck` de `.firebaserc` pasa a `vantruck-logistics`;
+  - la configuración `vantruck` de `angular.json` recibe el budget del inicial (aviso 2 MB,
+    error 3 MB), y se decide si la del destino de 1.2 se retira o queda como alias;
+  - en CLAUDE.md, la fila `vantruck` de la tabla de "Entornos de build" pasa a
+    `vantruck-logistics` y la frase "`vantruck` sin budget hasta la migración" se actualiza;
+  - **se borra `guarda-deploy-vantruck.js` y su línea `predeploy:vantruck` de `package.json`**
+    (R11). Si queda, es fricción permanente sobre un deploy que para entonces es correcto.
+- **Depende de:** 5.1 (el commit va sobre el `main` nuevo). Antes de 4.15 no: hasta el switch
+  `vantruck` es producción.
+- **Ejecuta:** código, un commit.
+- **Dura:** minutos.
+- **Vuelta atrás:** revertir el commit.
+- **Verificación:** `npm run build:vantruck` compila dentro del budget, y
+  `firebase use vantruck` resuelve a `vantruck-logistics`. Nada más apunta a `pf-logistics`:
+  `grep -rn pf-logistics src/ .firebaserc angular.json` sólo puede devolver el bloque
+  comentado de `environment.ts`. `package.json` no tiene `predeploy:vantruck`.
+- **Detalle:** `migracion-vantruck`, "Checklist — … Lazy loading + fechas", punto 2 (budget);
+  CLAUDE.md, "Entornos de build". Ver C13.
 
 ### 5.2 `pf-logistics` congelado
 
@@ -1861,7 +2094,8 @@ Ninguno está resuelto acá. Cada uno dice qué choca y qué paso afecta.
   Con el proyecto nuevo, la primera **desaparece** (las funciones nacen en `southamerica-east1`)
   y la segunda pasa al bucket del destino (1.4). Pero `environment.vantruck.ts` apunta a
   `pf-logistics` y no declara `functionsRegion`: hace falta la configuración del destino (1.2),
-  que ninguna checklist pedía. La skill además decía "Estrategia de migración — sin decidir",
+  que ninguna checklist pedía, y el día del switch hay que repuntar la configuración `vantruck`
+  (5.1b, agregado en R9: no estaba en ningún paso). La skill además decía "Estrategia de migración — sin decidir",
   cuando la decisión ya estaba tomada. **Corregido en R8:** RD12, y la skill ya dice la
   estrategia decidida.
 
@@ -2106,10 +2340,25 @@ No se decide acá. Cada uno dice qué paso bloquea.
     apertura (4.13) tiene que contar con esa diferencia (5.462.397,00 sobre 3 choferes, por
     entidad en la tabla) en vez de descubrirla.
 
-    **Lo que la regla no resuelve sola, a confirmar por Nico.** En los 4 pares emitidos, la
-    anterior tiene **sólo** operaciones duplicadas, así que descartar sus renglones la deja sin
-    ningún InformeOp. Si entra `'emitido'` con su `total` copiado de `resumenLiq` (4.10), ese
-    total **no** sale de los emitidos: queda en la cuenta corriente, no se descompone en nada y
-    falla la verificación "cada documento cierra". Para que la consecuencia sea la que dice la
-    regla, la anterior vacía tiene que entrar como `'revertido'`, igual que una anulada. Con eso,
-    la lista de excepciones de 4.10 tiene que decir qué hace con las revertidas sin InformeOp.
+    **Decidido en R10: la anterior de los 6 pares entra como `'revertido'`.** En los 4 pares
+    emitidos, la anterior tiene **sólo** operaciones duplicadas, así que descartar sus renglones
+    la deja sin ningún InformeOp. Si entrara `'emitido'`, su `total` copiado de `resumenLiq`
+    **no** saldría de los emitidos: quedaría en la cuenta corriente sin descomponerse en nada.
+    Como `'revertido'` sale de las cuentas por su estado. Cada una lleva:
+    - los cinco campos de `revertirEmitido`;
+    - su snapshot, con copias;
+    - los subtotales copiados de `resumenLiq`;
+    - en los 2 pares con anulada, `reversion` con datos reales;
+    - en los 4 duplicados, `reversion` inventada, con `usuario` `sistema:migracion-vantruck` y
+      la fecha de la migración.
+
+    Todo está en 4.10, "Los 6 revertidos de A15". Las 6 son excepciones propias de "cada
+    documento cierra" (4.10), y V5 verificó el estado contra el código (4.10).
+- **A16 — Con qué rol se hacen los pasos manuales de la migración (R12).** 4.4, 4.7 y 4.12 se
+  hacen con los gestos de la app. Si dejan entrada en `registroLog` depende del rol con que se
+  hacen:
+  - **con `dev`**, la carga manual no queda registrada en ningún lado;
+  - **con `admin`**, queda registrada, y el Registro de actividad arranca con una ráfaga de altas
+    de un solo usuario y del mismo día, que tiene que estar avisada.
+
+  Las dos consecuencias están en RD13. **Pendiente de Nico.**
