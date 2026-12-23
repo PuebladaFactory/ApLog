@@ -67,7 +67,9 @@ registra ningún cobro, así que lo pagado y lo impago no se puede distinguir de
 - `estadoFinanciero` y `valoresFinancieros` tienen valor desde 2026-02, en 1.067
   liquidaciones, pero son el estado inicial de la emisión: en todas, `saldo === total` y
   `totalCobrado === 0`.
-- `facturaVinculada`, `fechaCobro` y `formaPago` no tienen valor en ninguna.
+- `facturaVinculada`, `fechaCobro` y `formaPago` no tienen valor en ninguna. No son datos
+  faltantes: la clave está en los documentos hasta 2026-03 y sale del modelo en 2026-04 (M6,
+  2026-12-22). Era una función declarada, nunca usada y después retirada.
 - La única excepción, sin explicar: `cobrado: true` en **43** liquidaciones de 2025-01 a
   2025-03.
 
@@ -219,6 +221,22 @@ el camino que sea:
 
 No es una predicción de que vaya a pasar: es lo que hay que mirar porque los valores guardados
 de las abiertas dependen de esos dos datos vivos.
+
+## Dato — `idOperacion` no es una marca de tiempo simple
+
+Medido en M6 (2026-12-22): **5.506 de las 9.259 operaciones de producción tienen un
+`idOperacion` de 16 dígitos.** La carga múltiple y la del tablero diario de `main`
+(`carga-multiple`, `carga-tablero-diario`) lo arman concatenando `Date.now()` con un contador de
+3 dígitos. Los primeros 13 dígitos son la marca de tiempo. (La forma de `idTarifa` sí se había
+verificado en M4 y M5. La de `idOperacion`, no.)
+
+- **Como clave no hay problema.** La migración usa `idOperacion` para cruzar (el mapeo de ids
+  legados, `resumenLiq.operaciones[]`), no para fechar, y para eso los 16 dígitos sirven igual.
+- **Como instante hay que truncar a 13.** Cualquier herramienta que quiera saber cuándo se
+  cargó una operación necesita esa truncación. Sin ella, la conversión da una fecha absurda, y
+  el código probablemente caiga a `fecha`, que es la del viaje y no la de la carga.
+
+Detalle: `docs/disenos/runbook-migracion-vantruck.md`, paso 4.8.
 
 ## Lo que existe sólo en `main`
 

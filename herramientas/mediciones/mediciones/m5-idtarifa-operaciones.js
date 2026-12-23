@@ -19,7 +19,7 @@
 
 const { DATOS, miles, tabla, contar } = require('../lib/util');
 const { anioMes } = require('../lib/contenido');
-const { clasificarFecha } = require('../lib/fechas');
+const { clasificarFecha, hoyArgentina } = require('../lib/fechas');
 
 const FAMILIAS = ['GralChofer', 'GralCliente', 'GralProveedor', 'EspChofer', 'EspCliente', 'EspProveedor', 'PersCliente'];
 const conValor = (v) => typeof v === 'number' && Number.isFinite(v) && v !== 0;
@@ -76,8 +76,20 @@ module.exports = {
     const detalleNoResuelven = [];
     const sinIdNoEventual = {}; // lado -> { porMes, porTipoLado, porEstado }
 
+    // R7: vivas (no liquidadas de los dos lados, sin las descartadas por fecha) con una referencia
+    // fuera del intervalo en un lado libre (sin liquidar y sin proforma).
+    const panel = { vivas: 0, conRefFueraEnLadoLibre: 0, porLado: { chofer: 0, cliente: 0 } };
+
     for (const { id, data } of ops) {
       const evTipo = !!(data.tarifaTipo && data.tarifaTipo.eventual === true);
+      const est = data.estado && typeof data.estado === 'object' ? data.estado : {};
+      const diaOp = clasificarFecha(data.fecha).dia;
+      const migrada = !!diaOp && diaOp >= '2025-01-01' && diaOp <= hoyArgentina();
+      const liq = { cliente: est.facCliente === true || est.facturada === true, chofer: est.facChofer === true || est.facturada === true };
+      const viva = migrada && !(liq.cliente && liq.chofer);
+      const libre = { cliente: !liq.cliente && est.proformaCl !== true, chofer: !liq.chofer && est.proformaCh !== true };
+      if (viva) panel.vivas++;
+      let fueraLibre = false;
       const te = data.tarifaEventual;
       const evContenido = !!te && typeof te === 'object' &&
         ['chofer', 'cliente'].some((l) => te[l] && (conValor(te[l].valor) || (typeof te[l].concepto === 'string' && te[l].concepto.trim() !== '')));
@@ -127,12 +139,14 @@ module.exports = {
         const dia = clasificarFecha(data.fecha).dia;
         const pos = !dia ? 'fecha no interpretable' : dia < iv.desde ? 'antes del inicio' : iv.hasta && dia >= iv.hasta ? 'después del fin' : 'dentro';
         contar((L.intervalo ||= {}), pos);
+        if (pos !== 'dentro' && pos !== 'fecha no interpretable' && viva && libre[lado]) { panel.porLado[lado]++; fueraLibre = true; }
         if (pos !== 'dentro' && pos !== 'fecha no interpretable') {
           const dist = pos === 'después del fin' ? (dia === iv.hasta ? 'el mismo día del fin' : 'días después del fin')
             : 'antes del inicio';
           contar((L.fuera ||= {}), `${vs[0].fam} · ${dist}`);
         }
       }
+      if (fueraLibre) panel.conRefFueraEnLadoLibre++;
     }
 
     const md = [`Operaciones: **${miles(ops.length)}**. Versiones de tarifa indexadas: **${miles(Object.values(versiones).reduce((s, x) => s + x.length, 0))}** ` +
@@ -162,6 +176,9 @@ module.exports = {
       md.push(`Lado ${lado}, fuera del intervalo, por familia: ` +
         (Object.entries(lados[lado].fuera || {}).sort().map(([k, n]) => `${k} ${miles(n)}`).join('; ') || '—') + '.', '');
     }
+    md.push(`**Candidatas al panel de desalineadas (R7):** de ${miles(panel.vivas)} operaciones vivas (no liquidadas de los dos lados, sin las descartadas por \`fecha\`), ` +
+      `**${miles(panel.conRefFueraEnLadoLibre)}** tienen una referencia fuera del intervalo de su versión en un lado libre (sin liquidar y sin proforma): ` +
+      `chofer ${miles(panel.porLado.chofer)}, cliente ${miles(panel.porLado.cliente)}. Intervalos por linaje viejo (familia y entidad); la General nueva fusiona linajes, así que es una aproximación.`, '');
     md.push('Sin `idTarifa`, por los tres criterios de eventual:', '');
     for (const lado of ['chofer', 'cliente']) {
       md.push(`- ${lado}:`);
@@ -196,6 +213,6 @@ module.exports = {
       : ['- Todas resuelven.'];
 
     return { resumenMd: md, detalleMd: ['### Referencias que no resuelven', '', ...detalle],
-      resumenJson: { lados, sinIdCriterios, colisiones: filas } };
+      resumenJson: { lados, sinIdCriterios, colisiones: filas, panelDesalineadas: panel } };
   },
 };

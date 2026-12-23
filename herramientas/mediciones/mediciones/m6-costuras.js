@@ -22,6 +22,15 @@
  *
  * Las entidades (choferes, clientes, proveedores, vendedores, legajos) entran en C y no en D2
  * ni E: migran enteras.
+ *
+ * Correcciones (R7):
+ *  - La spec daba la forma de los ids legados por "verificada en M4 y M5". Lo verificado ahí era
+ *    `idTarifa`. `idOperacion` tiene 16 dígitos en 5.506 operaciones (`Date.now()` más un
+ *    contador de 3 dígitos, de la carga múltiple y la del tablero diario de `main`): de ahí la
+ *    regla de 14 a 16 dígitos de `msDeId`.
+ *  - El "vivas" de E cuenta `estado.facturada !== true`. Incluye las `facChofer + facCliente`
+ *    (liquidadas de los dos lados) y las operaciones que la migración descarta por `fecha`. La
+ *    cifra con la traducción de estado del runbook está en M7.
  */
 
 const { DATOS, miles, tabla, contar, porcentaje } = require('../lib/util');

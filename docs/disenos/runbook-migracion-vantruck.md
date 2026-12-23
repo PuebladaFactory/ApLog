@@ -39,6 +39,16 @@ A14 quedó resuelta (RD7).
   4.8 y 4.10;
 - las decisiones propias pasaron a llamarse `RD*`. `D*` queda para las de las skills.
 
+**Pasada R7 (2026-12-22), con lo que salió de M6 y M7:**
+- RD11: historia completa, sin corte por fecha;
+- `idOperacion` de 16 dígitos (4.8);
+- la fila `cerrada` que faltaba en la tabla de estados de 4.8;
+- las operaciones vivas, como condición conocida (4.8) y como consulta al cliente (Fase 2);
+- el cruce de `resumenLiq.operaciones[]` con `infOpLiq*` (4.10) y A15;
+- las rarezas conocidas del ensayo (Fase 3);
+- qué va a mostrar el panel de desalineadas (5.6);
+- M-C5, cerrada.
+
 En ninguna de las pasadas cambiaron la estructura, el orden de los pasos ni los irreversibles.
 
 ---
@@ -127,8 +137,8 @@ de 4.14).
 
 ## Decisiones del runbook (RD)
 
-Tomadas por Nico: RD1 a RD6 en R2, RD7 y RD8 en R3, y RD9 y RD10 en R4. Cada una dice qué paso
-cambia.
+Tomadas por Nico: RD1 a RD6 en R2, RD7 y RD8 en R3, RD9 y RD10 en R4, y RD11 en R7. Cada una
+dice qué paso cambia.
 
 **Convención de nombres (R4):**
 - `RD*` son las decisiones propias de este runbook, las de esta sección;
@@ -204,6 +214,28 @@ cambia.
   mapeo, pueden divergir. Es derivable en una pasada, porque el documento viejo tiene las dos
   cosas: su id de Firestore y su campo numérico. Cambia 4.3 (sub-paso) y las dependencias de
   4.5, 4.6, 4.7, 4.8 y 4.10.
+- **RD11 (R7) — Historia completa, sin corte por fecha.** Se migran todas las operaciones (menos
+  las 37 que 4.8 descarta por `fecha`) y todas las liquidaciones. El razonamiento queda escrito
+  porque es una decisión que se vuelve a discutir:
+  - **Las costuras del modelo viejo que cuestan trabajo son dos** (M6), y las dos ya están
+    resueltas y medidas:
+    - **2025-04:** entra `idTarifa`, lo que obliga al respaldo por `fecha` (4.8, punto 6);
+    - **2025-11-19:** se invierte la fórmula del total, lo que obliga a RD7.
+  - **Las otras tres no cuestan nada:**
+    - **2025-08:** salen `id` y `type` de los snapshots de cliente y chofer, que la migración arma
+      de nuevo desde la entidad viva;
+    - **2026-03:** entra la capa financiera (`estadoFinanciero`, `valoresFinancieros`), que donde
+      existe tiene siempre el estado inicial de la emisión (M-C5);
+    - **2026-04:** salen `facturaVinculada`, `fechaCobro` y `formaPago`, que nunca tuvieron valor.
+  - **El arrastre es el argumento decisivo.** Un corte en 2025-11-19 deja afuera 4.837
+    operaciones, pero arrastra **602 vivas anteriores** (M7) y **238 anteriores referenciadas por
+    una liquidación posterior** (M6-E). Los caminos de código de las dos costuras hacen falta igual.
+  - **El único ahorro real era la apertura de saldos.** Con un corte en 2026-06-01 quedaban 638
+    liquidaciones a conciliar contra el Excel, en vez de 2.158. Ese ahorro estaba atado a dejar
+    atrás las liquidaciones de las operaciones parcialmente liquidadas, y eso deja una bandera
+    de liquidación apuntando a un InformeLiq inexistente.
+
+  No cambia la secuencia. Fija el alcance de 4.8 a 4.10.
 
 ---
 
@@ -523,6 +555,10 @@ corregirlos en el origen deja la planilla de 4.7 más simple.
 del mismo día en las familias de tarifas, y la Fase 2 corrige 2. Con RD3, los demás se acomodan en
 4.7 y no hace falta tocarlos en producción. Ver C8.
 
+**Consulta al cliente, no tarea de migración (R7):** preguntarle a Vantruck cuáles de las 1.016
+operaciones vivas siguen vivas de verdad (4.8, "Condición conocida"). La respuesta no cambia la
+migración. Las que ya no estén vivas se resuelven en la app, después del corte.
+
 ---
 
 ## Fase 3 — El ensayo
@@ -551,6 +587,21 @@ Sin switch.
 
   **Propuesta de criterio para pasar al corte**, a confirmar por Nico: una pasada completa sin
   intervención manual no prevista y con todas las verificaciones de 4.14 en verde.
+
+### Rarezas conocidas que el ensayo va a encontrar
+
+Ya están medidas. Ninguna aborta la migración, y cada una dice qué se hace cuando aparece.
+
+- **2 referencias de `resumenLiq.operaciones[]` a operaciones que no existen** (M6, M7).
+  - **Qué se hace:** la liquidación se migra sin ese renglón y se anota.
+  - **Lo que puede pasar en 4.10:** una de las dos tiene fila en `infOpLiq*`. Si esas
+    liquidaciones no están entre las 16 excepciones, pueden no cerrar en la verificación, porque
+    los subtotales salen de los InformeOp reconstruidos y esas operaciones no tienen InformeOp.
+    Esa falla se explica por la operación inexistente, no por la reconstrucción: se anota y no se
+    ajusta ningún número.
+- **33 operaciones en dos liquidaciones del mismo lado** (M7). Sin decidir: A15.
+- **6 operaciones del lado chofer que apuntan a una versión de tarifa de otra entidad** (M5-1;
+  4.8, punto 6).
 
 ### Pregunta que el ensayo tiene que contestar: cómo se vuelve el destino a cero
 
@@ -902,6 +953,18 @@ puede.
   lleva `idOperacion` legado → id de documento, y 4.10 lo usa para resolver
   `resumenLiq.operaciones[]`. Si la operación naciera con un id nuevo, ese mapeo apuntaría a un
   documento que ya no existe.
+- **`idOperacion` no es una marca de tiempo simple (M6, R7).** **5.506 de las 9.259 operaciones
+  tienen un id de 16 dígitos**, porque la carga múltiple y la del tablero diario de `main` lo
+  arman concatenando `Date.now()` con un contador de 3 dígitos. Los primeros 13 dígitos son la
+  marca de tiempo.
+  - **Como clave no hay problema.** La migración usa `idOperacion` para cruzar (el mapeo de 4.3,
+    `resumenLiq.operaciones[]` en 4.10), no para fechar, y para eso los 16 dígitos sirven igual.
+    El desempate de la numeración (punto 2) tampoco cambia, porque tiene que ser determinista,
+    no cronológico.
+  - **Como instante hay que truncar a 13.** Cualquier herramienta futura que quiera saber cuándo
+    se cargó una operación necesita esa truncación. Sin ella, la conversión da una fecha absurda,
+    y el código probablemente caiga a `fecha`, que es la del viaje y no la de la carga. M6 lo
+    hace así.
 - **Dura:** sin medir.
 - **Vuelta atrás:** resetear el destino.
 - **Lo que la herramienta tiene que hacer:**
@@ -925,10 +988,14 @@ puede.
      | facturada | 8.109 | liquidada | cliente y chofer | — |
      | facCliente | 586 | cerrada | cliente | — |
      | facChofer | 228 | cerrada | chofer | — |
+     | cerrada | 158 | cerrada | — | — |
      | facChofer + facCliente | 97 | liquidada | cliente y chofer | — |
      | proformaCh | 40 | cerrada | — | chofer |
      | facCliente + proformaCh | 1 | cerrada | cliente | chofer |
      | abierta | 40 (37 se descartan, quedan 3; derivado) | abierta | — | — |
+
+     **Corregido en R7:** la tabla no tenía la fila `cerrada` (158 operaciones cerradas sin
+     liquidar de ningún lado), y sumaba 9.101 en vez de 9.259.
 
   5. **`valoresNuevos`, `adExtra` y `datosTarifaEventual`**, sin `valores`, `tarifaTipo`,
      `datosTarifaPersonalizada` ni `adExtraConcepto`.
@@ -969,6 +1036,29 @@ puede.
      ausente en 8.376 (M2-6). Sin esto, una baja posterior no resta lo que el Recálculo sumó
      (CLAUDE.md, "Deuda abierta", baja y restauración).
   9. **`listaParaCerrar: null`** en las 3 abiertas.
+- **Condición conocida — las operaciones vivas vienen como están (R7).** **1.016** de las 9.222
+  migradas no están liquidadas de los dos lados (M7, con la traducción de la tabla de arriba):
+
+  | Categoría | Operaciones |
+  |---|---:|
+  | cerrada, cliente liquidado | 586 |
+  | cerrada, chofer liquidado | 228 |
+  | cerrada, ningún lado liquidado | 158 |
+  | cerrada, ningún lado liquidado, con proforma de chofer | 40 |
+  | abierta | 3 |
+  | cerrada, cliente liquidado, con proforma de chofer | 1 |
+
+  - **602 son anteriores al 2025-11-19** (59 %).
+  - **No llegan inertes.** Una operación con un lado liquidado y el otro no sigue siendo
+    liquidable del lado libre en el modelo nuevo, que es el comportamiento correcto de la
+    liquidación parcial. La app va a ofrecer terminarlas.
+  - **No se cierran ni se descartan en la migración.** Si alguno de esos saldos ya no está vivo
+    en la realidad, eso lo sabe Vantruck, y se resuelve en la app después del corte. La consulta
+    está en la Fase 2.
+  - **Corregido en R7:** la spec del bloque decía ~900 vivas, 720 de ellas anteriores (80 %).
+    Esas cifras venían de M6-E, que contaba como viva toda operación con `estado.facturada`
+    distinto de `true`. Así sumaba las 97 `facChofer + facCliente`, que están liquidadas de los
+    dos lados (`ciclo` 'liquidada' en la tabla), y las 21 de 2012, que se descartan.
 - **Verificación:**
   - **9.222** operaciones, numeradas sin huecos;
   - cada una con el mismo id de documento que tenía antes (las 9.222 están entre las 9.259 del
@@ -984,9 +1074,30 @@ puede.
     las resueltas por id:** medido con el `vigenciaDesde` de 4.7 (M5-1), en 268 referencias la
     `fecha` de la operación es anterior al comienzo de la versión que usó (130 de chofer y 138
     de cliente) y en 901 del lado cliente es posterior a su reemplazo (766 de la Personalizada,
-    126 de la General). Se migra la que registraron. **Consecuencia para 5.6:** las cerradas
-    sin liquidar entre ellas pueden aparecer como desalineadas en la primera corrida del
-    recálculo por vigencia;
+    126 de la General). Se migra la que registraron.
+    - **El desfasaje de carga explica una dirección (M6).** Entre la `fecha` de cada operación y
+      el día en que se cargó:
+
+      | Cuándo se cargó | Operaciones |
+      |---|---:|
+      | el mismo día de su `fecha`, o con un día de diferencia | 6.248 |
+      | entre 2 y 7 días después | 2.588 |
+      | entre 8 y 30 días después | 367 |
+      | más tarde | 25 |
+      | antes de su `fecha` | 16 |
+
+      Una carga tardía puede usar una tarifa creada después de la fecha del viaje. Eso cubre la
+      dirección de las **268** "antes del inicio".
+    - **Las 901 "después del reemplazo" van en la dirección opuesta y siguen sin explicación.**
+      La hipótesis viva es el puntero `idTarifa` del documento `Cliente`: si quedó desactualizado,
+      todas las operaciones de ese cliente apuntan a la versión vieja.
+      - **No cambia la regla de migración de las operaciones:** `tarifaAplicada*` sale del
+        `idTarifa` registrado.
+      - **Sí condiciona cómo se cargan las Personalizadas** (4.7), que ya venían encajando mal en
+        un linaje: 5 saltos nulos en su historial leídos por `fecha` (M2-2), y la advertencia "A
+        verificar antes de cargar la Personalizada" de 4.7, que es esta misma pregunta.
+    - **Consecuencia para 5.6:** las vivas que tengan una de esas referencias en un lado libre
+      aparecen en el panel de desalineadas. Las cifras están en 5.6;
   - la simulación del Recálculo de resúmenes (4.11) da 0 operaciones con error;
   - el `op.chofer.id` de cada abierta resuelve a un chofer migrado ("Chequeo del día del
     corte", punto 2).
@@ -1172,6 +1283,11 @@ puede.
   `idOperacion` numérico de `resumenLiq.operaciones[]`), y el Excel del usuario (qué
   liquidaciones están facturadas, RD6).
   **Lo necesitan:** 4.11 (comisiones, por las liquidadas) y 4.13.
+- **Las operaciones de una liquidación salen de `resumenLiq.operaciones[]`, directo (verificado
+  en R7, M7).** Se resuelven por el mapeo de `idOperacion` de 4.3 y no pasan por `infOpLiq*`.
+  La fila de `infOpLiq*` no guarda a qué liquidación pertenece: no tiene `idInfLiq`, y el modelo
+  viejo la encontraba por la colección del `tipo` de la liquidación más el `idOperacion`. Este
+  paso ya lo asumía así; no hubo que corregirlo.
 - **Ejecuta:** herramienta de `/migracion` (no existe).
 - **Dura:** sin medir.
 - **Vuelta atrás:** resetear el destino.
@@ -1189,6 +1305,24 @@ puede.
     fórmula que cierra (M4-2): 125 restan, 114 suman, 2 ninguna.
   - Estado: lo decide RD6 contra el Excel. Las que el Excel da como facturadas pasan a
     `'facturado'` sin comprobante; las demás, `'emitido'`.
+  - **Cruce de `resumenLiq.operaciones[]` con `infOpLiq*` (M7).** Hay **17.262** referencias y
+    **17.181** filas: 81 de diferencia. Las 17.301 que citaba M6 eran otra cosa: las referencias
+    de `resumenLiq` y `proforma` juntas que resuelven a una operación. Contra las filas daban
+    120. La diferencia de 81 se explica entera:
+    - **48 referencias sin fila** en la colección de su tipo (23 de cliente, 24 de chofer y 1 de
+      proveedor).
+      - 47 son de operaciones que existen (45 en `facturada`) y 1 de una que no existe.
+      - 6 tienen la fila en la colección de otro tipo.
+      - 47 están en liquidaciones emitidas y 1 en una anulada.
+    - **33 referencias a una operación que ya está en otra liquidación del mismo tipo** (A15).
+    - **0** filas sin referencia, **0** filas repetidas y **0** referencias vacías.
+
+    **Ninguna de las dos direcciones pide una regla en la reconstrucción.** Los InformeOp se
+    arman desde la operación (4.9), no desde `infOpLiq*`. Una referencia sin su fila vieja se
+    resuelve igual contra su InformeOp reconstruido, y no hay renglones sin cabecera.
+  - **2 referencias a operaciones que no existen** (M6, M7): la liquidación se migra sin ese
+    renglón y se anota; no se aborta la migración por dos documentos (Fase 3, "Rarezas
+    conocidas").
 - **Verificación:**
   - **2.163** documentos (derivado: 2.158 + 5);
   - la cantidad de `'facturado'` igual a la de liquidaciones facturadas en el Excel, todas
@@ -1451,6 +1585,25 @@ Todas, en este orden. Cualquiera que falle detiene el switch.
 - **Vuelta atrás:** —
 - **Verificación:** si una tanda de cerradas pasa de dos minutos, bajar `TAMANIO_TANDA` de 100 a
   50.
+- **Qué va a mostrar el panel la primera vez (R7).** El panel se abre por linaje y lista sólo las
+  desalineadas: `calcularAlcance` saltea las `'yaAlineada'`. Lo que puede aparecer es el cruce de
+  dos conjuntos:
+  - las **1.016 vivas** (4.8, "Condición conocida"): `prepararRecalculo` no las excluye, porque
+    1.015 tienen un lado libre;
+  - las referencias resueltas por id que quedan fuera del intervalo de su versión (268 + 901,
+    4.8).
+
+  **Medido (M5, R7): 235 vivas** tienen una referencia fuera de intervalo en un lado libre, 229
+  del lado cliente y 6 del chofer. Es una aproximación, porque se midió sobre los linajes viejos
+  y la General nueva los fusiona. Las liquidadas desalineadas, que son la mayor parte de las
+  1.169 referencias, no se recalculan, pero figuran en el mismo panel como excluidas.
+
+  **Es ruido cosmético, no un error.** Pero una lista así sin aviso previo se lee como que algo
+  salió mal: avisarle a Vantruck antes del corte.
+
+  **Corregido en R7:** R6 nombraba sólo las cerradas sin liquidar (158), y la spec de R7 lo llevó
+  a "unas 900". Las parcialmente liquidadas también entran por su lado libre, pero sólo aparecen
+  las que además están desalineadas.
 - **Detalle:** `migracion-vantruck`, "Checklist — … vigencia de tarifas", punto 4.
 
 ---
@@ -1703,7 +1856,9 @@ La skill no se modificó. Esto queda acá para que, cuando se actualice, se corr
   no por la presencia. `estadoFinanciero` y `valoresFinancieros` tienen valor desde 2026-02 en
   1.067 liquidaciones, pero son el estado inicial de la emisión: `saldo === total` y
   `totalCobrado === 0` en cada una. `facturaVinculada`, `fechaCobro` y `formaPago` no tienen
-  valor en ningún mes (M3-1, M3-2). Hay una sola excepción sin explicar: **`cobrado: true` en 43
+  valor en ningún mes (M3-1, M3-2). **Explicado en R7 (M6):** la clave está en los documentos
+  hasta 2026-03 y sale del modelo en 2026-04. No eran datos faltantes, sino una función
+  declarada, nunca usada y después retirada. Hay una sola excepción sin explicar: **`cobrado: true` en 43
   liquidaciones de 2025-01 a 2025-03** (A11).
 
 - **M-C6 — `periodo` no es un período.** La checklist de Facturación pide `periodoClave` en los
@@ -1779,3 +1934,14 @@ No se decide acá. Cada uno dice qué paso bloquea.
   `{ concepto, valor }`, se suma con signo y no hay guarda por renglón. El candidato anterior
   (no cargar renglones) quedó descartado por V3. Lo que sostiene la decisión es la
   verificación "cada documento cierra" de 4.10.
+- **A15 — 33 operaciones en dos liquidaciones del mismo lado (M7, R7).**
+  - **Qué hay:** 31 operaciones de chofer y 2 de cliente, todas en `facturada`. En 3 de ellas,
+    una de las dos liquidaciones está anulada; en las otras 30, las dos están emitidas.
+  - **Por qué choca con el modelo nuevo:** un InformeOp pertenece a un solo InformeLiq
+    (`idInfLiq`), así que 4.9 y 4.10 no pueden reproducir esto tal cual. Una de las dos
+    liquidaciones queda sin ese InformeOp, sus subtotales salen menores y **no cierra** en la
+    verificación de 4.10.
+  - **Qué falta decidir:** si cada caso es una doble liquidación real (pagada o cobrada dos
+    veces) o una reliquidación, y a cuál de las dos liquidaciones va el InformeOp. El detalle de
+    M7 lista las 33 con su `numeroInterno`.
+  - **Bloquea:** el número de excepciones de la verificación de 4.10.
