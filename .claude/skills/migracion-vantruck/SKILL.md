@@ -8,18 +8,19 @@ El orden de ejecución consolidado de la migración vive en
 frente. Las cifras sobre los datos de producción que siguen salen de las mediciones del
 2026-12-21 sobre `vantruck-logistics`, la copia de `pf-logistics` (`herramientas/mediciones/`).
 
-## Estrategia de migración — sin decidir
+## Estrategia de migración — decidida
 
-La forma de la migración todavía no está definida. Opciones en análisis:
+**Proyecto nuevo: `vantruck-logistics`, con la historia completa.** El proyecto ya existe y
+tiene adentro la copia de producción (paso 0, ejecutado el 2026-12-21). `pf-logistics` queda
+como respaldo de hecho: la vuelta atrás es no hacer el switch. Las razones y lo ejecutado están
+en `docs/disenos/runbook-migracion-vantruck.md`: RD12 (el destino), RD11 (sin corte por fecha)
+y la Fase 0.
 
-- **Migración en el mismo proyecto**: migrar los datos de Vantruck a la estructura nueva y
-  hacer el switch en el proyecto existente.
-- **Proyecto nuevo en paralelo**: crear un proyecto Firebase nuevo donde corra el código
-  nuevo, dejando Vantruck en funcionamiento como respaldo de hecho y como camino de vuelta
-  si la versión nueva falla en producción con algo que no apareció en la simulación. Permite
-  tener las dos versiones corriendo a la vez para comparar resultados.
+**El import de Firestore no borra.** Por eso no se migra sobre `pf-logistics`, y por eso la
+base del destino se vacía antes del import real (runbook, 1.1b).
 
-Nada de lo que sigue asume una de las dos. Cuando se decida, revisar esta skill completa.
+Partes de esta skill se escribieron cuando la estrategia no estaba decidida y hablan de
+"deployar en `pf-logistics`". Donde contradigan al runbook, manda el runbook.
 
 ## Bloqueantes para la promoción
 
@@ -405,6 +406,10 @@ Antes del corte:
   pestaña "Registro" del template está comentado.
 
 ## Deuda abierta — alinear región de Cloud Functions en `pf-logistics`/Vantruck
+
+**Con la estrategia decidida (proyecto nuevo, RD12 del runbook), esta deuda no se paga:
+desaparece.** Las funciones nacen en `southamerica-east1` en `vantruck-logistics`, y
+`pf-logistics` no se toca. Lo que sigue queda como registro de por qué existía.
 
 Al agregar `verificarVencimientosDocumentacion` (ver "Cloud Functions"), todo el
 codebase de funciones se alineó a `southamerica-east1` vía `setGlobalOptions`. Esto

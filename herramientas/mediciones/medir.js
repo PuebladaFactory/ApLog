@@ -51,6 +51,7 @@ const MEDICIONES = [
   require('./mediciones/m5-idtarifa-operaciones'),
   require('./mediciones/m6-costuras'),
   require('./mediciones/m7-cruce-liq-infop'),
+  require('./mediciones/m8-a15-dobles'),
 ];
 
 const USO = 'Uso: node medir.js --proyecto <projectId> --credencial <ruta absoluta a la clave>';

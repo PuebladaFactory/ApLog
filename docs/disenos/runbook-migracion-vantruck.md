@@ -49,7 +49,16 @@ A14 quedó resuelta (RD7).
 - qué va a mostrar el panel de desalineadas (5.6);
 - M-C5, cerrada.
 
-En ninguna de las pasadas cambiaron la estructura, el orden de los pasos ni los irreversibles.
+**Pasada R8 (2026-12-22):**
+- RD12: proyecto nuevo como destino; cierra A7 y A8;
+- el paso 0 registrado con sus números (Fase 0) y 0.4 corregido;
+- 1.6 con los parámetros del hash ya guardados;
+- 1.1b ➕: vaciar la base del destino antes del import real;
+- la decisión pendiente de dónde se hace el ensayo (Fase 3);
+- A15 con los importes (M8) y la regla por defecto.
+
+Hasta R7, ninguna pasada cambió la estructura, el orden de los pasos ni los irreversibles. R8
+agregó un paso, 1.1b, sin mover los demás.
 
 ---
 
@@ -72,7 +81,8 @@ Marcas:
 - ⛔ **IRREVERSIBLE**: no tiene vuelta atrás por ningún camino.
 - 🟧 **IRREVERSIBLE EN EL LUGAR**: dentro del proyecto destino no se puede deshacer. La única
   vuelta es resetear el destino y rehacer la pasada desde el paso 4.2. Antes del switch eso
-  sigue siendo posible: el costo es el tiempo.
+  sigue siendo posible: el costo es el tiempo. **"Resetear el destino" es 1.1b (vaciar la base)
+  y después 4.2**, nunca reimportar encima: el import no borra (RD12).
 - 🟥 **SIN DECIDIR / SIN HERRAMIENTA**: el paso hace falta, pero hoy no hay decisión o no hay
   código que lo haga. Bloquea el ensayo hasta resolverse.
 - ➕ **AGREGADO**: el paso no estaba en la secuencia de la spec ni en ninguna checklist. Lo
@@ -89,7 +99,8 @@ Marcas:
 | 0.1–0.7 | PITR, copias programadas, bucket, permiso, export, import, `auth:export` | Nico | export 9 s · import ~8 min | sí |
 | **Fase 1** | **Infraestructura del destino** (reversible: se borra el proyecto) | | | |
 | 1.0 | Capturar el mapeo uid → rol de los 5 `/users` de producción | Nico | minutos | — |
-| 1.1 ➕ | Crear el proyecto destino | Nico, consola | sin medir | borrar el proyecto |
+| 1.1 ➕ | Crear el proyecto destino — **hecho en el paso 0** (RD12) | Nico, consola | — | borrar el proyecto |
+| 1.1b ➕ | Vaciar la base del destino antes del import real | Nico, consola | sin medir | — (no hay qué conservar) |
 | 1.2 ➕ | Configuración de la app para el destino | código | sin medir | revertir el commit |
 | 1.3 | Cloud Functions (6) en `southamerica-east1` | deploy | sin medir | borrar funciones |
 | 1.4 | Bucket de Storage, CORS, `storage.rules` | Nico + deploy | sin medir | sí |
@@ -128,17 +139,17 @@ Marcas:
 | 5.5 ⛔ | Borrar las colecciones legadas del destino | Nico | sin medir | sólo desde el export |
 | 5.6 | Primera corrida real del recálculo por vigencia | Nico | sin medir | — |
 
-**Pasos:** 7 en Fase 0, 11 en Fase 1, 4 en Fase 2, 5 en Fase 3, 16 en Fase 4 (los 15 de la
-spec más el 4.8b) y 6 en Fase 5: **49 en total**, 42 por ejecutar sin contar la Fase 0. En la
-segunda pasada entró el 1.0 y salió el 2.5 (la operación ambigua pasó a la verificación V13
-de 4.14).
+**Pasos:** 7 en Fase 0, 12 en Fase 1, 4 en Fase 2, 5 en Fase 3, 16 en Fase 4 (los 15 de la
+spec más el 4.8b) y 6 en Fase 5: **50 en total**. Sin contar la Fase 0 ni el 1.1, que ya
+están hechos, quedan 42 por ejecutar. En la segunda pasada entró el 1.0 y salió el 2.5 (la
+operación ambigua pasó a la verificación V13 de 4.14). En R8 entró el 1.1b.
 
 ---
 
 ## Decisiones del runbook (RD)
 
-Tomadas por Nico: RD1 a RD6 en R2, RD7 y RD8 en R3, RD9 y RD10 en R4, y RD11 en R7. Cada una
-dice qué paso cambia.
+Tomadas por Nico: RD1 a RD6 en R2, RD7 y RD8 en R3, RD9 y RD10 en R4, RD11 en R7 y RD12 en R8.
+Cada una dice qué paso cambia.
 
 **Convención de nombres (R4):**
 - `RD*` son las decisiones propias de este runbook, las de esta sección;
@@ -236,6 +247,23 @@ dice qué paso cambia.
     de liquidación apuntando a un InformeLiq inexistente.
 
   No cambia la secuencia. Fija el alcance de 4.8 a 4.10.
+- **RD12 (R8) — El destino es un proyecto nuevo, `vantruck-logistics`.** Está decidido y
+  ejecutado: el proyecto existe y tiene adentro la copia de producción (Fase 0). Las razones:
+  1. **El import de Firestore no borra.** Importar sobre `pf-logistics` deja conviviendo los
+     documentos viejos y los nuevos, así que "restaurar el backup" no es una vuelta atrás: no
+     existe como operación. En un proyecto nuevo, la vuelta atrás es no hacer el switch.
+  2. **La deuda de la región de Cloud Functions desaparece.** Alinear `pf-logistics` a
+     `southamerica-east1` exigía delete + recreate de las cinco funciones, un corte real en
+     producción. Un proyecto nuevo nace en la región correcta (C13).
+  3. **`pf-logistics` vive bajo una cuenta de Google compartida** (`puebladafactory@gmail.com`),
+     remanente de un proyecto viejo, a la que Nico tiene acceso pero no en exclusiva. La
+     migración es la oportunidad de dejar de depender de ella.
+  4. **El ensayo y la corrida real pasan a ser el mismo procedimiento**, porque los dos escriben
+     sobre una copia importada y no sobre los datos vivos.
+
+  **La consecuencia operativa de la razón 1 vale también dentro del destino:** un import nuevo
+  sobre la copia vieja no borra lo que producción borró en el medio. Por eso existe 1.1b.
+  Cambia la Fase 0 (registrada), 1.1 (hecho), 1.1b (nuevo) y la Fase 3. Cierra A7 y A8.
 
 ---
 
@@ -262,20 +290,44 @@ para usar.
 ## Fase 0 — Preparación. HECHA
 
 Está hecha. Se documenta porque **0.5, 0.6 y 0.7 se repiten en cada pasada**: en cada ensayo y
-en el corte.
+en el corte. **Y antes de cada 0.6 que se repita sobre una base con datos va 1.1b:** el import no
+borra.
+
+**Ejecutada y verificada el 2026-12-21.** Los números son la línea de base de todo lo que sigue.
 
 | Paso | Qué | Estado | Dónde quedó |
 |---|---|---|---|
-| 0.1 | PITR activado en los dos proyectos | hecho | **a completar por Nico:** qué dos proyectos y con qué ventana de retención |
-| 0.2 | Copias programadas | hecho | **a completar:** frecuencia, retención y bucket de destino |
-| 0.3 | Bucket para los exports | hecho | **a completar:** nombre y región del bucket |
-| 0.4 | Permiso del service agent de Firestore del destino sobre ese bucket | hecho | — |
-| 0.5 | Export con snapshot de `pf-logistics` | hecho | **9 s**, 73,33 MB |
-| 0.6 | Import al proyecto de la copia (`vantruck-logistics`) | hecho y verificado | **~8 min**, 96.697 documentos (A1: 53 colecciones bajo `Vantruck/datos` más `users`, ninguna vacía; el total coincide) |
-| 0.7 | `auth:export` de `pf-logistics` | hecho | 6 usuarios en Auth; 5 documentos en `/users` |
+| 0.1 | PITR en los dos proyectos | hecho | `pf-logistics` (consola de Google Cloud → Firestore → Recuperación ante desastres) y `vantruck-logistics` |
+| 0.2 | Backup diario programado | hecho | en el destino, `vantruck-logistics` |
+| 0.3 | Bucket para los exports | hecho | `vantruck-logistics-firestore-backups` (detalle abajo) |
+| 0.4 | Permiso sobre ese bucket del agente de servicio de Firestore **del origen** | hecho | `service-409434721530@gcp-sa-firestore.iam.gserviceaccount.com` (el de `pf-logistics`) con **Administrador de almacenamiento**, asignado directo sobre el bucket, no heredado. **Corregido en R8:** decía "del destino" |
+| 0.5 | Export de `pf-logistics` **desde un momento anterior** (PITR), snapshot de las 22:15 | hecho | **96.697 documentos, 73,33 MB, 9 s** |
+| 0.6 | Import a `vantruck-logistics` | hecho y verificado | **96.697 documentos** (coincide con el origen), 73,89 MB, **~8 min** (22:33:52 → 22:41:46). A1: 53 colecciones bajo `Vantruck/datos` más `users`, ninguna vacía |
+| 0.7 | `auth:export` de `pf-logistics` | hecho | `firebase auth:export usuarios-pf-logistics.json --format=json --project pf-logistics`. El archivo y los parámetros del hash, guardados aparte, **los dos fuera del repo** (detalle abajo) |
 
-Ningún registro del repo dice el nombre del bucket, la retención de PITR ni la de las copias.
-No las inventé: son los tres huecos de la tabla.
+**El destino (`vantruck-logistics`, RD12):**
+- cuenta de Google nueva, cuenta de facturación nueva, plan Blaze;
+- Firestore: edición **Standard**, base **`(default)`**, región **`southamerica-east1`**, modo
+  producción (`allow read, write: if false`);
+- PITR y backup diario programado habilitados;
+- bucket `vantruck-logistics-firestore-backups`:
+  - `southamerica-east1`, clase Standard;
+  - acceso uniforme y prevención de acceso público activada;
+  - eliminación no definitiva en el valor por defecto;
+  - encriptación administrada por Google;
+  - sin política de retención, sin versionado y sin regla de ciclo de vida.
+
+**Auth (0.7):**
+- **6 usuarios**, los 6 con `passwordHash` y `salt`;
+- **0 con `customAttributes`**: los claims del destino nacen de `syncRoleClaim` (1.7), no del
+  import;
+- 5 con `emailVerified`, ninguno deshabilitado, sin proveedores de login externos;
+- en la base hay 5 documentos de usuario contra esos 6 de Auth;
+- los roles están en el formato viejo, mapa de booleanos, y ninguno tiene más de uno en `true`.
+  **`god` es el `dev` del modelo nuevo**, y `demo` existe en un solo usuario (1.0).
+
+**Lo que hay hoy en el destino es la foto del 2026-12-21 a las 22:15**, de la base entera
+(`logs` y `users` incluidos). No sirve para el corte: 1.1b la borra antes del import real.
 
 **Al repetir 0.5 en el ensayo y en el corte, el export lleva `--collection-ids` (RD1).** El export
 de la Fase 0 fue de la base entera, con `logs` y `users` adentro. Desde R2, cada export lista
@@ -331,7 +383,7 @@ queda bloqueado (CLAUDE.md, "Cloud Functions", orden de deploy obligatorio).
   viaja, y si el mapeo no se captura acá no queda en ningún lado.
 - **Traducción:** hoy es el mapa viejo `{admin, god, manager, user, demo}`, y ningún usuario
   tiene más de uno en `true`. La traducción es directa: `god` → `'dev'`, y los demás conservan
-  su nombre.
+  su nombre. `demo` existe en un solo usuario (0.7).
 - **Depende de:** nada. **Lo necesita:** 1.7.
 - **Ejecuta:** Nico, leyendo `pf-logistics` (una sesión de Claude no lee producción) o desde la
   copia del ensayo.
@@ -347,15 +399,59 @@ queda bloqueado (CLAUDE.md, "Cloud Functions", orden de deploy obligatorio).
 
 - **Qué:** proyecto Firebase en Blaze, con Firestore en modo nativo, Authentication con
   email/password, Storage y Hosting.
+- **Estado (R8): hecho en lo que toca a Firestore.** `vantruck-logistics`, en Blaze, con
+  Firestore Standard `(default)` en `southamerica-east1` (Fase 0, RD12). La ubicación quedó
+  elegida y es la de las funciones (A8 cerrada). **Sin registrar:** que Authentication
+  (email/password), Storage y Hosting estén habilitados. Se confirma al empezar 1.4 y 1.6.
 - **Depende de:** nada. **Lo necesitan:** todos los pasos de la Fase 1.
 - **Ejecuta:** Nico, en la consola.
-- **Dura:** sin medir.
-- **Vuelta atrás:** borrar el proyecto. **La ubicación de Firestore no se cambia nunca:** si se
-  elige mal, hay que rehacer el proyecto. Para alinearla con las funciones, la candidata es
-  `southamerica-east1`. Ver "Lo que queda abierto", A8.
-- **Verificación:** el proyecto aparece en la consola en Blaze, con Firestore en la ubicación
-  elegida.
+- **Dura:** —
+- **Vuelta atrás:** borrar el proyecto. **La ubicación de Firestore no se cambia nunca.**
+- **Verificación:** el proyecto aparece en la consola en Blaze, con Firestore en
+  `southamerica-east1`.
 - **Detalle:** no hay checklist. Ver H1.
+
+### 1.1b ➕ Vaciar la base del destino antes del import real
+
+- **Qué:** dejar la base `(default)` de `vantruck-logistics` en **0 documentos** antes del
+  import del corte (4.2). **Por qué:** el import no borra (RD12, razón 1). Lo que hay hoy es la
+  foto del 2026-12-21 a las 22:15. Entre esa foto y el corte, en producción se van a crear,
+  editar **y borrar** documentos. Un import nuevo sobre la foto vieja pisa los documentos que
+  coinciden por id, pero **deja vivo todo lo que producción borró en el medio**. El destino
+  quedaría con documentos que producción ya no tiene, y nada lo avisaría: los conteos cerrarían
+  por arriba del número real.
+- **Cómo:** borrar la base `(default)` y volver a crearla con los mismos parámetros de RD12
+  (edición Standard, `(default)`, `southamerica-east1`, modo producción). Es la forma más
+  verificable: una base recién creada está vacía por construcción.
+- **Lo que se pierde con la base y hay que rehacer:**
+  - **PITR y el backup diario programado**: volver a habilitarlos;
+  - lo que la Fase 1 haya escrito o desplegado en la base: los índices (1.5), los `/users` con
+    su `role` (1.7) y las reglas (1.9). Si alguno se hizo antes del vaciado, se repite después,
+    y con él 1.8. Si los índices y las reglas sobreviven a recrear la base es una de las
+    preguntas que esta corrida contesta (Fase 3, "Cómo se vuelve el destino a cero").
+- **No se pierde:** Auth, las funciones, Storage, Hosting, el bucket de exports y su permiso
+  (0.3, 0.4). No viven en la base.
+- **Cuándo:**
+  - **después del último ensayo que use este proyecto** (decisión pendiente, Fase 3);
+  - **antes de 1.5, 1.7 y 1.9**, o se repiten;
+  - **antes de 4.2.**
+
+  Si el ensayo corre en `vantruck-logistics`, el vaciado se hace dos veces: antes del ensayo y
+  después.
+- **Depende de:** 1.1. **Lo necesitan:** 4.2, y 1.5, 1.7 y 1.9 según el orden de arriba.
+- **Ejecuta:** Nico, en la consola de Google Cloud.
+- **Dura:** sin medir. La primera vez se mide también si el id `(default)` queda disponible
+  enseguida para recrearla.
+- **Vuelta atrás:** no hay qué conservar. La foto vieja también está en el bucket de exports y
+  en `pf-logistics`.
+- **Verificación:**
+  - inmediatamente después del vaciado, **0 colecciones y 0 documentos**: el inventario de las
+    mediciones (`herramientas/mediciones/`) contra el destino no encuentra ninguna colección;
+  - PITR y el backup diario, otra vez habilitados;
+  - antes del import de 4.2, la base tiene sólo los 5 `/users` de 1.7;
+  - después del import, el conteo coincide con el del export, como coincidió en la Fase 0
+    (verificación de 4.2).
+- **Detalle:** RD12.
 
 ### 1.2 ➕ Configuración de la app para el destino
 
@@ -438,10 +534,15 @@ queda bloqueado (CLAUDE.md, "Cloud Functions", orden de deploy obligatorio).
 - **Qué:** importar al Auth del destino los 5 usuarios que tienen documento en `/users`, con sus
   `uid` originales y sus hashes de contraseña. El 6.º usuario de Auth no se importa.
 - **Depende de:** 1.1 y 0.7. **Lo necesitan:** 1.7.
-- **Ejecuta:** un comando, `firebase auth:import`, sobre el archivo de 0.7 filtrado a esos 5.
-  Necesita los parámetros de hash de `pf-logistics` (algoritmo, clave, separador de sal,
-  rondas, costo de memoria), que **Nico** saca de la consola de Auth de `pf-logistics`. Una
-  sesión de Claude no lee producción.
+- **Ejecuta:** un comando, `firebase auth:import`, sobre el archivo de 0.7 filtrado a esos 5,
+  con `--project vantruck-logistics`. Necesita los parámetros del hash de `pf-logistics`
+  (algoritmo, clave, separador de sal, rondas, costo de memoria), pasados como
+  `--hash-algo`, `--hash-key`, `--salt-separator`, `--rounds` y `--mem-cost`. **Ya están
+  guardados** junto al archivo de 0.7, fuera del repo (Fase 0). **Sin los parámetros correctos
+  el import termina bien igual, pero las contraseñas no se validan:** nadie puede entrar, y el
+  error aparece recién en el login. Una sesión de Claude no los lee.
+- **Estado (R8):** el export existe; la importación todavía no se hizo. El archivo trae 0
+  usuarios con `customAttributes`, así que no se importa ningún claim viejo.
 - **Dura:** sin medir.
 - **Vuelta atrás:** borrar los usuarios del Auth del destino.
 - **Verificación:** **5** usuarios en Auth del destino, con los mismos `uid` que en `/users`.
@@ -569,7 +670,7 @@ Sin switch.
 
 | Paso | Qué |
 |---|---|
-| 3.1 | Copia fresca: repetir 0.5 y 0.6 (y 0.7) contra el destino del ensayo |
+| 3.1 | Copia fresca: vaciar la base del destino del ensayo (1.1b) y repetir 0.5 y 0.6 (y 0.7) contra ella |
 | 3.2 | Correr 4.3 a 4.14 en orden, con las herramientas de `/migracion` |
 | 3.3 | Anotar el tiempo real de cada paso: llena la columna "Dura" de este runbook |
 | 3.4 | Anotar cada diferencia: lo que la herramienta no hizo, lo que hubo que hacer a mano, lo que la verificación no dio. Cada una se convierte en un cambio de herramienta o en una entrada de este runbook |
@@ -599,16 +700,31 @@ Ya están medidas. Ninguna aborta la migración, y cada una dice qué se hace cu
     los subtotales salen de los InformeOp reconstruidos y esas operaciones no tienen InformeOp.
     Esa falla se explica por la operación inexistente, no por la reconstrucción: se anota y no se
     ajusta ningún número.
-- **33 operaciones en dos liquidaciones del mismo lado** (M7). Sin decidir: A15.
+- **33 operaciones en dos liquidaciones del mismo lado** (M7, M8). Regla por defecto: se queda
+  la posterior y se descarta el renglón de la anterior, y cada descarte se anota acá con su
+  `numeroInterno` (A15). La lista para Vantruck es el detalle de M8.
 - **6 operaciones del lado chofer que apuntan a una versión de tarifa de otra entidad** (M5-1;
   4.8, punto 6).
 
+### Decisión pendiente de Nico: dónde se hace el ensayo
+
+| Opción | A favor | Costo |
+|---|---|---|
+| **En `vantruck-logistics`** | Menos piezas. El vaciado (1.1b) queda ensayado antes de la corrida real. | El ensayo deja sus documentos nuevos en el proyecto destino (`vehiculos`, `tarifas`, `informesLiq`, `movimientosFin`…), y 1.1b se hace dos veces: antes del ensayo y después. |
+| **En un proyecto descartable** | El destino queda intacto hasta el corte. | Un proyecto más, con su Fase 1, y un export y un import más. El vaciado del destino se hace por primera vez en el corte. |
+
+**En las dos, el vaciado de 1.1b antes del import real es obligatorio:** la foto actual va a
+estar vieja igual.
+
 ### Pregunta que el ensayo tiene que contestar: cómo se vuelve el destino a cero
 
-De la respuesta depende cuántos ensayos son prácticos. Las opciones:
+De la respuesta depende cuántos ensayos son prácticos. **Desde R8, el destino se vacía con la
+opción 1 (1.1b).** Lo que queda abierto es lo que esa opción tiene que medir la primera vez que
+se corra. Las opciones:
 
-1. **Borrar la base y recrearla** en el mismo proyecto. Conserva funciones, reglas, índices,
-   Auth y Storage (la Fase 1 no se repite). Hay que medir:
+1. **Borrar la base y recrearla** en el mismo proyecto. **Es la elegida para 1.1b.** Conserva
+   funciones, Auth y Storage. Pierde PITR y el backup programado, que hay que volver a habilitar.
+   Hay que medir:
    - cuánto tarda el borrado;
    - si el id de la base queda disponible enseguida;
    - si los índices y las reglas sobreviven al recrear la base.
@@ -649,13 +765,15 @@ puede.
   viajan (lista y motivos en la Fase 0). Después, el import al destino de todo lo que el export
   contenga. El filtro va en el export, no en el import (RD1): `logs` y `users` nunca salen de
   producción.
-- **Depende de:** 4.1 y la Fase 1 completa, incluido 1.0. **Lo necesitan:** todos los pasos
-  siguientes.
+- **Depende de:** 4.1 y la Fase 1 completa, incluidos 1.0 y **1.1b (la base vaciada)**. **Lo
+  necesitan:** todos los pasos siguientes.
 - **Ejecuta:** un comando (`gcloud firestore export --collection-ids=…` / `import`), Nico.
 - **Dura:** sin medir con el filtro. Con la base entera: export **9 s** e import **~8 min**.
   Sin `logs` (el 58 % de la base) debería bajar bastante. El ensayo lo mide.
-- **Vuelta atrás:** resetear el destino (3.5) y reimportar.
+- **Vuelta atrás:** vaciar el destino (1.1b) y reimportar. Reimportar encima sin vaciar no es
+  una vuelta atrás: el import no borra.
 - **Verificación:**
+  - el conteo después del import coincide con el del export, como coincidió en la Fase 0;
   - **12.389 documentos en 25 colecciones** sobre la copia del 2026-12-21. Sobre la copia
     fresca, la suma de esas 25 en su A1. **El total de 96.697 ya no vale.**
   - conteo por colección igual al A1 de la copia fresca;
@@ -1743,8 +1861,9 @@ Ninguno está resuelto acá. Cada uno dice qué choca y qué paso afecta.
   Con el proyecto nuevo, la primera **desaparece** (las funciones nacen en `southamerica-east1`)
   y la segunda pasa al bucket del destino (1.4). Pero `environment.vantruck.ts` apunta a
   `pf-logistics` y no declara `functionsRegion`: hace falta la configuración del destino (1.2),
-  que ninguna checklist pedía. La skill además dice "Estrategia de migración — sin decidir",
-  cuando la decisión ya está tomada.
+  que ninguna checklist pedía. La skill además decía "Estrategia de migración — sin decidir",
+  cuando la decisión ya estaba tomada. **Corregido en R8:** RD12, y la skill ya dice la
+  estrategia decidida.
 
 - **C15 — Las herramientas de migración existentes no sirven tal como están.** Los servicios de
   `servicios/migracion/` se escribieron para la migración de demo:
@@ -1909,9 +2028,12 @@ No se decide acá. Cada uno dice qué paso bloquea.
   contenido hace falta. `resumenVenta` es también la pregunta 4 de la checklist de Vendedores:
   si lo ya pagado se marca como liquidado o se cargan liquidaciones de legado. Esa decisión se
   toma leyendo `pf-logistics`, porque la colección no llega al destino.
-- **A7 — Qué proyecto es el destino.** Puede ser `vantruck-logistics` (donde está la copia) o
-  uno nuevo. Decide si la Fase 1 se hace sobre el proyecto de la copia y cómo se resetea (3.5).
-- **A8 — La ubicación de Firestore del destino.** Es irreversible dentro del proyecto (1.1).
+- ~~**A7 — Qué proyecto es el destino.**~~ **Ya no está abierta: RD12 (R8).** El destino es
+  `vantruck-logistics`, el proyecto donde está la copia. La Fase 1 se hace sobre él, y se vacía
+  con 1.1b. Lo que sigue abierto es dónde se hace el ensayo (Fase 3).
+- ~~**A8 — La ubicación de Firestore del destino.**~~ **Ya no está abierta (R8):**
+  `southamerica-east1`, elegida al crear la base en el paso 0 y alineada con las funciones.
+  1.1b la recrea con la misma.
 - **A9 — Cómo se congela `pf-logistics`,** en 4.1 (que nadie escriba durante el corte) y en 5.2
   (para siempre). Reglas de sólo lectura, quitar usuarios u otra cosa. Cualquiera de esas formas
   es un cambio en producción.
@@ -1945,3 +2067,49 @@ No se decide acá. Cada uno dice qué paso bloquea.
     veces) o una reliquidación, y a cuál de las dos liquidaciones va el InformeOp. El detalle de
     M7 lista las 33 con su `numeroInterno`.
   - **Bloquea:** el número de excepciones de la verificación de 4.10.
+  - **Medido en R8 (M8).** Las 33 están en **6 pares de liquidaciones**, siempre de la misma
+    entidad.
+    - **El valor "en cada liquidación" no existe en el modelo viejo.** `resumenLiq` guarda ids
+      y subtotales, y la fila de `infOpLiq*` es una sola por operación, compartida por las dos.
+      Se midió en cambio si el subtotal de cada una **incluye** la operación: en **32 de 33**,
+      las dos la incluyen. La restante no se puede determinar, porque a su liquidación anterior
+      (anulada) le faltan filas. El valor de la fila coincide con el de la operación en las 33.
+    - **2 pares, 3 operaciones (1 de chofer y 2 de cliente):** la liquidación anterior está
+      **anulada** y la posterior emitida. Entran por el camino de las anuladas: viejo
+      `'anulado'` → `'revertido'` (4.10), con el InformeOp en la emitida.
+    - **4 pares, 30 operaciones, todas de chofer:** las dos liquidaciones están **emitidas,
+      tienen el mismo conjunto de operaciones y el mismo total**. Es la liquidación entera
+      emitida dos veces, no un renglón suelto. Tres de los cuatro pares tienen la misma `fecha`
+      en las dos (una del 2025-11-19 y dos del 2026-03-02); el cuarto, dos semanas de diferencia
+      (2025-03-21 y 2025-04-04). Son de 3 choferes.
+
+      | Chofer (id legado) | Pares | Operaciones | Valor de las filas | Total duplicado (liquidaciones) | Emitido de la entidad | % (por total) |
+      |---|---:|---:|---:|---:|---:|---:|
+      | 1736684185585 | 2 | 13 | 3.767.900,00 | 2.755.868,00 | 84.752.454,11 | 3,3 % |
+      | 1736605308249 | 1 | 9 | 1.645.400,00 | 1.809.940,00 | 76.922.200,00 | 2,4 % |
+      | 1736729571188 | 1 | 8 | 926.600,00 | 896.589,00 | 62.291.775,00 | 1,4 % |
+      | **Total** | **4** | **30** | **6.339.900,00** | **5.462.397,00** | | **0,5 %** del emitido de chofer de toda la historia (1.001,15 M) |
+
+      "Total duplicado" es el `total` de la liquidación repetida, ya neto de sus renglones de
+      descuento; por eso difiere de la suma de las filas, para arriba o para abajo. Sólo los dos pares del
+      2026-03-02 están dentro de la base de 402,70 M del bloque 3, que es Σ
+      `valoresFinancieros.total` y no el emitido de la historia (M3-2). **Lo que orienta la
+      pregunta a Vantruck:** mismas operaciones, mismo total y casi siempre el mismo día se
+      parecen a una emisión repetida que nunca se anuló, no a una corrección.
+  - **Regla por defecto, si Vantruck no contesta a tiempo (R8).** El ensayo corre con una regla,
+    no con una pregunta: **se queda la liquidación posterior, se descarta el renglón de la
+    anterior, y el descarte se anota en las rarezas conocidas** (Fase 3). Es el criterio de las
+    colisiones de tarifa (4.7): entre dos versiones del mismo hecho, la última. Con las
+    anuladas da lo mismo que su camino propio, porque la posterior es siempre la emitida.
+
+    **Consecuencia: el valor descartado sale de los totales emitidos.** La conciliación de la
+    apertura (4.13) tiene que contar con esa diferencia (5.462.397,00 sobre 3 choferes, por
+    entidad en la tabla) en vez de descubrirla.
+
+    **Lo que la regla no resuelve sola, a confirmar por Nico.** En los 4 pares emitidos, la
+    anterior tiene **sólo** operaciones duplicadas, así que descartar sus renglones la deja sin
+    ningún InformeOp. Si entra `'emitido'` con su `total` copiado de `resumenLiq` (4.10), ese
+    total **no** sale de los emitidos: queda en la cuenta corriente, no se descompone en nada y
+    falla la verificación "cada documento cierra". Para que la consecuencia sea la que dice la
+    regla, la anterior vacía tiene que entrar como `'revertido'`, igual que una anulada. Con eso,
+    la lista de excepciones de 4.10 tiene que decir qué hace con las revertidas sin InformeOp.
