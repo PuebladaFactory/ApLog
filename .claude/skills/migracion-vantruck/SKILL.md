@@ -272,8 +272,8 @@ Después del backup completo y de deployar este código en `pf-logistics`:
    chofer/proveedor.
 3. Entidades: las migra H1 (`/migracion`, runbook 4.3) con sus `tarifasHabilitadas` en la misma
    escritura; `migrar<Entidad>()` y `migrarTarifasHabilitadas()` son de demo y no se usan.
-   Revisar a mano los niveles habilitados que quedaron: el informe de H1 lista en
-   `nivelesARevisar` cada entidad que no es `'general'`.
+   Cada entidad migra con un solo nivel (RD21 del runbook): no hay niveles para revisar a mano, y
+   la multiplicidad se habilita después del corte.
 4. Tarifas, a mano con los forms (`tarifas.editar`, `vigenciaDesde` retroactiva), **una sola
    vez** y restauradas por import en los ensayos y en el corte, con un export después de cada
    familia (RD15 del runbook: H4 arma la planilla y la correspondencia, no carga): General
@@ -522,17 +522,19 @@ choferes de demo, que ya tienen IDs de Firestore (ej. `0Uf2a9vefe875nscHT0t`).
    H0 (`HerramientaMapeoService`, en `/migracion`) y lo guarda en la base, en
    `_backup_mapeoIds`; las herramientas siguientes lo leen con `MapeoIdsService` (RD10). Corrió
    el 2026-12-25 sobre la copia completa, con 0 bloqueos (cifras en el runbook, 4.3).
-3. **Lo hace H1** (`HerramientaEntidadesService`, construida y sin correr; no reejecutable; lógica
+3. **Lo hace H1** (`HerramientaEntidadesService`, corrida el 2026-12-25 sobre la copia; no reejecutable; lógica
    en `h1-entidades.util.ts`), junto con clientes, proveedores, vendedores y comisiones, en una
    sola escritura atómica. Migra `choferes` (cada uno conserva su id de documento) y explota
    su `vehiculo[]` en documentos de `vehiculos`, con dueño proveedor para los choferes de
    proveedor, uno por elemento e id derivado (ver arriba; runbook, 4.3). Recrea los 6
    choferes borrados con sus vehículos.
-4. Migrar `legajos`, resolviendo `idChofer` numérico → id de documento del chofer con el
-   mapeo del paso 2. 6 de los 8 huérfanos se enganchan a los choferes recreados; los otros 2
-   no se migran. Antes, copiar los archivos: las 536 entradas de `imagenes[]` (59 legajos)
-   están en `res.cloudinary.com` y pasan a Storage con H9 (RD20 del runbook, 4.5). La vista
-   previa ya reconoce las URL de Storage (`tipoArchivoDeUrl`).
+4. **Lo hacen H9 y después H2** (runbook, 4.5; construidas y sin correr). H9
+   (`HerramientaArchivosService`, reejecutable) copia los archivos de `imagenes[]` de
+   `res.cloudinary.com` a Storage (RD20) y anota cada uno en `_backup_archivosLegajos`. H2
+   (`HerramientaLegajosService`, no reejecutable) reescribe `legajos` con el chofer del mapeo del
+   paso 2 y las URL de esa tabla, y crea las categorías de documentación que falten. 6 de los 8
+   huérfanos se enganchan a los choferes recreados, no visibles; los otros 2 se eliminan del
+   destino. La vista previa ya reconoce las URL de Storage (`tipoArchivoDeUrl`).
 5. **Las operaciones abiertas dependen en vivo de estos choferes.** El cálculo de sus valores
    lee la `contratacion` del chofer por `op.chofer.id`. Antes de cerrar cualquier operación
    (también desde el modal, no sólo con el lote), hacer el chequeo de "Restricción — operaciones abiertas al corte con `valoresNuevos` desfasado" →
@@ -541,8 +543,8 @@ choferes de demo, que ya tienen IDs de Firestore (ej. `0Uf2a9vefe875nscHT0t`).
 **Fechas de vencimiento (FL4, frente Lazy loading + fechas):** `LegajoMigrationService`
 convierte una `fechaVto` vieja en milisegundos con `toISOString()`. **En producción no hay
 ninguna en milisegundos:** de las 269 entradas de documentación, 160 son `YYYY-MM-DD` (de
-2024-12-19 a 2040-10-16) y 109 son `null`, todas con `sinVto` verdadero. La herramienta tiene
-que tomar el string tal cual, no convertirlo. 67 de los 126 legajos no tienen documentación.
+2024-12-19 a 2040-10-16) y 109 son `null`, todas con `sinVto` verdadero. H2 toma el
+string tal cual, y una fecha inválida la bloquea. 67 de los 126 legajos no tienen documentación.
 
 **Campo `idCliente` / `idChofer` / `idProveedor` guardado dentro del documento.** En
 producción **todos** los documentos lo tienen, y **no** es el id de documento: es el id

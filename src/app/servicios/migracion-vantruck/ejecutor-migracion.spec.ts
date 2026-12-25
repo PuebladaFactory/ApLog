@@ -43,6 +43,7 @@ function herramienta(opciones: {
   conteos?: () => Record<string, number>;
   bloqueos?: string[];
   verificar?: () => Promise<string[]>;
+  trabajoPrevio?: PlanHerramienta['trabajoPrevio'];
 } = {}): HerramientaMigracion & { preparadas: number } {
   const h = {
     id: opciones.id ?? 'HX',
@@ -60,6 +61,7 @@ function herramienta(opciones: {
         avisos: [],
         bloqueos: opciones.bloqueos ?? [],
         verificar: opciones.verificar ?? (async () => []),
+        trabajoPrevio: opciones.trabajoPrevio,
       };
     },
   };
@@ -230,5 +232,73 @@ describe('EjecutorMigracion — simular y ejecutar (H0)', () => {
     const antes = base.escriturasDeNegocio();
     await expectAsync(ejecutor.ejecutar(h1, 'vantruck-logistics')).toBeRejectedWithError(/bloqueos o problemas/);
     expect(base.escriturasDeNegocio()).toBe(antes);
+  });
+});
+
+describe('EjecutorMigracion — trabajo previo', () => {
+  const fila = (id: string, data: unknown = { v: 1 }): EscrituraBatch => ({ coleccion: 'y', id, data, modo: 'reemplazar' });
+
+  it('no corre al simular', async () => {
+    const base = new BaseDoble();
+    const { ejecutor } = crear(base);
+    const trabajoPrevio = jasmine.createSpy().and.resolveTo({ escrituras: [], avisos: [] });
+    await ejecutor.simular(herramienta({ trabajoPrevio }));
+    expect(trabajoPrevio).not.toHaveBeenCalled();
+    expect(base.commits).toEqual([]);
+  });
+
+  it("corre una vez, después de 'iniciada' y antes del primer lote; suma sus escrituras y sus avisos", async () => {
+    const base = new BaseDoble();
+    const { ejecutor, renovaciones } = crear(base);
+    const mensajes: string[] = [];
+    let commitsAlCorrer = -1;
+    let estadoAlCorrer = '';
+    const h = herramienta({
+      trabajoPrevio: async ctx => {
+        commitsAlCorrer = base.commits.length;
+        estadoAlCorrer = base.bitacora()[0].estado;
+        ctx.alAvanzar('copiando');
+        ctx.renovarSesion();
+        return { escrituras: [fila('f1'), fila('f2')], avisos: ['ojo'] };
+      },
+    });
+    await ejecutor.simular(h);
+    const r = await ejecutor.ejecutar(h, 'vantruck-logistics', m => mensajes.push(m));
+    expect(commitsAlCorrer).toBe(1);
+    expect(estadoAlCorrer).toBe('iniciada');
+    expect(renovaciones).toEqual([1, 1, 2]);
+    expect(mensajes).toContain('copiando');
+    expect(r).toEqual(jasmine.objectContaining({ estado: 'terminada', escrituras: 3, lotes: 1, avisos: ['ojo'] }));
+    expect(base.commits[1].map(e => `${e.coleccion}/${e.id}`)).toEqual(['x/a', 'y/f1', 'y/f2']);
+  });
+
+  it("un problema en sus escrituras no escribe ningún lote: queda 'iniciada'", async () => {
+    for (const mala of [fila('f1', { v: undefined }), { ...fila('a'), coleccion: 'x' }]) {
+      const base = new BaseDoble();
+      const { ejecutor } = crear(base);
+      const h = herramienta({ trabajoPrevio: async () => ({ escrituras: [mala], avisos: [] }) });
+      await ejecutor.simular(h);
+      await expectAsync(ejecutor.ejecutar(h, 'vantruck-logistics')).toBeRejectedWithError(/no se escribió ningún lote/);
+      expect(base.escriturasDeNegocio()).toBe(0);
+      expect(base.bitacora().map(e => e.estado)).toEqual(['iniciada']);
+    }
+  });
+
+  it("si lanza, no se escribe ningún lote y queda 'iniciada'", async () => {
+    const base = new BaseDoble();
+    const { ejecutor } = crear(base);
+    const h = herramienta({ trabajoPrevio: async () => { throw new Error('faltan 2 archivos'); } });
+    await ejecutor.simular(h);
+    await expectAsync(ejecutor.ejecutar(h, 'vantruck-logistics')).toBeRejectedWithError(/faltan 2 archivos/);
+    expect(base.escriturasDeNegocio()).toBe(0);
+    expect(base.bitacora().map(e => e.estado)).toEqual(['iniciada']);
+  });
+
+  it('sin trabajo previo, el resultado no trae avisos', async () => {
+    const base = new BaseDoble();
+    const { ejecutor } = crear(base);
+    const h = herramienta();
+    await ejecutor.simular(h);
+    expect((await ejecutor.ejecutar(h, 'vantruck-logistics')).avisos).toEqual([]);
   });
 });

@@ -7,6 +7,19 @@
 
 import { EscrituraBatch } from 'src/app/servicios/database/db-firestore.service';
 
+/** Lo que el ejecutor le da a un trabajo previo. */
+export interface ContextoTrabajoPrevio {
+  alAvanzar: (mensaje: string) => void;
+  /** Renueva la marca de actividad de la sesión: un trabajo largo no tiene clics. */
+  renovarSesion: () => void;
+}
+
+/** Lo que deja un trabajo previo: escrituras que se suman a las del plan, y avisos. */
+export interface ResultadoTrabajoPrevio {
+  escrituras: EscrituraBatch[];
+  avisos: string[];
+}
+
 export interface PlanHerramienta {
   /** Todo lo que la herramienta va a escribir. Se valida entero antes del primer lote. */
   escrituras: EscrituraBatch[];
@@ -19,6 +32,10 @@ export interface PlanHerramienta {
   bloqueos: string[];
   /** El detalle para el informe descargable (puede tener datos del cliente). */
   informe?: unknown;
+  /** Lo que la herramienta hace y no es una escritura de Firestore (H9 copia archivos). Corre
+   *  sólo al EJECUTAR, después de 'iniciada' y antes del primer lote. Si lanza, no se escribe
+   *  ningún lote y la bitácora queda en 'iniciada'. */
+  trabajoPrevio?: (contexto: ContextoTrabajoPrevio) => Promise<ResultadoTrabajoPrevio>;
   /** Relee lo escrito y lo compara contra lo calculado. Devuelve los problemas. */
   verificar: () => Promise<string[]>;
 }

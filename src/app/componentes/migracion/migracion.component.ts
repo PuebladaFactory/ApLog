@@ -4,6 +4,8 @@ import { PROYECTO_DESTINO } from 'src/app/servicios/migracion-vantruck/guarda-ac
 import { HerramientaMigracion } from 'src/app/servicios/migracion-vantruck/herramienta-migracion';
 import { HerramientaMapeoService } from 'src/app/servicios/migracion-vantruck/h0-mapeo.service';
 import { HerramientaEntidadesService } from 'src/app/servicios/migracion-vantruck/h1-entidades.service';
+import { HerramientaLegajosService } from 'src/app/servicios/migracion-vantruck/h2-legajos.service';
+import { HerramientaArchivosService } from 'src/app/servicios/migracion-vantruck/h9-archivos.service';
 import { ChoferMigrationService } from 'src/app/servicios/migracion/chofer-migration.service';
 import { ProveedorMigrationService } from 'src/app/servicios/migracion/proveedor-migration.service';
 import { ClienteMigrationService } from 'src/app/servicios/migracion/cliente-migration.service';
@@ -26,7 +28,12 @@ export class MigracionComponent {
   readonly esDestino = environment.firebase.projectId === PROYECTO_DESTINO;
 
   /** Las herramientas de la migración a Vantruck, en el orden en que se corren. */
-  readonly herramientas: HerramientaMigracion[] = [inject(HerramientaMapeoService), inject(HerramientaEntidadesService)];
+  readonly herramientas: HerramientaMigracion[] = [
+    inject(HerramientaMapeoService),
+    inject(HerramientaEntidadesService),
+    inject(HerramientaArchivosService),
+    inject(HerramientaLegajosService),
+  ];
 
   estadoChoferes: string = '';
   estadoVehiculos: string = '';

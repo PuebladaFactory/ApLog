@@ -128,5 +128,15 @@
         </ul>
       }
     </div>
+    @if (resultado.avisos.length > 0) {
+      <div class="alert alert-warning mt-2 mb-0">
+        <b>{{ resultado.avisos.length }} avisos de la ejecución</b> (se muestran hasta {{ MAX_LISTA }}):
+        <ul class="mb-0 small">
+          @for (a of resultado.avisos.slice(0, MAX_LISTA); track $index) {
+            <li>{{ a }}</li>
+          }
+        </ul>
+      </div>
+    }
   }
 </div>

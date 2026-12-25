@@ -12,7 +12,7 @@ import { MapeoIds } from './mapeo-ids-persistencia.util';
 import { MapeoIdsService } from './mapeo-ids.service';
 
 /** Lee `colecciones` una por una y las devuelve por nombre. */
-async function leerTodas<C extends string>(
+export async function leerTodas<C extends string>(
   leer: LeerColeccion,
   colecciones: readonly C[],
   alAvanzar?: (m: string) => void,
@@ -86,7 +86,7 @@ export class HerramientaEntidadesService implements HerramientaMigracion {
       '118 choferes más 6 recreados; 29 proveedores; 3 vendedores; 148 vehículos (los de chofer ' +
       'más los de proveedor) más los de los recreados; 7 nombres de categoría.',
     'Los conteos por nivel de choferes incluyen a los recreados. El informe descargable lista ' +
-      'cada entidad que no quedó en general: es la lista para revisar a mano.',
+      'cada entidad que no quedó en general, como referencia: cada una migra con un solo nivel (RD21).',
     'No se puede repetir: para volver a correrla hay que vaciar la base, importar base-ensayos ' +
       'y correr H0 de nuevo.',
   ];

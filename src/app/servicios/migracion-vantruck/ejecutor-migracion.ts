@@ -11,6 +11,9 @@
  * actividad de la sesión en cada lote, sólo mientras dura: una ejecución larga no tiene
  * clics y la inactividad la vencería a los 30 minutos.
  *
+ * Si el plan trae `trabajoPrevio` (H9), corre entre 'iniciada' y el primer lote. Lo que
+ * devuelve se suma a las escrituras del plan y el conjunto se valida antes de escribir.
+ *
  * Esta clase no conoce Angular ni Firebase: recibe sus dependencias. La envuelve
  * `EjecutorMigracionService`. Así los specs la prueban con un doble. */
 
@@ -58,6 +61,8 @@ export interface ResultadoEjecucion {
   lotes: number;
   escrituras: number;
   problemasVerificacion: string[];
+  /** Los avisos del trabajo previo. Los del plan ya los mostró la simulación. */
+  avisos: string[];
 }
 
 export function resumenEscrituras(escrituras: readonly EscrituraBatch[]): Record<string, number> {
@@ -156,13 +161,33 @@ export class EjecutorMigracion {
     };
     await this.escribirBitacora(idEjecucion, entrada);
 
-    const total = plan.escrituras.length;
+    let escrituras = plan.escrituras;
+    let avisos: string[] = [];
+    if (plan.trabajoPrevio) {
+      // Si lanza, la bitácora queda 'iniciada' y no se escribió ningún lote.
+      const previo = await plan.trabajoPrevio({
+        alAvanzar: m => alAvanzar?.(m),
+        renovarSesion: () => this.deps.renovarSesion(),
+      });
+      escrituras = [...plan.escrituras, ...previo.escrituras];
+      avisos = previo.avisos;
+      const problemas = problemasDelPlan(escrituras);
+      if (problemas.length > 0) {
+        const p = problemas[0];
+        throw new Error(
+          `El trabajo previo dejó ${problemas.length} problemas en las escrituras: no se escribió ningún lote. ` +
+          `El primero: ${p.coleccion}/${p.id}${p.ruta ? ` · ${p.ruta}` : ''}: ${p.motivo}.`,
+        );
+      }
+    }
+
+    const total = escrituras.length;
     const lotes = Math.ceil(total / TAMANIO_LOTE);
     for (let i = 0; i < lotes; i++) {
       this.deps.renovarSesion();
       alAvanzar?.(`Lote ${i + 1} de ${lotes} (${Math.min((i + 1) * TAMANIO_LOTE, total)} de ${total} escrituras)…`);
       // Si un lote falla, la bitácora queda 'iniciada': la base quedó a medias.
-      await this.deps.commitBatch(plan.escrituras.slice(i * TAMANIO_LOTE, (i + 1) * TAMANIO_LOTE));
+      await this.deps.commitBatch(escrituras.slice(i * TAMANIO_LOTE, (i + 1) * TAMANIO_LOTE));
     }
     this.deps.renovarSesion();
 
@@ -171,7 +196,7 @@ export class EjecutorMigracion {
     const estado: EstadoEjecucion = problemasVerificacion.length === 0 ? 'terminada' : 'fallida';
     await this.escribirBitacora(idEjecucion, { ...entrada, estado, fin: this.deps.ahora().toISOString() });
 
-    return { idEjecucion, estado, lotes, escrituras: total, problemasVerificacion };
+    return { idEjecucion, estado, lotes, escrituras: total, problemasVerificacion, avisos };
   }
 
   private armarSimulacion(h: HerramientaMigracion, plan: PlanHerramienta, bitacora: EntradaBitacora[]): Simulacion {

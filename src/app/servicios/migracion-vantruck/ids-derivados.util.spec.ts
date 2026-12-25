@@ -1,4 +1,4 @@
-import { idChoferRecreado, idVehiculo, textoIdLegado } from './ids-derivados.util';
+import { idArchivo, idCategoria, idChoferRecreado, idVehiculo, textoIdLegado } from './ids-derivados.util';
 import { motivoIdInvalido } from './validacion-plan.util';
 
 describe('ids derivados de la migración (H0, para H1 y H5)', () => {
@@ -25,6 +25,18 @@ describe('ids derivados de la migración (H0, para H1 y H5)', () => {
     expect(() => idVehiculo('', 0)).toThrow();
     expect(() => idVehiculo('x', -1)).toThrow();
     expect(() => idVehiculo('x', 1.5)).toThrow();
+  });
+
+  it('categoría: sin tildes, mayúsculas ni signos', () => {
+    expect(idCategoria('ART/ACC. Personales')).toBe('mig_categoria_art_acc_personales');
+    expect(idCategoria('  TÍTULO ')).toBe(idCategoria('Titulo'));
+    expect(() => idCategoria(' / ')).toThrow();
+  });
+
+  it('archivo: el path codificado, sin barras y sin mezclar dos paths', () => {
+    expect(idArchivo('legajos/ch1/foto 1.jpg')).toBe('legajos%2Fch1%2Ffoto%201.jpg');
+    expect(motivoIdInvalido(idArchivo('legajos/ch1/foto 1.jpg'))).toBeNull();
+    expect(idArchivo('legajos/ch1/a%2Fb')).not.toBe(idArchivo('legajos/ch1/a/b'));
   });
 
   it('los ids derivados son ids válidos de Firestore', () => {

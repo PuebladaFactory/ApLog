@@ -9,12 +9,15 @@
  * - Vehículo (RD17): `mig_vehiculo_<id de documento del chofer>_<posición en vehiculo[]>`.
  *   Del chofer y la posición, NO del dominio: no se deduplica, y hay patentes de relleno
  *   repetidas dentro de un mismo dueño. El chofer es el del array aunque el dueño del
- *   vehículo en el modelo nuevo sea su proveedor. */
+ *   vehículo en el modelo nuevo sea su proveedor.
+ * - Categoría de documentación (H2): `mig_categoria_<nombre normalizado>`.
+ * - Fila de la tabla de archivos (H9): el path en Storage, codificado (un id no lleva "/"). */
 
 import { motivoIdInvalido } from './validacion-plan.util';
 
 export const PREFIJO_CHOFER_RECREADO = 'mig_chofer_';
 export const PREFIJO_VEHICULO = 'mig_vehiculo_';
+export const PREFIJO_CATEGORIA = 'mig_categoria_';
 
 /** El id legado como texto, si es un número entero distinto de 0; si no, null. */
 export function textoIdLegado(v: unknown): string | null {
@@ -37,4 +40,23 @@ export function idVehiculo(idDocChofer: string, posicion: number): string {
     throw new Error(`idVehiculo: posición inválida (${posicion}).`);
   }
   return `${PREFIJO_VEHICULO}${idDocChofer}_${posicion}`;
+}
+
+/** Un nombre comparable: sin tildes, en minúsculas y con los espacios de más quitados. */
+export function nombreNormalizado(nombre: string): string {
+  return nombre.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+}
+
+/** Lo que no es letra ni número pasa a "_": "ART/ACC. Personales" lleva una barra. */
+export function idCategoria(nombre: string): string {
+  const texto = nombreNormalizado(nombre).replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+  if (!texto) throw new Error(`idCategoria: nombre inválido ("${nombre}").`);
+  return `${PREFIJO_CATEGORIA}${texto}`;
+}
+
+export function idArchivo(path: string): string {
+  const id = encodeURIComponent(path);
+  const motivo = motivoIdInvalido(id);
+  if (motivo) throw new Error(`idArchivo: ${motivo}.`);
+  return id;
 }
