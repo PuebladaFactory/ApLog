@@ -93,9 +93,9 @@ export class HerramientaTarifasService implements HerramientaMigracion {
     'Carga las tarifas desde las 14 colecciones viejas (7 vigentes y 7 historiales): la General, que ' +
       'junta cliente, chofer y proveedor en un solo linaje; las Especiales, y las Personalizadas. ' +
       'Deja en _backup_mapeoTarifas en qué versión nueva quedó cada tarifa vieja, para H5.',
-    'Esperado sobre la copia del 2026-12-21 (no son guardas: en el corte cambia): hasta 24 versiones de ' +
+    'Esperado sobre la copia del 2026-12-21 (no son guardas: en el corte cambia): 16 versiones de ' +
       'la General; 37 Especiales (21 de cliente, 13 de chofer y 5 de proveedor, menos 2 descartadas); 25 ' +
-      'Personalizadas (26 menos 1), y 4 descartadas en total por haberse reemplazado el mismo día.',
+      'Personalizadas (26 menos 1), y 5 descartadas en total por haberse reemplazado el mismo día.',
     'Los avisos dicen, por entidad, si tiene una Especial o una Personalizada vigente que no se le va a ' +
       'aplicar por su nivel habilitado, o si tiene el nivel habilitado y ninguna tarifa vigente.',
     'Se puede repetir mientras no se haya corrido H5: los ids son siempre los mismos, y lo que sobre de ' +

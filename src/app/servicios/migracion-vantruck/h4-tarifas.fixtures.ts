@@ -45,6 +45,7 @@ export const CHOFER_V2 = idDe('2025-03-10', '18:00:00');
 export const CHOFER_V3 = idDe('2025-06-01');
 export const PROVEEDOR_V1 = idDe('2025-02-01');
 export const ESP_CLIENTE = idDe('2025-04-01');
+export const ESP_CHOFER = idDe('2025-04-05');
 export const PERS_V1 = idDe('2025-02-10');
 export const PERS_V2 = idDe('2025-05-10');
 

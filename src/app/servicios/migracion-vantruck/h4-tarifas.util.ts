@@ -280,10 +280,17 @@ function parKm(v: unknown, donde: string, vigente: boolean, s: Salida): KmDistan
   };
 }
 
-/** Con el primer sector en 0 no hay adicional en ninguna de las dos apps; con el tramo en 0, la
- *  vieja dividía por cero. */
-function revisarDistancia(km: KmDistancia, donde: string, vigente: boolean, s: Salida): void {
+const esCeroACero = (km: AdicionalKmValores): boolean => km.primerSector === 0 && km.sectoresSiguientes === 0;
+
+/** Con el tramo en 0 y un primer sector, la app vieja dividía por cero.
+ *  `admiteCero`: 0/0 es "no se cobra adicional por km" en las dos apps. Vale en la General y en la
+ *  Especial; en la Personalizada no, porque ahí la vieja no miraba si el primer sector era 0. */
+function revisarDistancia(km: KmDistancia, donde: string, vigente: boolean, admiteCero: boolean, s: Salida): void {
   if (km.primerSector > 0 && km.sectoresSiguientes > 0) return;
+  if (admiteCero && esCeroACero(km)) {
+    s.avisos.push(`${donde}: KmDistancia 0/0. No cobra adicional por km, en ninguna de las dos apps. Se carga así.`);
+    return;
+  }
   (vigente ? s.bloqueos : s.avisos).push(`${donde}: KmDistancia inválida (${valorLegible(km)}).`);
 }
 
@@ -318,17 +325,22 @@ interface ValoresLado {
 function valoresLado(v: Version, s: Salida): ValoresLado {
   const adicionales = mapa(v.data['adicionales']);
   const km = parKm(adicionales['KmDistancia'], `${v.donde} adicionales.KmDistancia`, v.vigente, s);
-  revisarDistancia(km, v.donde, v.vigente, s);
+  revisarDistancia(km, v.donde, v.vigente, true, s);
+  const categorias: ValoresLado['categorias'] = new Map(porOrden(v.data['cargasGenerales'], `${v.donde} cargasGenerales`, s).map(c => {
+    const donde = `${v.donde} categoría ${c.orden}`;
+    return [c.orden, {
+      valor: importe(c.data['valor'], `${donde}, valor`, v.vigente, s),
+      adicionalKm: parKm(c.data['adicionalKm'], `${donde}, adicionalKm`, v.vigente, s),
+    }];
+  }));
+  const sinCobrar = [...categorias].filter(([, c]) => !esCeroACero(c.adicionalKm)).map(([orden]) => orden);
+  if (esCeroACero(km) && sinCobrar.length > 0) {
+    s.avisos.push(`${v.donde}: tiene adicionalKm cargado en la categoría ${sinCobrar.join(', ')} y no se cobra, por la KmDistancia 0/0.`);
+  }
   return {
     km,
     acompaniante: importe(adicionales['acompaniante'], `${v.donde} adicionales.acompaniante`, v.vigente, s),
-    categorias: new Map(porOrden(v.data['cargasGenerales'], `${v.donde} cargasGenerales`, s).map(c => {
-      const donde = `${v.donde} categoría ${c.orden}`;
-      return [c.orden, {
-        valor: importe(c.data['valor'], `${donde}, valor`, v.vigente, s),
-        adicionalKm: parKm(c.data['adicionalKm'], `${donde}, adicionalKm`, v.vigente, s),
-      }];
-    })),
+    categorias,
   };
 }
 
@@ -501,7 +513,7 @@ function armarPersonalizada(l: Linaje, nombre: string, lados: Record<Lado, Linaj
     let kmDistancia: KmDistancia | null = null;
     if (usaKm) {
       kmDistancia = parKm(distancia, `${v.donde} adicionales.KmDistancia`, v.vigente, s);
-      revisarDistancia(kmDistancia, v.donde, v.vigente, s);
+      revisarDistancia(kmDistancia, v.donde, v.vigente, false, s);
     } else if (typeof mapa(distancia)['primerSector'] === 'number' && (mapa(distancia)['primerSector'] as number) > 0) {
       s.avisos.push(`${v.donde} (${nombre}): tiene KmDistancia cargada y adKmboolean en ${valorLegible(v.data['adKmboolean'])}. ` +
         'La app vieja no cobraba el adicional: no se carga.');

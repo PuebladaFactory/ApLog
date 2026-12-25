@@ -8,7 +8,7 @@ import { ValoresTarifaService } from 'src/app/servicios/tarifario/valores-tarifa
 import { op } from 'src/app/shared/utils/cierre-op.fixtures';
 import { vigentesEnFecha } from 'src/app/shared/utils/vigencia-tarifa.util';
 import {
-  base, cargarMapeo, CHOFER_V1, CHOFER_V2, CHOFER_V3, CLIENTE_V1, CLIENTE_V2, ESP_CLIENTE, HOY, idDe, km,
+  base, cargarMapeo, CHOFER_V1, CHOFER_V2, CHOFER_V3, CLIENTE_V1, CLIENTE_V2, ESP_CHOFER, ESP_CLIENTE, HOY, idDe, km,
   PERS_V1, PERS_V2, personalizada, PROVEEDOR_V1, version,
 } from './h4-tarifas.fixtures';
 import { prepararTarifas } from './h4-tarifas.service';
@@ -203,6 +203,42 @@ describe('H4 — Especiales', () => {
   });
 });
 
+describe('H4 — KmDistancia', () => {
+  const VIEJA = idDe('2025-02-05');
+  /** Dos Especiales de chofer: la histórica y la vigente, con esas distancias. */
+  const especiales = (historica: Doc, vigente: Doc, adicional: [number, number] = [0, 0]) => (b: Base) => {
+    b['historialTarifasEspChofer'] = { h: version(VIEJA, [[1, 'x', 700]], { idChofer: 2001 }, 0, historica) };
+    b['tarifasEspChofer'] = { v: version(ESP_CHOFER, [[1, 'x', 750, ...adicional], [2, 'x', 800]], { idChofer: 2001 }, 0, vigente) };
+  };
+
+  it('0/0 se carga tal cual, con aviso, también en la vigente', async () => {
+    const { p, especiales: docs } = await correr(especiales(km(0, 0), km(0, 0)));
+    expect(docs[`mig_tarifa_EspChofer_${ESP_CHOFER}`].kmDistancia).toEqual({ primerSector: 0, sectoresSiguientes: 0 });
+    expect(p.avisos.filter(a => a.includes('KmDistancia 0/0. No cobra')).length).toBe(2);
+    expect(p.avisos.join()).not.toContain('tiene adicionalKm cargado');
+  });
+
+  it('0/0 con un adicional en una categoría: otro aviso, y el valor se conserva', async () => {
+    const { p, especiales: docs } = await correr(especiales(km(50, 10), km(0, 0), [0, 5]));
+    expect(p.avisos.filter(a => a.includes('tiene adicionalKm cargado en la categoría 1 y no se cobra')).length).toBe(1);
+    expect(docs[`mig_tarifa_EspChofer_${ESP_CHOFER}`].secciones[0].categorias[0].adicionalKm).toEqual({ primerSector: 0, sectoresSiguientes: 5 });
+  });
+
+  for (const [p, s] of [[50, 0], [-1, 0], [0, -1], [50, -10], [0, 10]]) {
+    it(`${p}/${s}: bloquea en la vigente y avisa en una histórica`, async () => {
+      expect(await bloqueos(especiales(km(50, 10), km(p, s)))).toContain('KmDistancia inválida');
+      const historica = await correr(especiales(km(p, s), km(50, 10)));
+      expect(historica.p.avisos.join()).toContain('KmDistancia inválida');
+    });
+  }
+
+  it('en la Personalizada 0/0 sigue bloqueando: la app vieja sí cobraba', async () => {
+    expect(await bloqueos(b => {
+      b['tarifasPersCliente']['b'] = personalizada(PERS_V2, 600, 450, { adKmboolean: true, adicionales: { KmDistancia: km(0, 0) } });
+    })).toContain('KmDistancia inválida');
+  });
+});
+
 describe('H4 — Personalizadas', () => {
   it('el adicional por km va sólo con adKmboolean, y el acompañante sale de la General', async () => {
     const { tarifas } = await correr();
@@ -294,8 +330,8 @@ describe('H4 — pre-condiciones, reejecución y avisos', () => {
 
 describe('H4 — de punta a punta con el motor real', () => {
   /** ValoresTarifaService sobre lo que dejó H4. */
-  async function motor() {
-    const { tarifas, especiales } = await correr();
+  async function motor(cambiar?: (b: Base) => void) {
+    const { tarifas, especiales } = await correr(cambiar);
     const conId = <T>(docs: Record<string, object>) => Object.entries(docs).map(([id, d]) => ({ ...d, id, idTarifa: id, type: 'added' }) as unknown as ConIdType<T>);
     const [t, e] = [conId<Tarifa>(tarifas), conId<TarifaEspecial>(especiales)];
     const tarifario = {
@@ -309,7 +345,7 @@ describe('H4 — de punta a punta con el motor real', () => {
   const ref = (idTarifa: string, nivel: NivelTarifa, seccion: number, categoria: number) => ({
     idTarifa, nivel, nombreTarifa: '', seccion, nombreSeccion: null, categoria, nombreCategoria: '',
   }) as NonNullable<Operacion['tarifaAplicadaCliente']>;
-  const calcular = async (cambios: Partial<Operacion>) => (await motor()).calcularAlta(op({ acompaniante: true, acompanianteCant: 2, ...cambios })).op.valoresNuevos;
+  const calcular = async (cambios: Partial<Operacion>, cambiar?: (b: Base) => void) => (await motor(cambiar)).calcularAlta(op({ acompaniante: true, acompanianteCant: 2, ...cambios })).op.valoresNuevos;
   const chofer = (id: string) => ({ id, nombre: '', apellido: '', cuit: 0 });
 
   it('General: 75 km, dos acompañantes y chofer de proveedor', async () => {
@@ -327,6 +363,15 @@ describe('H4 — de punta a punta con el motor real', () => {
     });
     expect(v?.cliente.aCobrar).toBe(1050 + (55 + 5) + 140);
     expect(v?.chofer.aPagar).toBe(900 + (90 + 7 * 9) + 180);
+  });
+
+  it('Especial de chofer con KmDistancia 0/0: el adicional por km da 0, no NaN', async () => {
+    const v = await calcular({
+      km: 130, tarifaAplicadaCliente: ref(general('2025-06-01'), 'general', 0, 1),
+      tarifaAplicadaChofer: ref(`mig_tarifa_EspChofer_${ESP_CHOFER}`, 'especial', 0, 1),
+    }, b => { b['tarifasEspChofer'] = { v: version(ESP_CHOFER, [[1, 'x', 750, 30, 3]], { idChofer: 2001 }, 0, km(0, 0)) }; });
+    expect(v?.chofer.kmAdicional).toBe(0);
+    expect(v?.chofer.aPagar).toBe(750);
   });
 
   it('Personalizada: con adicional por km sólo en la versión que lo usaba', async () => {

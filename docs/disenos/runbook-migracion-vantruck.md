@@ -154,9 +154,15 @@ A14 quedó resuelta (RD7).
 - RD24, corregida: el día del reemplazo ya vale la versión nueva. Las 3 operaciones con esa fecha dejan
   de ser una excepción.
 
+**Pasada R20 (2026-12-25), H4 simulada:**
+- 4.7: resultado de la simulación de H4 sobre la copia. Las descartadas por el mismo día son 5, no 4;
+- 4.7: una `KmDistancia` 0/0 de la General o de una Especial se carga con aviso y ya no bloquea;
+- 4.7 y Fase 2: pendiente nuevo con Vantruck, un precio sin completar en una Personalizada vigente. Sin
+  eso, H4 bloquea en el corte.
+
 Hasta R7, ninguna pasada cambió la estructura, el orden de los pasos ni los irreversibles. R8
 agregó un paso, 1.1b, y R9 otro, 5.1b, sin mover los demás. R13 y R14 no agregaron ni movieron
-ninguno: H9 es un sub-paso de 4.5. R15 a R19 tampoco: siguen siendo 51 pasos.
+ninguno: H9 es un sub-paso de 4.5. R15 a R20 tampoco: siguen siendo 51 pasos.
 
 ---
 
@@ -545,7 +551,7 @@ pasaron a llamarse HU1 a HU3 ("Contradicciones y huecos").
 | H0 | Base común: guardas (proyecto y rol), el mapeo de ids legados (RD10) y el modo simular / ejecutar. Sin foto de origen: la reemplazan los puntos de control (RD15) | todos | — | **Construida en R14 y corrida el 2026-12-25 sobre la copia completa** (resultado en 4.3, sub-paso 0; `servicios/migracion-vantruck/`): la guarda (`vantruck-logistics` simula y ejecuta, `demoapplog` sólo simula, `pf-logistics` nunca, sólo `dev`), la validación del plan, el ejecutor común (lotes de 500, renueva la sesión por lote, sin `registroLog`), la bitácora en `_backup_bitacora` y el mapeo en `_backup_mapeoIds`, con las marcas de descarte (RD10). No reusa `servicios/migracion/`, donde cada servicio trae su backup con nombre fijo y arma su propio mapeo |
 | H1 | Entidades, vehículos, vendedores y `tarifasHabilitadas`; recrea los 6 choferes borrados (RD16); un vehículo por elemento, con id derivado del chofer y la posición (RD17) | 4.3 | H0 | **Construida en R15 y corrida el 2026-12-25 sobre la copia** (resultado en 4.3; `h1-entidades.util.ts` y `h1-entidades.service.ts`, en `servicios/migracion-vantruck/`). No reejecutable. No reusa los servicios viejos: `ChoferMigrationService`, `ClienteMigrationService` y `ProveedorMigrationService` se escribieron para demo: tienen nombres de backup fijos con fecha y cruzan entidades **por CUIT**, que no es único: **2 valores repetidos entre 4 choferes y 19 CUIT que son chofer y proveedor a la vez** (M2-7). El cruce real es por el id numérico viejo, que está en el propio documento (M-C1). Además, `ChoferMigrationService` crea los vehículos con id aleatorio y bajo el chofer aunque sea de proveedor (4.3, punto 4). La "Fecha de nacimiento de choferes" (4.3, punto 6) existe y probablemente no tenga nada que normalizar (M-C3) |
 | H2 | Legajos, con los de los 6 recreados (RD16) y las URL de Storage (RD20) | 4.5 | H1, H9 | **Construida en R16 y corrida el 2026-12-25 sobre la copia** (resultado en 4.5; `h2-legajos.util.ts` y `h2-legajos.service.ts`). No reejecutable. Crea las categorías de documentación que falten. No reusa `LegajoMigrationService`: asume `fechaVto` en milisegundos y en la copia son texto (M-C2), y deja afuera, sin frenar, lo que no cruza. El cruce es por `idChofer` numérico, no por CUIT |
-| H4 | Tarifas: la General fundida, las Especiales y las Personalizadas, la correspondencia `idTarifa` viejo → versión nueva y su verificación valor por valor (RD23) | 4.7 | H1 | **Construida en R18, sin correr** (`h4-tarifas.util.ts`, `h4-verificacion.util.ts` y `h4-tarifas.service.ts`). Reejecutable hasta que corra H5. Deja `_backup_mapeoTarifas`, que se lee con `MapeoTarifasService`, y la regla RD24. No reusa `TarifaMigrationService` |
+| H4 | Tarifas: la General fundida, las Especiales y las Personalizadas, la correspondencia `idTarifa` viejo → versión nueva y su verificación valor por valor (RD23) | 4.7 | H1 | **Construida en R18, simulada en R20** (`h4-tarifas.util.ts`, `h4-verificacion.util.ts` y `h4-tarifas.service.ts`). Reejecutable hasta que corra H5. Deja `_backup_mapeoTarifas`, que se lee con `MapeoTarifasService`, y la regla RD24. No reusa `TarifaMigrationService` |
 | H5 | Operaciones, tableros, `registrosOpEventuales` (desde las operaciones, RD19) y el numerador `OPER` | 4.8, 4.8b | H1, H4, A12 | No existe. `OperacionMigrationService` sólo tiene limpiezas de demo. **El numerador `OPER` no existe en producción** (M2-8: sólo `LQCH`, `LQCL` y `LQPR`): H5 lo crea. **Las eventuales van acá y no en H4** porque su `idOperacion` se resuelve con el mapeo de operaciones. Hoy las migra `TarifaMigrationService`, que necesita la corrección del parseo de `fecha` (D7 del frente Lazy loading + fechas) y depende de los backups de demo con fecha fija |
 | H6 | InformeOp e `informesLiq`, en una sola herramienta, con el tramo y el `periodoClave` de RD18 | 4.9, 4.10 | H5, el Excel del usuario | No existe. Una sola herramienta resuelve C9: los ids de los dos lados salen de la misma pasada |
 | H7 | Apertura de saldos | 4.13 | H6, A2 | No existe |
@@ -996,6 +1002,10 @@ queda en el log viejo de `pf-logistics`. **Sin verificar:** que la app de `main`
 | 2.3 | `numeroInterno` duplicados `LQCH-670` y `LQCH-672` | 2 repetidos, cada uno ×2 (M3-6) | M3-6: repetidos de `LQCH-` en 0 |
 | 2.4 | La versión fuera de orden de `historialTarifasPersCliente` | 1 inversión (M2-2) | M2-2: inversiones en 0 |
 
+**🟥 Además, antes del corte (R20): el precio sin completar de una Personalizada vigente.** Lo tiene que
+cargar el usuario en la app actual, porque hay que saber cuánto se cobra. Detalle en 4.7. No es un paso
+aparte.
+
 **Fuera de la Fase 2 desde R2 (RD5):** la operación ambigua de las dos AAA111. Corregir al chofer en
 producción no la arregla, porque la operación resuelve contra su propia copia congelada del array
 de vehículos (C11). Si hace falta hacer algo, es sobre esa única operación en el destino,
@@ -1003,7 +1013,7 @@ después de migrar: V13 de 4.14.
 
 **Con RD3, 2.2 y 2.4 dejan de ser imprescindibles en producción:** los linajes históricos se
 pueden acomodar en la herramienta de 4.7 (H4). **Desde R6, además, 4.7 los resuelve solo:** las dos
-vigentes duplicadas de 2.2 son una de las 4 colisiones reales, y se carga la posterior por
+vigentes duplicadas de 2.2 son una de las 5 colisiones reales, y se carga la posterior por
 `idTarifa` y se descarta la anterior; la inversión de 2.4 es un desorden de `fecha`, y la carga
 se ordena por `idTarifa`. Siguen en la lista porque la spec los pone, y porque
 corregirlos en el origen deja menos avisos en H4.
@@ -1477,25 +1487,37 @@ puede.
   4. **Las eventuales no van acá:** `registrosOpEventuales` lo escribe H5 en la pasada de 4.8, desde
      las operaciones (RD19).
 - **Depende de:** 4.3 (el mapeo de ids legados y los nombres de las entidades). **Lo necesita:** 4.8.
-- **Ejecuta:** `/migracion`, con H4 (construida en R18, sin correr).
+- **Ejecuta:** `/migracion`, con H4 (construida en R18, simulada en R20).
 - **Reejecutable** mientras no se haya corrido H5: sólo lee las colecciones viejas, y los ids son
   derivados (`mig_tarifa_General_<fecha>` y `mig_tarifa_<familia>_<idTarifa>`). Lo que sobra de una
   corrida anterior se elimina.
 - **Bloquea si** hay tarifas cargadas desde la app o alguna operación ya migrada. **Mientras no se haya
   hecho 4.7, no cargar ni editar tarifas en el destino.**
 - **Dura:** sin medir.
-- **Volumen esperado** (M2-2, sobre la copia del 2026-12-21):
+- **Volumen** (M2-2 y la simulación de R20, sobre la copia del 2026-12-21):
 
   | Familia | Versiones viejas | Entidades | Se cargan |
   |---|---:|---:|---|
-  | General | 25: 9 de chofer, 10 de cliente y 6 de proveedor | 1 | hasta 24, una por fecha distinta |
+  | General | 25: 9 de chofer, 10 de cliente y 6 de proveedor | 1 | 16, una por fecha distinta |
   | Especial de cliente | 21 | 5 | 21 |
   | Especial de chofer | 13 | 6 | 13 |
   | Especial de proveedor | 5 | 3 | 3 |
   | Personalizada de cliente | 26 | 7 | 25 |
 
-  Son 37 Especiales, 25 Personalizadas y 4 descartadas en total. En la Especial de chofer hay al menos
-  un linaje que sólo tiene historial: entra dado de baja.
+- **Simulación de H4 (2026-12-25, R20):** 90 versiones viejas dan 16 de la General, 37 Especiales y 25
+  Personalizadas.
+  - **5 descartadas** por el mismo día (abajo, C8), y **1 linaje dado de baja**.
+  - **7 Especiales vigentes** tienen alguna categoría en 0.
+  - **4 clientes** tienen una tarifa vigente de un nivel que no tienen habilitado. Ninguna entidad tiene
+    un nivel habilitado sin tarifa.
+  - **Dos Especiales de chofer vigentes tienen la `KmDistancia` en 0/0,** y bloqueaban. Es legítimo: no
+    pagan adicional por km. Ahora se cargan tal cual, con aviso. Las mismas cifras en una Personalizada
+    siguen bloqueando, porque la app vieja ahí no las trataba como "sin adicional".
+- **🟥 Pendiente con Vantruck, antes del corte: un precio sin completar.** La Personalizada vigente
+  `tarifasPersCliente/OfZEGb1sDTAxBLDbWBtS` tiene en `null` el `aCobrar` de la sección 2, categoría 1.
+  Lo tiene que completar el usuario en la app actual. **Si no, H4 bloquea.** En la copia del ensayo se
+  puso en 0 a mano: ese 0 no es el precio, y vuelve a ser `null` con cada export nuevo hasta que se
+  corrija en el origen.
 - **Los linajes históricos son clasificación, no cálculo (RD3).** Los valores de las operaciones
   históricas viajan congelados. **La fidelidad exigible es la de la tarifa vigente.** Aun así, H4
   carga y verifica los valores de todas las versiones.
@@ -1504,12 +1526,12 @@ puede.
     fueron simultáneos, la fusión absorbe la colisión. Cada
     fecha distinta es una versión, así que la guarda de un día se cumple sola.
   - **Las colisiones dentro de una misma familia y entidad (C8).** Con `vigenciaDesde` derivado
-    de `idTarifa` quedan **4 reales**; las otras 4 que se veían leyendo `fecha` eran un artefacto
+    de `idTarifa` quedan **5 reales** (R20; M5-2 había dado 4); las otras 4 que se veían leyendo `fecha` eran un artefacto
     (punto siguiente). **Regla: se carga la última por `idTarifa` y se descarta la anterior; no
     se le corre la fecha.** Dos versiones del mismo linaje creadas con minutos u horas de
     diferencia no son dos cambios de precio, son una carga con error y su corrección. Conservar
     la primera mantendría viva una versión que nunca debió existir y abriría una ventana de un
-    día con un precio equivocado. Las cuatro (M5-2):
+    día con un precio equivocado. Las cuatro de M5-2:
 
     | Linaje | Anterior (se descarta) | Posterior (se carga) | Distancia | Operaciones que referencian la anterior |
     |---|---|---|---:|---:|
@@ -1518,8 +1540,12 @@ puede.
     | Especial de proveedor (las dos vigentes duplicadas, 2.2) | 2026-10-08 10:56 | 2026-10-08 11:00 | 4 min | 0 |
     | Personalizada de cliente | 2025-02-14 18:26 | 2025-02-14 18:39 | 13 min | 0 |
 
-    Horas de Argentina, del instante de `idTarifa`. **Ninguna operación referencia una versión
-    descartada**, así que descartarlas es seguro. Las posteriores las referencian 956, 44, 13 y
+    **La quinta está en la General de chofer** y la encontró la simulación de H4 (R20). M5-2 no la vio
+    porque buscaba colisiones sólo entre las de igual `fecha`. No se midió si alguna operación la
+    referencia; si la hubiera, RD24 la lleva a la que la reemplazó.
+
+    Horas de Argentina, del instante de `idTarifa`. **Ninguna operación referencia una de esas
+    cuatro**, así que descartarlas es seguro. Las posteriores las referencian 956, 44, 13 y
     236 operaciones. La de la General de cliente cae dentro de la fusión (C7) y la absorbe
     igual: se descarta antes de fundir. Si en la copia del ensayo apareciera una operación que
     referencia una versión a descartar, se decide aparte.
@@ -2540,9 +2566,9 @@ Ninguno está resuelto acá. Cada uno dice qué choca y qué paso afecta.
   Esas versiones no se pueden cargar tal cual. **Por RD3, los linajes históricos se acomodan.**
   **Corregido en R6:** con el `vigenciaDesde` derivado de `idTarifa` las colisiones reales son 4
   (una de la General de cliente, dos de la Especial de proveedor y una de la Personalizada); las
-  otras de la Personalizada eran el artefacto de la `fecha` de reemplazo. En las 4 se carga la
-  posterior por `idTarifa` y se descarta la anterior, sin correr fechas, y ninguna operación
-  referencia una descartada (4.7, M5-2). No cambia ningún valor de ninguna operación, porque los
+  otras de la Personalizada eran el artefacto de la `fecha` de reemplazo. **R20 sumó una quinta,** en la
+  General de chofer. En las 5 se carga la posterior por `idTarifa` y se descarta la anterior, sin correr
+  fechas, y ninguna operación referencia una de las 4 primeras (4.7, M5-2). No cambia ningún valor de ninguna operación, porque los
   valores viajan congelados, y la `tarifaAplicada*` sale de RD24 (4.8).
 
 - **C9 — InformeOp antes que liquidaciones, pero se referencian mutuamente.** La secuencia pone

@@ -295,12 +295,15 @@ Después del backup completo y de deployar este código en `pf-logistics`:
    `toISOString()` (día UTC, así que una carga después de las 21:00 quedó con el día
    siguiente), y en la Personalizada 10 versiones del historial tienen la `fecha` del
    reemplazo en vez de la de su creación (medido el 2026-12-22). **Versiones del mismo día
-   dentro de una entidad,** que la guarda de fecha no acepta: con el instante quedan **4**, a
+   dentro de una entidad,** que la guarda de fecha no acepta: con el instante quedan **5**: una en
+   la General de chofer, que encontró la simulación de H4 (M5-2 no la había visto), y 4 a
    entre 4 minutos y 3 horas de distancia (1 en la General de cliente, 2 en la Especial de
    proveedor —una son las dos vigentes duplicadas— y 1 en la Personalizada); las otras 4 que
    aparecían leyendo `fecha`, todas de la Personalizada, eran el artefacto del reemplazo. En
-   las 4 se carga la posterior por `idTarifa` y se descarta la anterior: es una carga con error
-   y su corrección, no dos precios. Ninguna operación referencia ninguna de las 4 anteriores.
+   las 5 se carga la posterior por `idTarifa` y se descarta la anterior: es una carga con error
+   y su corrección, no dos precios. Ninguna operación referencia ninguna de las 4 anteriores que midió M5-2.
+   **Pendiente con Vantruck antes del corte:** una Personalizada vigente tiene un `aCobrar` en `null` y
+   H4 bloquea hasta que el usuario lo complete en la app actual (4.7 del runbook).
    **766 operaciones guardan una Personalizada que en su fecha ya estaba reemplazada.** Lo midió
    M11 (2026-12-25): de las 746 comparables, ninguna usó el precio de la registrada y no el de la
    vigente. El puntero de la ficha quedó desactualizado y el precio fue el vigente. Por eso la
