@@ -1,4 +1,4 @@
-import { idArchivo, idCategoria, idChoferRecreado, idVehiculo, textoIdLegado } from './ids-derivados.util';
+import { idArchivo, idCategoria, idChoferRecreado, idTarifaGeneral, idTarifaMigrada, idVehiculo, textoIdLegado } from './ids-derivados.util';
 import { motivoIdInvalido } from './validacion-plan.util';
 
 describe('ids derivados de la migración (H0, para H1 y H5)', () => {
@@ -37,6 +37,13 @@ describe('ids derivados de la migración (H0, para H1 y H5)', () => {
     expect(idArchivo('legajos/ch1/foto 1.jpg')).toBe('legajos%2Fch1%2Ffoto%201.jpg');
     expect(motivoIdInvalido(idArchivo('legajos/ch1/foto 1.jpg'))).toBeNull();
     expect(idArchivo('legajos/ch1/a%2Fb')).not.toBe(idArchivo('legajos/ch1/a/b'));
+  });
+
+  it('tarifa: la General por su fecha y las demás por familia e idTarifa', () => {
+    expect(idTarifaGeneral('2025-03-10')).toBe('mig_tarifa_General_2025-03-10');
+    expect(idTarifaMigrada('PersCliente', '17000000000001')).toBe('mig_tarifa_PersCliente_17000000000001');
+    expect(() => idTarifaGeneral('10/03/2025')).toThrow();
+    expect(() => idTarifaMigrada('PersCliente', '')).toThrow();
   });
 
   it('los ids derivados son ids válidos de Firestore', () => {

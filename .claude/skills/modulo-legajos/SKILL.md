@@ -78,6 +78,11 @@ reabriera y volviera a guardar ese legajo).
 - **Recalcula TODOS los `Documentacion[]` de TODOS los `legajos`** en cada corrida, y
   solo reescribe (`batch.update`) los legajos cuyo estado cambió — evita escrituras
   innecesarias en los que ya estaban al día.
+- **Un chofer inactivo no genera avisos** (RD25 de la migración a Vantruck, 2026-12-25). La
+  función lee también `choferes` y no escribe vencimientos para un legajo cuyo chofer tiene
+  `activo === false`; el estado de su documentación se recalcula igual. Si el chofer no existe,
+  genera los avisos y deja un `logger.warn`. No mira `visible`. Consecuencia: al desactivar o
+  reactivar un chofer, la pantalla se pone al día recién en la corrida siguiente.
 - **Colección `vencimientos`: reconstrucción TOTAL en cada corrida**, no diff
   incremental — se borra la colección entera y se recrea con los documentos
   `'vencido'`/`'porVencer'` vigentes al momento de esa corrida. Es una colección
@@ -100,8 +105,8 @@ reabriera y volviera a guardar ese legajo).
 - **Pantalla "Próximos vencimientos":** ver subsección propia justo abajo — ya
   construida, consume esta colección.
 - Verificado contra el emulador con `functions/test-vencimientos-scheduler.mjs` (ver
-  "Cloud Functions") — confirma recalculo real, reescritura selectiva de `legajos`, y
-  reconstrucción total de `vencimientos` en corridas repetidas sin cambios de datos.
+  "Cloud Functions") — confirma recalculo real, reescritura selectiva de `legajos`, choferes inactivos
+  e inexistentes, y reconstrucción total de `vencimientos` en corridas repetidas sin cambios de datos.
 
 ### Pantalla "Próximos Vencimientos" (frente cliente)
 

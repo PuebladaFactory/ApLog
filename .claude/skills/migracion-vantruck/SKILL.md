@@ -274,15 +274,15 @@ Después del backup completo y de deployar este código en `pf-logistics`:
    escritura; `migrar<Entidad>()` y `migrarTarifasHabilitadas()` son de demo y no se usan.
    Cada entidad migra con un solo nivel (RD21 del runbook): no hay niveles para revisar a mano, y
    la multiplicidad se habilita después del corte.
-4. Tarifas, a mano con los forms (`tarifas.editar`, `vigenciaDesde` retroactiva), **una sola
-   vez** y restauradas por import en los ensayos y en el corte, con un export después de cada
-   familia (RD15 del runbook: H4 arma la planilla y la correspondencia, no carga): General
-   (el linaje se arma con el volcado histórico), Especiales y Personalizadas, en orden
-   cronológico real (la vigencia por fecha depende de eso). **Desde el frente vigencia de
-   tarifas el orden es obligatorio:** la guarda de fecha rechaza toda versión que no empiece
-   al menos un día después de la cabeza de su linaje, así que una versión olvidada no se
-   puede insertar después en el medio. Una Especial nueva copia las categorías y la
-   distancia de la General que rige en **su** `vigenciaDesde`: cargar la General antes.
+4. Tarifas: **las carga H4** (`HerramientaTarifasService`, en `/migracion`; construida, sin correr;
+   RD23 y 4.7 del runbook), después de H1 y antes de H5. Reejecutable hasta que corra H5. Funde los
+   tres lados de la General en un linaje (una versión por fecha en que cambió alguno), arma un
+   linaje por entidad y alcance en las Especiales y uno por cliente en las Personalizadas, y deja
+   en `_backup_mapeoTarifas` en qué versión nueva quedó cada `idTarifa` viejo. No convive con
+   tarifas cargadas desde la app: hasta que corra, no cargar ni editar ninguna en el destino.
+   **Pendiente de decisión:** las tarifas migradas conservan el `orden` viejo de las categorías
+   (1 a 7), que es el `catOrden` de los vehículos, y "Editar" (`TarifaFormComponent`) las renumera
+   desde 0 (4.7 del runbook).
    **Volumen** (historial más vigente, por familia): General de chofer 9 versiones, de cliente
    10 y de proveedor 6 (cada una un solo linaje); Especial de cliente 21 en 5 entidades, de
    chofer 13 en 6, de proveedor 5 en 3; Personalizada 26 en 7 clientes. Todas las `fecha` de
@@ -301,12 +301,11 @@ Después del backup completo y de deployar este código en `pf-logistics`:
    aparecían leyendo `fecha`, todas de la Personalizada, eran el artefacto del reemplazo. En
    las 4 se carga la posterior por `idTarifa` y se descarta la anterior: es una carga con error
    y su corrección, no dos precios. Ninguna operación referencia ninguna de las 4 anteriores.
-   **A verificar antes de cargar la Personalizada:** 766 operaciones referencian una versión de
-   Personalizada que, ordenada por instante dentro de su cliente, ya estaba reemplazada en la
-   fecha de la operación. Puede ser que un cliente tenga varias Personalizadas vivas a la vez
-   (y entonces "crear desplazaba a la vigente" no vale para esa familia), o que se siguiera
-   usando la vieja. No está medido cuál: lo mide M11 (`herramientas/mediciones`,
-   `--solo m11-personalizadas`), escrita y sin correr.
+   **766 operaciones guardan una Personalizada que en su fecha ya estaba reemplazada.** Lo midió
+   M11 (2026-12-25): de las 746 comparables, ninguna usó el precio de la registrada y no el de la
+   vigente. El puntero de la ficha quedó desactualizado y el precio fue el vigente. Por eso la
+   referencia de cada operación sale de RD24 (`resolverReferencia`, `mapeo-tarifas.util.ts`): la
+   registrada si todavía valía en la fecha, y si no, la que regía ese día.
    **Las Especiales viejas llevan `idCliente` además del id de su entidad** (`idChofer`,
    `idCliente` o `idProveedor`; el campo está en las 14 vigentes). En `main`, `idCliente === 0`
    es "vale para cualquier cliente" y un valor distinto la restringe a ese cliente

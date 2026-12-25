@@ -3,7 +3,8 @@
  * Confirma el comportamiento de la Cloud Function programada
  * `verificarVencimientosDocumentacion`: recalcula `Documentacion.estado` en
  * `legajos` (solo reescribe legajos cuyo estado cambió) y reconstruye
- * `vencimientos` por completo en cada corrida.
+ * `vencimientos` por completo en cada corrida, sin avisos de los choferes
+ * inactivos (RD25).
  *
  * Cómo correrlo (con el emulador ya levantado en otra terminal):
  *   firebase emulators:start --only firestore,auth,functions
@@ -56,9 +57,12 @@ function iso(diasDesdeHoy) {
 }
 
 async function limpiarDatosDePrueba() {
-  const legajo1 = db.doc("Vantruck/datos/legajos/TEST-legajo-1");
-  const legajo2 = db.doc("Vantruck/datos/legajos/TEST-legajo-2");
-  await db.batch().delete(legajo1).delete(legajo2).commit();
+  const deTest = db.batch();
+  for (const n of [1, 2, 3, 4]) {
+    deTest.delete(db.doc(`Vantruck/datos/legajos/TEST-legajo-${n}`));
+    deTest.delete(db.doc(`Vantruck/datos/choferes/TEST-chofer-${n}`));
+  }
+  await deTest.commit();
 
   const vencimientosViejos = await db.collection("Vantruck/datos/vencimientos").get();
   const batch = db.batch();
@@ -67,6 +71,20 @@ async function limpiarDatosDePrueba() {
 }
 
 async function sembrarDatosDePrueba() {
+  // RD25: 1 y 2 activos, 3 inactivo; el del legajo 4 no existe.
+  await db.doc("Vantruck/datos/choferes/TEST-chofer-1").set({ activo: true });
+  await db.doc("Vantruck/datos/choferes/TEST-chofer-2").set({ activo: true });
+  await db.doc("Vantruck/datos/choferes/TEST-chofer-3").set({ activo: false });
+  for (const n of [3, 4]) {
+    await db.doc(`Vantruck/datos/legajos/TEST-legajo-${n}`).set({
+      idChofer: `TEST-chofer-${n}`,
+      visible: true,
+      documentacion: [
+        { idCategoria: "cat1", titulo: "Licencia", fechaVto: iso(-5), estado: "enFecha", imagenes: [] },
+      ],
+    });
+  }
+
   await db.doc("Vantruck/datos/legajos/TEST-legajo-1").set({
     idChofer: "TEST-chofer-1",
     visible: true,
@@ -144,6 +162,17 @@ async function main() {
     vencimientosA.docs.some((d) => d.data().idCategoria === "cat2" && d.data().estado === "porVencer"),
     `size=${vencimientosA.size}`
   );
+
+  const deLegajo = async (n) => ({
+    estado: (await db.doc(`Vantruck/datos/legajos/TEST-legajo-${n}`).get()).data().documentacion[0].estado,
+    avisos: (await db.collection("Vantruck/datos/vencimientos").where("idLegajo", "==", `TEST-legajo-${n}`).get()).size,
+  });
+  const inactivo = await deLegajo(3);
+  reportar("chofer inactivo: el estado se recalcula y no genera vencimientos (RD25)",
+    inactivo.estado === "vencido" && inactivo.avisos === 0, JSON.stringify(inactivo));
+  const sinChofer = await deLegajo(4);
+  reportar("chofer inexistente: genera el vencimiento igual (RD25)",
+    sinChofer.estado === "vencido" && sinChofer.avisos === 1, JSON.stringify(sinChofer));
 
   console.log("\n=== Segunda corrida (sin cambios reales en los datos) ===");
   const idsVencimientosA = vencimientosA.docs.map((d) => d.id).sort();

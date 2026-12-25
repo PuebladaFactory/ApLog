@@ -11,13 +11,16 @@
  *   repetidas dentro de un mismo dueño. El chofer es el del array aunque el dueño del
  *   vehículo en el modelo nuevo sea su proveedor.
  * - Categoría de documentación (H2): `mig_categoria_<nombre normalizado>`.
- * - Fila de la tabla de archivos (H9): el path en Storage, codificado (un id no lleva "/"). */
+ * - Fila de la tabla de archivos (H9): el path en Storage, codificado (un id no lleva "/").
+ * - Versión de tarifa (H4): la General fundida, por su fecha (`mig_tarifa_General_<fecha>`);
+ *   las demás, por la familia vieja y el idTarifa legado. */
 
 import { motivoIdInvalido } from './validacion-plan.util';
 
 export const PREFIJO_CHOFER_RECREADO = 'mig_chofer_';
 export const PREFIJO_VEHICULO = 'mig_vehiculo_';
 export const PREFIJO_CATEGORIA = 'mig_categoria_';
+export const PREFIJO_TARIFA = 'mig_tarifa_';
 
 /** El id legado como texto, si es un número entero distinto de 0; si no, null. */
 export function textoIdLegado(v: unknown): string | null {
@@ -59,4 +62,16 @@ export function idArchivo(path: string): string {
   const motivo = motivoIdInvalido(id);
   if (motivo) throw new Error(`idArchivo: ${motivo}.`);
   return id;
+}
+
+export function idTarifaGeneral(vigenciaDesde: string): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(vigenciaDesde)) throw new Error(`idTarifaGeneral: fecha inválida (${vigenciaDesde}).`);
+  return `${PREFIJO_TARIFA}General_${vigenciaDesde}`;
+}
+
+export function idTarifaMigrada(familia: string, idTarifaLegado: string): string {
+  if (!/^[A-Za-z]+$/.test(familia) || !/^\d+$/.test(idTarifaLegado)) {
+    throw new Error(`idTarifaMigrada: familia o id inválidos (${familia}, ${idTarifaLegado}).`);
+  }
+  return `${PREFIJO_TARIFA}${familia}_${idTarifaLegado}`;
 }

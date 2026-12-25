@@ -1,0 +1,200 @@
+/* Herramientas de la migración a Vantruck — el mapeo de tarifas que deja H4 y RD24: puro.
+ *
+ * `_backup_mapeoTarifas` tiene un documento por `idTarifa` viejo (su id es ese número) y un
+ * `meta` con la cantidad. Viaja en el punto de control, como el mapeo de ids de H0.
+ *
+ * RD24, la regla con la que H5 arma `tarifaAplicada*` (las 766 operaciones de M11: el puntero
+ * `idTarifa` de la ficha quedó desactualizado, el precio fue el vigente):
+ * - el NIVEL sale del tarifaTipo de la operación (`nivelDelLado`);
+ * - la VERSIÓN es la registrada si es de ese nivel y de esa entidad y la fecha de la operación
+ *   no es posterior a su reemplazo;
+ * - si no, la que regía en la fecha dentro del linaje de ese nivel y entidad, y si la fecha es
+ *   anterior a la primera, la primera.
+ * Una operación anterior al inicio de su registrada la conserva (carga tardía, M6). */
+
+import { FAMILIAS_TARIFA, claveReferencia } from './mapeo-ids.util';
+import { esMapa } from './valores-legados.util';
+
+export const COLECCION_MAPEO_TARIFAS = '_backup_mapeoTarifas';
+export const ID_META_TARIFAS = 'meta';
+
+export type FamiliaTarifa = typeof FAMILIAS_TARIFA[number];
+export type LadoTarifa = 'cliente' | 'chofer' | 'proveedor';
+export type NivelMigrado = 'general' | 'especial' | 'personalizada';
+
+export interface EntradaMapeoTarifa {
+  /** El idTarifa viejo, como texto. */
+  idTarifa: string;
+  familia: FamiliaTarifa;
+  /** Id nuevo de la dueña. null en las Generales. */
+  entidad: string | null;
+  /** Id nuevo del cliente, si la Especial rige sólo con él. */
+  alcance: string | null;
+  /** Las versiones nuevas que la contienen, por vigencia. Una de la General puede quedar en
+   *  varias versiones fundidas. Vacío si se descartó. */
+  idsNuevos: string[];
+  descartada: boolean;
+  /** El idTarifa viejo de la que la reemplazó el mismo día. Sólo en las descartadas. */
+  reemplazadaPor: string | null;
+  /** 'YYYY-MM-DD'. `hasta` es el día de su reemplazo o de su baja; null, sigue vigente. */
+  desde: string;
+  hasta: string | null;
+}
+
+export interface MetaMapeoTarifas {
+  entradas: number;
+}
+
+function esTextoONulo(v: unknown): v is string | null {
+  return v === null || (typeof v === 'string' && v !== '');
+}
+
+function esEntrada(id: string, v: unknown): v is EntradaMapeoTarifa {
+  return esMapa(v)
+    && v['idTarifa'] === id
+    && (FAMILIAS_TARIFA as readonly unknown[]).includes(v['familia'])
+    && esTextoONulo(v['entidad']) && esTextoONulo(v['alcance']) && esTextoONulo(v['reemplazadaPor'])
+    && Array.isArray(v['idsNuevos']) && v['idsNuevos'].every(x => typeof x === 'string' && x !== '')
+    && typeof v['descartada'] === 'boolean'
+    && v['descartada'] === (v['idsNuevos'].length === 0)
+    && v['descartada'] === (v['reemplazadaPor'] !== null)
+    && typeof v['desde'] === 'string' && esTextoONulo(v['hasta']);
+}
+
+/** El mapeo leído y validado, con la `vigenciaDesde` de cada versión nueva. */
+export class MapeoTarifas {
+  private readonly porId: Map<string, EntradaMapeoTarifa>;
+
+  constructor(
+    readonly entradas: readonly EntradaMapeoTarifa[],
+    private readonly vigencias: ReadonlyMap<string, string>,
+  ) {
+    this.porId = new Map(entradas.map(e => [e.idTarifa, e]));
+  }
+
+  entrada(idTarifa: unknown): EntradaMapeoTarifa | null {
+    const clave = claveReferencia(idTarifa);
+    return (clave && this.porId.get(clave)) || null;
+  }
+
+  /** De las versiones nuevas que contienen a `e`, la última que ya había empezado en `fecha`;
+   *  si ninguna, la primera. */
+  versionNueva(e: EntradaMapeoTarifa, fecha: string): string {
+    const empezadas = e.idsNuevos.filter(id => (this.vigencias.get(id) as string) <= fecha);
+    return empezadas.length > 0 ? empezadas[empezadas.length - 1] : e.idsNuevos[0];
+  }
+}
+
+/** Reconstruye el mapeo desde la base. Con cualquier diferencia, lanza: no se usa a medias.
+ *  `tarifas`: los documentos de `tarifas` y de `tarifasEspeciales`. */
+export function leerMapeoTarifas(
+  docs: { id: string; data: unknown }[],
+  tarifas: { id: string; data: unknown }[],
+): MapeoTarifas {
+  const meta = docs.find(d => d.id === ID_META_TARIFAS)?.data;
+  if (!esMapa(meta) || !Number.isInteger(meta['entradas'])) {
+    throw new Error(`Mapeo de tarifas: falta ${COLECCION_MAPEO_TARIFAS}/${ID_META_TARIFAS}. Ejecutá H4.`);
+  }
+  const vigencias = new Map<string, string>();
+  for (const t of tarifas) {
+    if (esMapa(t.data) && typeof t.data['vigenciaDesde'] === 'string') vigencias.set(t.id, t.data['vigenciaDesde']);
+  }
+  const entradas: EntradaMapeoTarifa[] = [];
+  for (const { id, data } of docs) {
+    if (id === ID_META_TARIFAS) continue;
+    if (!esEntrada(id, data)) throw new Error(`Mapeo de tarifas: la entrada ${id} no es válida.`);
+    entradas.push(data);
+  }
+  if (entradas.length !== meta['entradas']) {
+    throw new Error(`Mapeo de tarifas: hay ${entradas.length} entradas y los metadatos dicen ${meta['entradas']}.`);
+  }
+  const porId = new Map(entradas.map(e => [e.idTarifa, e]));
+  for (const e of entradas) {
+    const falta = e.idsNuevos.find(id => !vigencias.has(id));
+    if (falta) throw new Error(`Mapeo de tarifas: ${e.idTarifa} apunta a ${falta}, que no existe.`);
+    if (e.reemplazadaPor && porId.get(e.reemplazadaPor)?.descartada !== false) {
+      throw new Error(`Mapeo de tarifas: ${e.idTarifa} fue reemplazada por ${e.reemplazadaPor}, que no está o también se descartó.`);
+    }
+  }
+  return new MapeoTarifas(entradas, vigencias);
+}
+
+// ── RD24 ────────────────────────────────────────────────────────────────────────────
+
+function marcado(tipo: unknown, nivel: string): boolean {
+  return esMapa(tipo) && tipo[nivel] === true;
+}
+
+/** El nivel de un lado, como lo decide la app vieja (`ValoresOpService`): en una operación
+ *  especial, el lado cuya entidad no es especial usa la General. null: tarifaTipo sin nivel. */
+export function nivelDelLado(tipoOperacion: unknown, tipoEntidadDelLado: unknown): NivelMigrado | 'eventual' | null {
+  if (marcado(tipoOperacion, 'general')) return 'general';
+  if (marcado(tipoOperacion, 'especial')) return marcado(tipoEntidadDelLado, 'especial') ? 'especial' : 'general';
+  if (marcado(tipoOperacion, 'personalizada')) return 'personalizada';
+  return marcado(tipoOperacion, 'eventual') ? 'eventual' : null;
+}
+
+export interface PedidoReferencia {
+  /** 'proveedor' si el chofer es de proveedor. */
+  lado: LadoTarifa;
+  nivel: NivelMigrado;
+  /** Id nuevo de la entidad del lado. */
+  entidad: string;
+  /** Id nuevo del cliente de la operación. */
+  cliente: string;
+  /** El idTarifa que guardó la operación en ese lado. Con nivel 'personalizada', el del cliente
+   *  en los DOS lados: la Personalizada define los dos. */
+  idTarifaRegistrada: unknown;
+  /** Fecha de la operación, 'YYYY-MM-DD'. */
+  fecha: string;
+}
+
+export type MotivoReferencia = 'registrada' | 'porFecha' | 'primera';
+
+export type ReferenciaResuelta =
+  | { estado: 'resuelta'; nivel: NivelMigrado; idTarifa: string; motivo: MotivoReferencia }
+  | { estado: 'sinVersion'; nivel: NivelMigrado; detalle: string };
+
+const FAMILIA_DE_LADO: Record<'general' | 'especial', Record<LadoTarifa, FamiliaTarifa>> = {
+  general: { cliente: 'GralCliente', chofer: 'GralChofer', proveedor: 'GralProveedor' },
+  especial: { cliente: 'EspCliente', chofer: 'EspChofer', proveedor: 'EspProveedor' },
+};
+
+/** La versión nueva de un lado de una operación (RD24). Nunca elige en silencio: si no hay
+ *  ninguna que corresponda, lo dice y decide H5. */
+export function resolverReferencia(mapeo: MapeoTarifas, pedido: PedidoReferencia): ReferenciaResuelta {
+  const { nivel, lado, cliente, fecha } = pedido;
+  const familia = nivel === 'personalizada' ? 'PersCliente' : FAMILIA_DE_LADO[nivel][lado];
+  const entidad = nivel === 'general' ? null : nivel === 'personalizada' ? cliente : pedido.entidad;
+  const deLaEntidad = (e: EntradaMapeoTarifa) => e.familia === familia && e.entidad === entidad;
+  const aplica = (e: EntradaMapeoTarifa) => deLaEntidad(e) && (e.alcance === null || e.alcance === cliente);
+  const resuelta = (e: EntradaMapeoTarifa, motivo: MotivoReferencia): ReferenciaResuelta =>
+    ({ estado: 'resuelta', nivel, idTarifa: mapeo.versionNueva(e, fecha), motivo });
+
+  const registrada = mapeo.entrada(pedido.idTarifaRegistrada);
+  if (registrada && aplica(registrada) && (registrada.hasta === null || fecha <= registrada.hasta)) {
+    const cargada = registrada.descartada ? mapeo.entrada(registrada.reemplazadaPor) : registrada;
+    if (cargada) return resuelta(cargada, 'registrada');
+  }
+
+  const candidatas = mapeo.entradas.filter(e => aplica(e) && !e.descartada);
+  if (candidatas.length === 0) {
+    // Una Especial de chofer o proveedor con alcance a otro cliente no se aplicaba: la app
+    // vieja usaba la General.
+    if (nivel === 'especial' && mapeo.entradas.some(deLaEntidad)) {
+      return resolverReferencia(mapeo, { ...pedido, nivel: 'general' });
+    }
+    return { estado: 'sinVersion', nivel, detalle: `no hay ninguna tarifa ${familia} de ${entidad ?? 'la General'}` };
+  }
+  // El linaje propio de ese cliente le gana al de alcance 'entidad', como en el motor.
+  const linajes = [candidatas.filter(e => e.alcance !== null), candidatas.filter(e => e.alcance === null)]
+    .map(l => l.sort((a, b) => a.desde.localeCompare(b.desde)))
+    .filter(l => l.length > 0);
+  for (const linaje of linajes) {
+    const vigente = linaje.find(e => e.desde <= fecha && (e.hasta === null || fecha < e.hasta));
+    if (vigente) return resuelta(vigente, 'porFecha');
+  }
+  const futuro = linajes.find(l => fecha < l[0].desde);
+  if (futuro) return resuelta(futuro[0], 'primera');
+  return { estado: 'sinVersion', nivel, detalle: `el linaje ${familia} de ${entidad} terminó antes del ${fecha}` };
+}

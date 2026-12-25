@@ -26,7 +26,7 @@ uso en todos los caminos de asignación y alta de operaciones.
   vencida de Legajos. Son tres mecanismos independientes. La **costura queda preparada** (ver
   "Servicio de resolución").
 - Migrar datos de la colección anterior (`noOperativo`). La colección `noDisponibilidades`
-  arrancó vacía; los datos viejos se resuelven en el plan de migración general.
+  arrancó vacía, y los datos viejos no se migran (ver "Datos de la colección anterior").
 - Tocar el flujo de alta de operaciones más allá de las guardas.
 
 **Un dato del uso real que motivó el diseño:** de las dos no disponibilidades vigentes en
@@ -139,9 +139,8 @@ sólo se justifica si alguna vez hace falta reportar el **desvío** respecto de 
 - Incluida en `LimpiezaDemoService.COLECCIONES_A_VACIAR`.
 
 **Colección anterior (`noOperativo`).** Ningún código la lee ni la escribe. Sus documentos
-siguen en Firestore y su mapeo en `firestore.rules` se conserva hasta que el plan de migración
-general decida qué hacer con ellos. Forma de esos documentos y qué haría falta para pasarlos al
-modelo actual: ver "Datos de la colección anterior".
+siguen en Firestore y su mapeo en `firestore.rules` se conserva hasta que se borre la
+colección, después del corte (runbook de la migración, 5.5). Por qué no se migran: ver "Datos de la colección anterior".
 
 ## Reglas de resolución y cascadas
 
@@ -528,7 +527,10 @@ number, desde: 'YYYY-MM-DD', hasta: 'YYYY-MM-DD' | null, motivo?: string, activa
 Sólo choferes, sin snapshot, sin `timestamp` ni `anulacion`, y con `activa: false` usado tanto
 para "se cargó por error" como para "ya terminó".
 
-Para pasarlos al modelo actual haría falta, por documento:
+**No se migran (decidido el 2026-12-25, RD22 del runbook de la migración).** Las que sigan vigentes
+el día del corte —hoy, 2 de las 23 con `activa: true` en producción— se cargan a mano con el
+formulario (runbook, 4.6). La lista que sigue es lo que habría hecho falta para migrarlas, y queda
+como registro de por qué no valía la pena:
 
 1. **Resolver `idChofer`.** Puede ser el id de Firestore del chofer o un id numérico del modelo
    anterior de Choferes; este último sólo se resuelve con el mapeo de la migración de choferes
@@ -565,7 +567,7 @@ Para pasarlos al modelo actual haría falta, por documento:
 - La deuda `restaurarOperacion` / snapshot del alta: es otro frente.
 - La unificación de `activo`, documentación vencida y no disponibilidad en un único concepto de
   disponibilidad. La costura queda preparada.
-- La migración de los datos de `noOperativo` (ver "Datos de la colección anterior").
+- La migración de los datos de `noOperativo`: no se hace (ver "Datos de la colección anterior").
 - El renombre de `choferesDisponibles` / `vehiculosDisponibles` de `ResolucionTarifaOpService`
   (deuda en la skill `modulo-tarifas`).
 
@@ -583,7 +585,7 @@ Para pasarlos al modelo actual haría falta, por documento:
 | `hasta` | Nunca obligatorio: `null` = sin fecha de fin prevista |
 | Cerrar | Pregunta la fecha de regreso y guarda `hasta = regreso − 1` |
 | Vigencia | Derivada, no guardada |
-| Migración de datos | Colección nueva vacía; `noOperativo` queda sin lectores, para el plan de migración general |
+| Migración de datos | Colección nueva vacía; `noOperativo` queda sin lectores y no se migra: las vigentes se cargan a mano (RD22 del runbook) |
 | Sujeto | No editable. Si está mal, se anula y se carga otra |
 | Dueño del vehículo | Snapshot en el sujeto; los listados lo leen de ahí, el selector en vivo |
 | Anulación | Lleva `Anulacion` con motivo, reutilizando la interfaz del proyecto |

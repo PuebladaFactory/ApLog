@@ -91,6 +91,10 @@ interface Legajo {
  * todo y recrea), no diff incremental: a esta escala es más simple y evita
  * alertas huérfanas de documentos que pasaron a 'enFecha' o se eliminaron.
  *
+ * Un legajo cuyo chofer tiene `activo === false` no genera vencimientos (RD25
+ * de la migración a Vantruck); el estado de su documentación se recalcula
+ * igual. Si el chofer no existe, los genera y lo deja en el log.
+ *
  * Nota de escala: si `legajos` + `vencimientos` combinados superan ~400-500
  * escrituras en una corrida, particionar en batches de 500 (mismo patrón
  * que `commitBatch` en DbFirestoreService). Hoy (59 legajos en demo) no aplica.
@@ -107,10 +111,12 @@ export const verificarVencimientosDocumentacion = onSchedule(
     const legajosRef = db.collection('Vantruck/datos/legajos');
     const vencimientosRef = db.collection('Vantruck/datos/vencimientos');
 
-    const [legajosSnap, vencimientosViejosSnap] = await Promise.all([
+    const [legajosSnap, vencimientosViejosSnap, choferesSnap] = await Promise.all([
       legajosRef.get(),
       vencimientosRef.get(),
+      db.collection('Vantruck/datos/choferes').select('activo').get(),
     ]);
+    const activoPorChofer = new Map(choferesSnap.docs.map((doc) => [doc.id, doc.get('activo') !== false]));
 
     const batchVencimientos = db.batch();
     vencimientosViejosSnap.docs.forEach((doc) => batchVencimientos.delete(doc.ref));
@@ -118,10 +124,18 @@ export const verificarVencimientosDocumentacion = onSchedule(
     const batchLegajos = db.batch();
     let legajosActualizados = 0;
     let vencimientosGenerados = 0;
+    let legajosDeInactivos = 0;
 
     legajosSnap.docs.forEach((doc) => {
       const legajo = doc.data() as Legajo;
       let cambio = false;
+
+      const choferActivo = activoPorChofer.get(legajo.idChofer);
+      if (choferActivo === undefined) {
+        logger.warn(`Legajo ${doc.id}: su chofer '${legajo.idChofer}' no existe; sus vencimientos se generan igual.`);
+      } else if (!choferActivo) {
+        legajosDeInactivos++;
+      }
 
       const documentacionActualizada = legajo.documentacion.map((d) => {
         if (d.fechaVto && msFecha(d.fechaVto) === null) {
@@ -134,7 +148,7 @@ export const verificarVencimientosDocumentacion = onSchedule(
         if (estadoRecalculado !== d.estado) {
           cambio = true;
         }
-        if (estadoRecalculado === 'vencido' || estadoRecalculado === 'porVencer') {
+        if (choferActivo !== false && (estadoRecalculado === 'vencido' || estadoRecalculado === 'porVencer')) {
           batchVencimientos.set(vencimientosRef.doc(), {
             idLegajo: doc.id,
             idChofer: legajo.idChofer,
@@ -161,7 +175,8 @@ export const verificarVencimientosDocumentacion = onSchedule(
 
     logger.info(
       `Verificación de vencimientos (hoy ${hoy}): ${legajosSnap.size} legajos revisados, ` +
-      `${legajosActualizados} actualizados, ${vencimientosGenerados} vencimientos vigentes` +
+      `${legajosActualizados} actualizados, ${vencimientosGenerados} vencimientos vigentes, ` +
+      `${legajosDeInactivos} legajos de choferes inactivos sin avisos` +
       (fechasInvalidas > 0 ? `, ${fechasInvalidas} fechas inválidas.` : '.'),
     );
   }

@@ -605,8 +605,8 @@ un invariante.)
   herramientas de desarrollo de demo. Hoy: `generacionesPrueba` (lotes del
   generador de operaciones). Ver la skill `herramientas-demo`.
 - `noOperativo` → 'operaciones': colección anterior de no disponibilidad, **en
-  desuso** (ningún código la lee ni la escribe). El mapeo queda hasta migrar sus
-  datos a `noDisponibilidades` (→ 'operaciones'); ver "Deuda abierta".
+  desuso** (ningún código la lee ni la escribe). Sus datos no se
+  migran (RD22 del runbook); el mapeo se saca al borrar la colección (runbook, 5.5).
 - `informesOp` → módulo propio 'informesOp' (frente Reportes): `dev`/`admin`
   todo; `user` leer + crear (el cierre de una operación crea el par de
   InformeOp); `demo` leer. Antes estaba en 'finanzas' y el cierre fallaba
@@ -1119,8 +1119,7 @@ Deuda técnica activa. Actualizar cuando se salda.
 - **Deuda menor del tablero de asignaciones** — el borrador del tablero se pierde con F5. Detalle: skill `modulo-operaciones`.
 - **operaciones-editor / Tarifas** — estilos SCSS de tarifa duplicados sin consolidar, y el patrón `@if` obligatorio para bindear tarifas nullable. Detalle: skill `modulo-operaciones`.
 - **Fix de altura del modal limitado a `tablero-op`** — el ajuste que estira `carga-asignacion` dentro del modal vive en `tablero-op.component.scss`: otro caller que abra ese modal tiene que replicarlo. Detalle: skill `modulo-operaciones`.
-- **Migración de `noOperativo`** — la colección anterior de no disponibilidad quedó sin lectores: 6 documentos en demo y 74 en producción (23 con `activa: true`, 8 sin `hasta`; los 74 con `idChofer` numérico que resuelve contra `choferes`, medido el 2026-12-21), con la forma y el trabajo de "Datos de la colección anterior" en `docs/disenos/no-disponibilidad.md`. **Va después de la migración de Choferes**: 3 de los 6 de demo tienen `idChofer` numéricos del modelo viejo que sólo resuelven con su mapeo; al revés, se pierden.
-- **Mapeo de `noOperativo` en `firestore.rules`** — se saca recién cuando termine esa migración.
+- **`noOperativo` no se migra** (RD22 del runbook de la migración, 2026-12-25) — la colección anterior de no disponibilidad quedó sin lectores: 6 documentos en demo y 74 en producción. Las que siguen vigentes el día del corte (hoy 2 de 23 con `activa: true`) se cargan a mano con el formulario (runbook, 4.6); el resto no viaja. Lo que queda es sacar su mapeo de `firestore.rules`, junto con el borrado de la colección (runbook, 5.5).
 - **`manager` sin lectura en lo que abre** (C1 del eje de sesión) — `manager` pasa `canMatch` en seis rutas (`clientes`, `choferes`, `op`, `proveedores`, `liquidacion`, `legajos`), pero `permitido()` no le da `leer` en ningún módulo salvo `legacySoloLectura`: los nueve listeners del arranque le devuelven `permission-denied` y ve la app vacía. La red de sesión inválida no actúa ahí a propósito (Auth y app de acuerdo = matriz, no sesión). Frente diferido de reglas y matriz. Detalle: skill `botones-y-permisos`.
 - **Un `signOut` que falla se deshace en el próximo F5** (C6 del eje de sesión) — `cerrarSesion` limpia la sesión de la app antes del `signOut`; si `signOut` lanza, Auth queda autenticado y la reconciliación del próximo arranque reconstruye la sesión. Aceptado: `signOut` es local y muy raro que falle. No se construyó una marca de "cierre pedido".
 - **Huecos conocidos en la cobertura del LOGOUT** — un cierre por la red de sesión inválida no escribe LOGOUT (no es un gesto y no hay token con el que escribirlo; el cierre por inactividad sí lo escribe), y el LOGOUT de `cerrarSesion` y el del cierre por inactividad se esperan como mucho 3 s antes de la recarga: sin conexión se pierden (antes, el logout quedaba colgado para siempre). Detalle: skill `subsistema-log`.

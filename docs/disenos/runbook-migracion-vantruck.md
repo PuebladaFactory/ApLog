@@ -136,12 +136,21 @@ A14 quedó resuelta (RD7).
   con aviso, la entrada de documentación vacía que la había bloqueado;
 - 1.4 hecho: H9 probó la subida real. 4.4: las categorías de documentación ya existen;
 - RD22, nueva: la no disponibilidad vigente se carga a mano. No hay H3. Cierra C18 y reescribe 4.6;
-- M11 en `herramientas/mediciones`, escrita y sin correr: qué precio usaron las 766 operaciones de
-  Personalizada de 4.7.
+- M11 en `herramientas/mediciones`, escrita y sin correr (corrida en R18): qué precio usaron las 766
+  operaciones de Personalizada de 4.7.
+
+**Pasada R18 (2026-12-25), las tarifas las carga H4:**
+- RD23, nueva: H4 carga las tarifas. Reemplaza la carga manual de RD15, de la que queda el punto de
+  control. 4.7 está reescrito y deja de ser 🟧;
+- RD24, nueva: cómo se elige la tarifa de cada operación en 4.8. Sale de M11, corrida ese día (4.7);
+- RD25, nueva: los choferes inactivos no generan avisos en Próximos Vencimientos (4.5);
+- H4 construida, sin correr;
+- 4.5: la función de vencimientos corrida a mano, y el paso agregado al corte;
+- 4.7: el orden de las categorías queda pendiente de una decisión de Nico.
 
 Hasta R7, ninguna pasada cambió la estructura, el orden de los pasos ni los irreversibles. R8
 agregó un paso, 1.1b, y R9 otro, 5.1b, sin mover los demás. R13 y R14 no agregaron ni movieron
-ninguno: H9 es un sub-paso de 4.5. R15, R16 y R17 tampoco: siguen siendo 51 pasos.
+ninguno: H9 es un sub-paso de 4.5. R15 a R18 tampoco: siguen siendo 51 pasos.
 
 ---
 
@@ -204,7 +213,7 @@ Marcas:
 | 4.4 | Catálogos (sin las categorías de documentación) | Nico, app nueva | sin medir | sí (UI) |
 | 4.5 | Legajos y sus archivos | `/migracion` (H9 y H2) | sin medir | resetear destino |
 | 4.6 | No disponibilidades vigentes, a mano (RD22) | Nico, app nueva | sin medir | sí (UI) |
-| 4.7 🟧 | Tarifas, por linaje, en orden cronológico | Nico, forms | sin medir | sólo reset |
+| 4.7 | Tarifas | `/migracion` (H4) | sin medir | reejecutar, hasta H5 |
 | 4.8 | Operaciones | `/migracion` 🟥 | sin medir | resetear destino |
 | 4.8b ➕🟥 | Tableros de asignaciones: uno por cada fecha con operaciones | sin herramienta | sin medir | resetear destino |
 | 4.9 | InformeOp reconstruidos | `/migracion` 🟥 | sin medir | resetear destino |
@@ -227,7 +236,7 @@ Marcas:
 spec más el 4.8b) y 7 en Fase 5: **51 en total**. Sin contar la Fase 0 ni el 1.1, que ya
 están hechos, quedan 43 por ejecutar. En la segunda pasada entró el 1.0 y salió el 2.5 (la
 operación ambigua pasó a la verificación V13 de 4.14). En R8 entró el 1.1b y en R9 el 5.1b.
-**Al 2026-12-25 (R17)** también están hechos 1.0 y 1.3 a 1.9: de esos 43 quedan 35, con 1.2 y 1.10
+**Al 2026-12-25 (R18)** también están hechos 1.0 y 1.3 a 1.9: de esos 43 quedan 35, con 1.2 y 1.10
 hechos en parte. Los pasos de la Fase 4 que ya corrieron sobre la copia (4.3 y 4.5) siguen contando
 como pendientes: se repiten en cada ensayo y en el corte.
 
@@ -235,7 +244,7 @@ como pendientes: se repiten en cada ensayo y en el corte.
 
 ## Decisiones del runbook (RD)
 
-Tomadas por Nico: RD1 a RD6 en R2, RD7 y RD8 en R3, RD9 y RD10 en R4, RD11 en R7, RD12 en R8, RD13 en R11 (sin excepciones desde R13), RD14 en R13, RD15 a RD20 en R14, RD21 en R16 y RD22 en R17.
+Tomadas por Nico: RD1 a RD6 en R2, RD7 y RD8 en R3, RD9 y RD10 en R4, RD11 en R7, RD12 en R8, RD13 en R11 (sin excepciones desde R13), RD14 en R13, RD15 a RD20 en R14, RD21 en R16, RD22 en R17 y RD23 a RD25 en R18.
 Cada una dice qué paso cambia.
 
 **Convención de nombres (R4):**
@@ -369,9 +378,9 @@ Cada una dice qué paso cambia.
     como `reversion.motivo` y `reversion.usuario` = `sistema:migracion-vantruck` en las
     revertidas de A15. Viaja con el documento, y eso es mejor que una entrada de log que se
     filtra por fecha y se pierde.
-  - **Los pasos manuales se hacen con `dev` (A16, cerrada en R13).** 4.4, 4.7 y 4.12 pasan por
+  - **Los pasos manuales se hacen con `dev` (A16, cerrada en R13).** 4.4, 4.6 y 4.12 pasan por
     los gestos de la app, y `LogRegistroService` excluye al rol `dev` (CLAUDE.md, Convenciones):
-    no dejan ninguna entrada. **Por qué `dev`:** registrar unas noventa versiones de tarifa y no
+    no dejan ninguna entrada. **Por qué `dev`:** registrar unas cargas de catálogo y no
     las 9.259 operaciones, las 2.158 liquidaciones ni los InformeOp sería arbitrario, que es el
     fundamento de esta misma regla. **El registro de cómo se migró es este runbook**, con la
     bitácora de la corrida. (Hasta R12 había una viñeta para el caso de hacerlos con `admin`,
@@ -393,32 +402,17 @@ Cada una dice qué paso cambia.
     vaciado de la corrida real deja de ser un trámite y pasa a ser compuerta (1.1b).
 
   Cambia 1.1b, 3.1 y la Fase 3. Cierra la decisión pendiente de R8.
-- **RD15 (R14) — Tarifas: carga manual una sola vez, y backups.** Cierra A17.
-  - Nico carga las tarifas **una sola vez**, con los formularios. Se restauran por import, que
-    conserva los ids, así que la correspondencia `idTarifa` viejo → versión nueva se arma una vez
-    y sigue valiendo.
-  - **Dos exports**, los dos desde `vantruck-logistics`:
-    - **a) Punto de control:** la base entera, justo antes de 4.8. Para los ensayos: vaciar
-      (1.1b), importarlo y correr desde 4.8. Siempre vaciar antes, porque el import no borra.
-    - **b) Carga manual:** sólo lo hecho a mano, con `--collection-ids`: `tarifas`,
-      `tarifasEspeciales`, `categoriasComprobante`, `configuracion` y
-      la colección de la correspondencia que crea H4. **Para el corte:** las entidades se migran
-      de nuevo desde la copia fresca, y este export se importa después de 4.3, sobre colecciones
-      vacías. Funciona porque las tarifas apuntan a ids de documento de clientes, choferes y
-      proveedores, que la migración conserva. Después se cargan a mano sólo las versiones creadas
-      en producción desde la carga; H4 las lista comparando los `idTarifa` de la copia fresca
-      contra la correspondencia.
-      Las categorías de documentación no van (R16): las crea H2 con id derivado, así que salen
-      iguales en cada pasada.
-  - **Durante la carga,** un export después de la General, otro después de las Especiales y
-    otro después de las Personalizadas: una versión mal cargada no se corrige en el medio de un
-    linaje (4.7, "Vuelta atrás").
-  - **No se carga nada** hasta que exista H1 y se resuelva la duda de las 766 operaciones de
-    Personalizada (4.7, "A verificar antes de cargar la Personalizada").
-  - **H4 ya no carga:** arma la planilla, genera la correspondencia y compara lo cargado contra
-    las tarifas viejas, valor por valor.
+- **RD15 (R14; reemplazada en parte por RD23) — Tarifas y puntos de control.** Cierra A17.
+  - ~~Nico carga las tarifas una sola vez, con los formularios, y se restauran por import.~~
+    **Reemplazado por RD23 (R18):** las carga H4 en cada pasada. Con eso desaparecen el export **b** de
+    carga manual y los exports entre familias.
+  - **Lo que sigue: el punto de control.** La base entera, exportada desde `vantruck-logistics` después
+    de 4.7 y antes de 4.8. Para los ensayos: vaciar (1.1b), importarlo y correr desde 4.8. Siempre
+    vaciar antes, porque el import no borra.
+  - Lo que se carga a mano (4.4 y 4.6) viaja en el punto de control durante los ensayos. En el corte se
+    carga de nuevo: son pocas cosas.
 
-  Cambia 4.4, 4.7, 4.8 (punto 6), la Fase 3 y "Herramientas por construir".
+  Cambia 4.4, 4.7, 4.8, la Fase 3 y "Herramientas por construir".
 - **RD16 (R14) — Los choferes borrados se recrean como inactivos.** Cierra A4 y A19.
   - **6 `idChofer` no existen en `choferes`** (M10-A). Suman 131 operaciones de las 9.259 (130
     de las 9.222 migradas, 28 de ellas vivas), 58 `resumenLiq` de chofer (de 4 entidades) y 15
@@ -499,6 +493,35 @@ Cada una dice qué paso cambia.
   - `noOperativo` queda en el destino, sin lectores, hasta 5.5.
 
   Cambia 4.6 y "Herramientas por construir".
+- **RD23 (R18) — Las tarifas las carga H4.** Reemplaza la carga manual de RD15. Decisión de Nico,
+  2026-12-25.
+  - **Por qué:** sólo las Personalizadas son 428 categorías con dos precios cada una.
+  - En el corte H4 se vuelve a correr sobre la copia fresca y toma lo que producción haya cambiado.
+    No queda ninguna versión para cargar a mano.
+
+  Cambia RD15, 4.4, 4.7 y "Herramientas por construir".
+- **RD24 (R18) — Qué tarifa se le pone a cada operación.** Sale de M11 (4.7). Decisión de Nico,
+  2026-12-25.
+  - **El nivel** sale del `tarifaTipo` de la operación. En una especial, el lado cuya entidad no es
+    especial usa la General, como en la app vieja.
+  - **La versión** es la registrada, si es de ese nivel y de esa entidad y la fecha de la operación no
+    es posterior a su reemplazo. Las cargadas antes del inicio de su registrada la conservan: son cargas
+    tardías (M6).
+  - **Si no,** la que regía en la fecha, dentro del linaje de ese nivel y esa entidad. Si la fecha es
+    anterior a la primera versión, la primera.
+  - Si la registrada se descartó por reemplazarse el mismo día, vale la que la reemplazó.
+  - Está escrita y probada en `resolverReferencia` (`mapeo-tarifas.util.ts`). La usa H5.
+  - **Tres operaciones con la fecha justa del reemplazo** conservan la registrada, porque su fecha no es
+    posterior. En M11 su precio coincide sólo con la versión nueva. Son 3 y es clasificación (RD3).
+
+  Cambia 4.8 (punto 6 y verificación) y 5.6.
+- **RD25 (R18) — Los choferes inactivos no generan avisos de vencimiento.** Decisión de Nico,
+  2026-12-25.
+  - `verificarVencimientosDocumentacion` saltea los avisos de un legajo cuyo chofer tiene
+    `activo === false`. El estado de su documentación se sigue recalculando.
+  - Un legajo cuyo chofer no existe genera avisos igual, y queda en el log de la función.
+
+  Cambia 4.5.
 
 ---
 
@@ -516,7 +539,7 @@ pasaron a llamarse HU1 a HU3 ("Contradicciones y huecos").
 | H0 | Base común: guardas (proyecto y rol), el mapeo de ids legados (RD10) y el modo simular / ejecutar. Sin foto de origen: la reemplazan los puntos de control (RD15) | todos | — | **Construida en R14 y corrida el 2026-12-25 sobre la copia completa** (resultado en 4.3, sub-paso 0; `servicios/migracion-vantruck/`): la guarda (`vantruck-logistics` simula y ejecuta, `demoapplog` sólo simula, `pf-logistics` nunca, sólo `dev`), la validación del plan, el ejecutor común (lotes de 500, renueva la sesión por lote, sin `registroLog`), la bitácora en `_backup_bitacora` y el mapeo en `_backup_mapeoIds`, con las marcas de descarte (RD10). No reusa `servicios/migracion/`, donde cada servicio trae su backup con nombre fijo y arma su propio mapeo |
 | H1 | Entidades, vehículos, vendedores y `tarifasHabilitadas`; recrea los 6 choferes borrados (RD16); un vehículo por elemento, con id derivado del chofer y la posición (RD17) | 4.3 | H0 | **Construida en R15 y corrida el 2026-12-25 sobre la copia** (resultado en 4.3; `h1-entidades.util.ts` y `h1-entidades.service.ts`, en `servicios/migracion-vantruck/`). No reejecutable. No reusa los servicios viejos: `ChoferMigrationService`, `ClienteMigrationService` y `ProveedorMigrationService` se escribieron para demo: tienen nombres de backup fijos con fecha y cruzan entidades **por CUIT**, que no es único: **2 valores repetidos entre 4 choferes y 19 CUIT que son chofer y proveedor a la vez** (M2-7). El cruce real es por el id numérico viejo, que está en el propio documento (M-C1). Además, `ChoferMigrationService` crea los vehículos con id aleatorio y bajo el chofer aunque sea de proveedor (4.3, punto 4). La "Fecha de nacimiento de choferes" (4.3, punto 6) existe y probablemente no tenga nada que normalizar (M-C3) |
 | H2 | Legajos, con los de los 6 recreados (RD16) y las URL de Storage (RD20) | 4.5 | H1, H9 | **Construida en R16 y corrida el 2026-12-25 sobre la copia** (resultado en 4.5; `h2-legajos.util.ts` y `h2-legajos.service.ts`). No reejecutable. Crea las categorías de documentación que falten. No reusa `LegajoMigrationService`: asume `fechaVto` en milisegundos y en la copia son texto (M-C2), y deja afuera, sin frenar, lo que no cruza. El cruce es por `idChofer` numérico, no por CUIT |
-| H4 | Tarifas: la planilla de la General fusionada, las Especiales y las Personalizadas, la correspondencia `idTarifa` viejo → versión nueva y la comparación de lo cargado valor por valor. **No carga** (RD15) | 4.7 | H1 | No existe. `TarifaMigrationService.volcarHistorialGeneral` vuelca los tres lados de la General ordenados por fecha: sirve de insumo de la lista fusionada |
+| H4 | Tarifas: la General fundida, las Especiales y las Personalizadas, la correspondencia `idTarifa` viejo → versión nueva y su verificación valor por valor (RD23) | 4.7 | H1 | **Construida en R18, sin correr** (`h4-tarifas.util.ts`, `h4-verificacion.util.ts` y `h4-tarifas.service.ts`). Reejecutable hasta que corra H5. Deja `_backup_mapeoTarifas`, que se lee con `MapeoTarifasService`, y la regla RD24. No reusa `TarifaMigrationService` |
 | H5 | Operaciones, tableros, `registrosOpEventuales` (desde las operaciones, RD19) y el numerador `OPER` | 4.8, 4.8b | H1, H4, A12 | No existe. `OperacionMigrationService` sólo tiene limpiezas de demo. **El numerador `OPER` no existe en producción** (M2-8: sólo `LQCH`, `LQCL` y `LQPR`): H5 lo crea. **Las eventuales van acá y no en H4** porque su `idOperacion` se resuelve con el mapeo de operaciones. Hoy las migra `TarifaMigrationService`, que necesita la corrección del parseo de `fecha` (D7 del frente Lazy loading + fechas) y depende de los backups de demo con fecha fija |
 | H6 | InformeOp e `informesLiq`, en una sola herramienta, con el tramo y el `periodoClave` de RD18 | 4.9, 4.10 | H5, el Excel del usuario | No existe. Una sola herramienta resuelve C9: los ids de los dos lados salen de la misma pasada |
 | H7 | Apertura de saldos | 4.13 | H6, A2 | No existe |
@@ -973,11 +996,11 @@ de vehículos (C11). Si hace falta hacer algo, es sobre esa única operación en
 después de migrar: V13 de 4.14.
 
 **Con RD3, 2.2 y 2.4 dejan de ser imprescindibles en producción:** los linajes históricos se
-pueden acomodar en la herramienta de 4.7. **Desde R6, además, 4.7 los resuelve solo:** las dos
+pueden acomodar en la herramienta de 4.7 (H4). **Desde R6, además, 4.7 los resuelve solo:** las dos
 vigentes duplicadas de 2.2 son una de las 4 colisiones reales, y se carga la posterior por
 `idTarifa` y se descarta la anterior; la inversión de 2.4 es un desorden de `fecha`, y la carga
 se ordena por `idTarifa`. Siguen en la lista porque la spec los pone, y porque
-corregirlos en el origen deja la planilla de 4.7 más simple.
+corregirlos en el origen deja menos avisos en H4.
 
 - **Ejecuta:** Nico, en la app vieja.
 - **Dura:** sin medir.
@@ -1042,9 +1065,9 @@ cuánto dura cada paso de verdad. Sin switch.
   primer vaciado.** Es sólo lectura sobre el modelo viejo, y su informe (bloqueos, choferes
   recreados, descartadas) es lo primero que hay que mirar. **Hecho el 2026-12-25 (R15):** 0 bloqueos
   (4.3, sub-paso 0). Después de cada import se corre de nuevo, antes de H1.
-- **Puntos de control (RD15).** Una vez cargadas las tarifas (4.7), el ensayo no vuelve a
-  empezar desde 4.2: se vacía (1.1b), se importa el export **a** de RD15 y se corre desde 4.8.
-  Siempre vaciar antes de importar.
+- **Punto de control (RD15).** Con las tarifas cargadas (4.7), se exporta la base entera. Desde ahí
+  el ensayo no vuelve a empezar desde 4.2: se vacía (1.1b), se importa ese export y se corre desde
+  4.8. Siempre vaciar antes de importar.
 
 ### 3.1 — La base de los ensayos sale de la copia, no de producción (R13)
 
@@ -1214,7 +1237,7 @@ puede.
   aleatorio, volver a correr el paso duplica los vehículos, y `op.vehiculo.id` (4.8) apunta a un
   id distinto en cada pasada. **Por qué importa:** los ids de clientes, choferes, proveedores,
   legajos y operaciones son los mismos en cada pasada, los del export, así que el mapeo de ids
-  legados (sub-paso 0), las planillas y las verificaciones por id armados en el ensayo valen
+  legados (sub-paso 0) y las verificaciones por id armados en el ensayo valen
   igual en el corte. Con el id derivado, los de los vehículos también.
 - **Dura:** sin medir.
 - **Vuelta atrás:** resetear el destino.
@@ -1337,8 +1360,8 @@ puede.
 - **Vuelta atrás:** sí, desde la UI.
 - **Verificación:** `configuracion/empresa` existe, y un Recibo de prueba la muestra (en el
   ensayo).
-- **Se hace una sola vez (RD15):** lo cargado acá entra en el export **b** de carga manual
-  (`categoriasComprobante` y `configuracion`), junto con las tarifas.
+- **En los ensayos** viaja en el punto de control (RD15). **En el corte se carga de nuevo:** ya no hay
+  un export de carga manual (RD23).
 - **Detalle:** `modulo-finanzas`, checklist, punto 2; `migracion-vantruck`, checklist de
   comprobantes externos, punto 4.1.
 
@@ -1376,9 +1399,11 @@ puede.
     segunda quedaría escondida.
   - **No reejecutable:** hay que vaciar (1.1b), importar `base-ensayos` (3.1) y correr H0, H1, H9 y
     H2.
-- **Los legajos de choferes inactivos generan vencimientos.** `verificarVencimientosDocumentacion` no
-  mira `visible` ni si el chofer está activo: los vencidos y por vencer de los 6 recreados van a
-  salir en Próximos Vencimientos y en la alerta del menú lateral, aunque el tablero no los muestre.
+- **Los legajos de choferes inactivos no generan vencimientos (RD25, R18).** Los 6 recreados quedan
+  afuera de Próximos Vencimientos y de la alerta del menú lateral. **Falta el deploy de la función en
+  el destino** (y en demo): hasta entonces los sigue avisando.
+- **En el corte, después de H2, forzar `verificarVencimientosDocumentacion` a mano** desde Cloud
+  Scheduler. Si no, Próximos Vencimientos queda vacía hasta las 3:00.
 - **Hasta que corra H2, la función falla todas las noches (3:00) en el destino.** Los legajos viejos
   no tienen `idCategoria` y Firestore rechaza `undefined`. Falla antes de escribir, así que no toca
   los datos (leído en el código, sin probar).
@@ -1396,8 +1421,9 @@ puede.
   - **H2, `'terminada'`,** con 139 escrituras en 1 lote. La primera simulación se había bloqueado por
     la entrada vacía, y Nico la borró a mano en la copia. En la próxima pasada desde `base-ensayos`
     vuelve a aparecer, y H2 la descarta sola.
-  - Nico verificó fechas, una imagen y un PDF desde Legajos. La corrida de
-    `verificarVencimientosDocumentacion` no está anotada.
+  - Nico verificó fechas, una imagen y un PDF desde Legajos.
+  - **`verificarVencimientosDocumentacion`, forzada por Nico desde Cloud Scheduler el 2026-12-25:** la
+    pantalla Próximos Vencimientos se llenó. Fue con la versión anterior a RD25.
 - **Verificación** (lo que dio la corrida, y lo que tiene que dar cada ensayo):
   - **124** legajos: 118 cruzan uno a uno con los 118 choferes, y 6 de los 8 huérfanos se enganchan a
     los choferes recreados (RD16);
@@ -1423,82 +1449,54 @@ puede.
   - Una es por la rotura de un vehículo: se carga sobre **el vehículo**, no sobre el chofer.
   - La otra no tiene motivo, y en la app nueva es obligatorio.
 - **Pendiente, preguntarle a Vantruck:** el motivo de la segunda, y si las dos siguen vigentes.
-- **No van en el export b de RD15:** cuáles se cargan depende del día, así que en el corte se cargan de
-  nuevo.
+- **En el corte se cargan de nuevo:** cuáles son depende del día.
 - **`noOperativo` queda en el destino, sin lectores, hasta 5.5.**
 - **Dura:** sin medir (son 2).
 - **Vuelta atrás:** sí, desde la UI.
 - **Verificación:** las vigentes de `noOperativo` ese día, una por una, contra la pantalla de no
   disponibilidad. De referencia (M2-5): 74 documentos, 23 con `activa: true` y 51 sin.
-- **Detalle:** `docs/disenos/no-disponibilidad.md`; CLAUDE.md, "Deuda abierta", migración de
-  `noOperativo` (los dos, anteriores a RD22).
+- **Detalle:** `docs/disenos/no-disponibilidad.md`; CLAUDE.md, "Deuda abierta",
+  `noOperativo` no se migra.
 
-### 4.7 Tarifas 🟧 IRREVERSIBLE EN EL LUGAR
+### 4.7 Tarifas
 
-- **Qué:** cargar a mano, con los formularios, **una sola vez** (RD15), cada linaje en orden
-  cronológico real:
-  1. primero la General;
-  2. después las Especiales y las Personalizadas;
-  3. al final, las eventuales (`registrosOpEventuales`). **Desde R13 las escribe H5, en la pasada
-     de 4.8**, porque su `idOperacion` se resuelve con el mapeo de operaciones (RD10). El lugar en
-     la secuencia no cambia: van entre las tarifas y las operaciones. **Desde R14 (RD19) se
-     arman desde las operaciones:** una por operación eventual migrada y no abierta. Las 459
-     viejas sirven sólo para comparar valores: 12 apuntan a operaciones que no existen, y 3
-     `idOperacion` se repiten en 7 registros (M10-D).
+- **Qué:** H4 carga en `tarifas` y `tarifasEspeciales` las versiones de las 14 colecciones viejas, con
+  sus fechas, y deja la correspondencia en `_backup_mapeoTarifas` (RD23). Antes de R18 era una carga a
+  mano (RD15).
+  1. **La General:** un solo linaje que funde los tres lados (C7), con una versión por cada fecha en
+     que cambió alguno. El nombre de cada categoría sale de la General de chofer vigente (RD9).
+  2. **Las Especiales:** un linaje por entidad y alcance. `idCliente === 0` → `{tipo:'entidad'}`;
+     distinto de 0 → `{tipo:'entidadCliente', idCliente}`.
+  3. **Las Personalizadas:** un linaje por cliente (M11, abajo).
+  4. **Las eventuales no van acá:** `registrosOpEventuales` lo escribe H5 en la pasada de 4.8, desde
+     las operaciones (RD19).
+- **Depende de:** 4.3 (el mapeo de ids legados y los nombres de las entidades). **Lo necesita:** 4.8.
+- **Ejecuta:** `/migracion`, con H4 (construida en R18, sin correr).
+- **Reejecutable** mientras no se haya corrido H5: sólo lee las colecciones viejas, y los ids son
+  derivados (`mig_tarifa_General_<fecha>` y `mig_tarifa_<familia>_<idTarifa>`). Lo que sobra de una
+  corrida anterior se elimina.
+- **Bloquea si** hay tarifas cargadas desde la app o alguna operación ya migrada. **Mientras no se haya
+  hecho 4.7, no cargar ni editar tarifas en el destino.**
+- **Dura:** sin medir.
+- **Volumen esperado** (M2-2, sobre la copia del 2026-12-21):
 
-  **Carga y backups (RD15).** No se carga nada hasta que exista H1 y se resuelva la duda de las
-  766 operaciones de Personalizada ("A verificar antes de cargar la Personalizada", abajo).
-  Durante la carga: un export después de la General, otro después de las Especiales y otro
-  después de las Personalizadas. Al terminar, el export **b** de carga manual, que es el que
-  se importa en el corte después de 4.3; después se cargan a mano sólo las versiones que
-  producción creó desde la carga (las lista H4).
+  | Familia | Versiones viejas | Entidades | Se cargan |
+  |---|---:|---:|---|
+  | General | 25: 9 de chofer, 10 de cliente y 6 de proveedor | 1 | hasta 24, una por fecha distinta |
+  | Especial de cliente | 21 | 5 | 21 |
+  | Especial de chofer | 13 | 6 | 13 |
+  | Especial de proveedor | 5 | 3 | 3 |
+  | Personalizada de cliente | 26 | 7 | 25 |
 
-  El `vigenciaDesde` se deriva (abajo). Las Especiales viejas se traducen a `AlcanceTarifa`:
-  `idCliente === 0` → `{tipo:'entidad'}`; distinto de 0 → `{tipo:'entidadCliente', idCliente}`.
-- **Depende de:**
-  - 4.3, por el `idCliente` de las Especiales de alcance `entidadCliente` (resuelto con el
-    mapeo de ids legados de su sub-paso 0, RD10), y porque las
-    Especiales de chofer y proveedor necesitan las categorías de vehículo ya normalizadas;
-  - y la General antes que cualquier Especial: **una Especial nueva copia las categorías de la
-    General que rige en su `vigenciaDesde`**.
-
-  **Lo necesita:** 4.8.
-- **Ejecuta:** Nico, con los forms (`tarifas.editar`), sobre la planilla que arma H4. H4 no
-  carga: arma la planilla, genera la correspondencia `idTarifa` viejo → versión nueva y compara
-  lo cargado contra las tarifas viejas, valor por valor (RD15). Las eventuales, con H5, desde
-  las operaciones (RD19). `TarifaMigrationService`, que las migraba desde `tarifasEventuales`,
-  ya no es el camino; si se reusa su parseo, antes hay que corregir `fecha` (D7 del frente Lazy
-  loading + fechas): las **459** de `tarifasEventuales` son `YYYY-MM-DD` (M2-1), y el código
-  actual las corre un día.
-- **Dura:** sin medir. Volumen (M2-2, por familia):
-
-  | Familia | Versiones | Entidades |
-  |---|---:|---:|
-  | General | 25 eventos: 9 de chofer, 10 de cliente y 6 de proveedor. Se funden en un linaje y **se reducen** a una versión por fecha distinta; cuántas, lo da la lista fusionada (C7) | 1 |
-  | Especial de cliente | 21 | 5 |
-  | Especial de chofer | 13 | 6 |
-  | Especial de proveedor | 5 | 3 |
-  | Personalizada de cliente | 26 | 7 |
-
-  Las 65 versiones de Especiales y Personalizadas, más las de la General fusionada (C7), antes
-  de acomodar las del mismo día (C8). A eso se suman las eventuales, que salen de las
-  operaciones (RD19): el número lo da H5.
-- **Nota — los linajes históricos son clasificación, no cálculo (RD3).** Para las operaciones
-  históricas, `RefTarifaAplicada` no es fuente de cálculo:
-  - los valores viajan congelados desde la operación vieja;
-  - nada los recalcula, porque `recalcularPorVigencia` excluye las liquidadas;
-  - la referencia sostiene el **nivel** de tarifa, que es lo que agrupan los reportes, y el
-    nivel sale del `tarifaTipo` de la operación vieja.
-
-  **La fidelidad exigible es la de la tarifa vigente,** que es la que va a tarifar las
-  operaciones nuevas: sus valores y su `vigenciaDesde` tienen que ser los reales. Los linajes
-  históricos se pueden acomodar para cumplir la guarda de fecha: descartar una versión del mismo
-  día no cambia ningún valor de ninguna operación. Esto baja mucho el riesgo
-  del 🟧: un error en un linaje histórico no invalida la pasada si la vigente queda bien.
+  Son 37 Especiales, 25 Personalizadas y 4 descartadas en total. En la Especial de chofer hay al menos
+  un linaje que sólo tiene historial: entra dado de baja.
+- **Los linajes históricos son clasificación, no cálculo (RD3).** Los valores de las operaciones
+  históricas viajan congelados. **La fidelidad exigible es la de la tarifa vigente.** Aun así, H4
+  carga y verifica los valores de todas las versiones.
 - **Dos ajustes distintos, que no hay que mezclar:**
   - **La fusión de la General (C7):** los tres linajes viejos se vuelven uno. Donde los aumentos
-    fueron simultáneos, la fusión absorbe la colisión. Que la guarda se cumpla en **todas** las
-    fechas lo confirma la lista fusionada (sub-paso de abajo), no se da por supuesto.
+    fueron simultáneos, la fusión absorbe la colisión. Cada
+    fecha distinta es una versión, así que la guarda de un día se cumple sola.
   - **Las colisiones dentro de una misma familia y entidad (C8).** Con `vigenciaDesde` derivado
     de `idTarifa` quedan **4 reales**; las otras 4 que se veían leyendo `fecha` eran un artefacto
     (punto siguiente). **Regla: se carga la última por `idTarifa` y se descarta la anterior; no
@@ -1519,12 +1517,31 @@ puede.
     236 operaciones. La de la General de cliente cae dentro de la fusión (C7) y la absorbe
     igual: se descarta antes de fundir. Si en la copia del ensayo apareciera una operación que
     referencia una versión a descartar, se decide aparte.
-- **Vuelta atrás:** 🟧 **ninguna en el lugar.** La guarda de fecha es estricta (una versión nueva
-  rige desde el día siguiente a la cabeza). No existe cancelar una versión programada ni corregir
-  la cabeza (CLAUDE.md, "Deuda abierta", 0.7 y 0.8), y **una versión olvidada no se puede
-  insertar después en el medio**. Un error obliga a resetear el destino y rehacer desde 4.2, o
-  a restaurar el export intermedio de la carga (RD15) y seguir desde ahí.
-  Conviene preparar la planilla de cargas en el ensayo y seguirla al pie de la letra.
+- **Lo que decide H4, y conviene saber al leer su informe:**
+  - **Km adicional de la Personalizada.** La app vieja lo cobraba sólo con `adKmboolean` en `true`, y
+    nunca multiplicaba el precio por los km. Por eso van todas en modo "por categoría", y sólo las que
+    tenían `adKmboolean` llevan distancia y adicionales.
+  - **Acompañante de la Personalizada.** El modelo viejo no lo guardaba en la tarifa: usaba el de la
+    General de cada lado. H4 pone el del último día en que rigió la versión, y avisa si cambió en el
+    medio. **Desde el corte queda fijo en cada Personalizada:** un aumento de la General ya no lo mueve.
+    Con un chofer de proveedor, la app vieja usaba el acompañante de la General de proveedor; la
+    Personalizada guarda uno solo, el de chofer. H4 avisa si difieren.
+  - **Categoría en 0 en una Especial.** La app vieja cobraba 0: no caía a la General. Se migra en 0, y
+    el informe lista las vigentes que las tienen.
+  - **El límite exacto de un tramo de km no da igual.** Con 50 km de base y tramos de 10, la app vieja
+    cobraba un tramo de más a los 50, 60, 70 km justos. La nueva cierra el tramo ahí, y ya estaba
+    corregido a propósito antes de la migración. En los demás km da lo mismo.
+  - **Linaje sin vigente:** queda inactivo desde el día siguiente a la última operación que guardó
+    alguna de sus versiones.
+- **🟥 Pendiente, lo decide Nico: el orden de las categorías.** H4 conserva el viejo (de 1 a 7), porque
+  `vehiculos.categoria.catOrden` apunta a él y el tablero de asignaciones agrupa los vehículos por ese
+  número. Pero "Editar" una tarifa (`TarifaFormComponent`) renumera las categorías desde 0. **El primer
+  "Editar" de la General correría los vehículos una categoría en el tablero,** y el recálculo por
+  vigencia dejaría de encontrar la categoría de las operaciones anteriores. "Aumentar" conserva el
+  orden. Hay que resolverlo antes de 4.15; mientras tanto, en el destino no usar "Editar" sobre la
+  General.
+- **Vuelta atrás:** volver a correr H4, mientras no se haya corrido H5. Después, el punto de control de
+  4.8 (RD15). Un error en los datos viejos se corrige en la base vieja y se vuelve a correr.
 - **Derivación de `vigenciaDesde` (R6):** `vigenciaDesde` = **la fecha del instante de
   `idTarifa`, convertida a hora de Argentina.** `idTarifa` es una marca de tiempo en las 90
   versiones (M4-1: 77 en milisegundos; 13 de la Personalizada en milisegundos con 1 o 2 dígitos
@@ -1542,43 +1559,31 @@ puede.
 
   Y **cae la pregunta abierta A1** sobre el inicio de la versión más vieja de cada linaje: es el
   instante de su `idTarifa`, como el de cualquier otra.
+- **Resultado de M11 (corrida 2026-12-25): el puntero quedó viejo, el precio fue el vigente.** La duda
+  era si un cliente podía tener varias Personalizadas a la vez, porque 766 operaciones guardan una que
+  en su fecha ya estaba reemplazada (M5-1).
+  - De las 766, **20** no son comparables. De las otras **746**, **ninguna** coincide sólo con la
+    versión registrada. Con la que regía en la fecha coinciden **569** por lo cobrado y **685** por lo
+    pagado; con ninguna de las dos, **177** y **60**.
+  - **Ningún cliente tiene dos versiones en uso a la vez.** Va un linaje por cliente.
+  - De las **126** operaciones que guardan una General de cliente ya reemplazada, **125** son de un solo
+    cliente y de tipo personalizada: el puntero quedó en la General.
+  - **Límite de la medición:** el control sobre las operaciones cuya registrada sí regía coincide en el
+    70,7 % por lo cobrado y el 85,2 % por lo pagado, y se esperaba el 90 %. Eso deja sin explicar las
+    "con ninguna", probablemente por tarifas editadas en el lugar. No cambia el cero de "sólo con la
+    registrada".
+- **Verificación:** la hace H4 al terminar, releyendo la base y partiendo de cada documento viejo:
+  - cada precio, adicional de km, distancia y acompañante, en la versión nueva que dice el mapeo;
+  - los linajes, con las funciones de vigencia de la app: una sola cabeza, sin bifurcaciones, y cada
+    versión rige desde su inicio;
+  - **la vigente hoy es el documento vigente viejo;**
+  - una sola General activa y ningún documento de más.
 
-  **A verificar antes de cargar la Personalizada:** que "crear desplazaba a la vigente" valga
-  también para esa familia. 766 operaciones referencian una versión de Personalizada que,
-  ordenada por instante dentro de su cliente, ya estaba reemplazada en la `fecha` de la
-  operación (M5-1). Puede ser que un cliente tuviera varias Personalizadas vivas a la vez, y
-  entonces el linaje no es "una por cliente". No está medido cuál de las dos es. **Lo mide M11**
-  (`herramientas/mediciones`, `--solo m11-personalizadas`; escrita en R17, sin correr): qué precio
-  usaron, y si dos versiones de un cliente se usaron a la vez.
-- **Sub-paso, antes de cargar la General: la lista de versiones fusionadas (artefacto del
-  paso).**
-  1. Partir de los 25 documentos de versión de las tres familias viejas (9 de chofer, 10 de
-     cliente y 6 de proveedor; M2-2), volcados con `volcarHistorialGeneral`.
-  2. Descartar la anterior de la colisión de la General de cliente (C8). Derivar el
-     `vigenciaDesde` de cada uno (punto anterior) y agruparlos por fecha. Cada fecha distinta es
-     **una** versión fusionada, con `aCobrar`, `aPagar` y `aPagarProveedor` tomados de la
-     versión de cada lado que regía al final de ese día (la última por `idTarifa`).
-  3. Escribir la lista **ordenada por `idTarifa`**: fecha, qué lados cambian, de qué documento
-     viejo sale cada lado y su `idTarifa`. La lista es también el mapeo que usa 4.8: cada
-     `idTarifa` viejo de la General → las versiones fusionadas que lo contienen.
-  4. Revisarla contra la guarda de un día: cada fecha posterior a la anterior por un día como
-     mínimo. La que no cumpla se acomoda por RD3 y la lista dice cómo (se descarta la anterior).
-
-  La lista se guarda con la planilla de cargas: es lo que se carga, en ese orden, y lo que
-  compara la verificación. Cuántas versiones resultan de los 25 eventos no se sabe de antemano
-  (C7).
-- **Verificación:**
-  - antes de cargar, la consulta A5 de linajes (raíces, bifurcaciones, retrodatadas, intervalos
-    vacíos), que tiene que dar 0 de cada una;
-  - después, la General con exactamente las versiones y las fechas de la lista fusionada;
-  - por linaje, la cantidad de versiones igual a la planilla, y **la vigente hoy igual a
-    la vigente de `pf-logistics`, valor por valor** (la verificación que importa, por RD3);
-  - `registrosOpEventuales`: el número que da H5 (RD19), uno por operación eventual migrada y
-    no abierta, con la fecha igual a la de su operación. No es 459: hay 445 operaciones
-    eventuales migradas, abiertas incluidas (M10-D), y de los 459 viejos 12 no tienen operación;
-  - lo cargado, comparado por H4 contra las tarifas viejas, valor por valor (RD15).
-- **Detalle:** `migracion-vantruck`, "Checklist — migración de Tarifas a Vantruck", pasos 4 y 5,
-  y "Checklist — … vigencia de tarifas y recálculo", punto 1; `modulo-tarifas`.
+  A mano: leer los avisos. Dicen, por entidad, si tiene una Especial o una Personalizada vigente que no
+  se le va a aplicar por su nivel habilitado, o el nivel habilitado y ninguna tarifa vigente. Después,
+  mirar en Tarifas la General y un par de cada una.
+- **Detalle:** `h4-tarifas.util.ts`, `h4-verificacion.util.ts` y `mapeo-tarifas.util.ts`;
+  `migracion-vantruck`, "Checklist — migración de Tarifas a Vantruck"; `modulo-tarifas`.
 
 ### 4.8 Operaciones 🟥
 
@@ -1588,8 +1593,8 @@ puede.
 - **Depende de:** 4.3 (entidades, vehículos y el mapeo de ids legados de su sub-paso 0, para
   `chofer.idProveedor`, RD10) y 4.7 (tarifas: cada operación recibe `tarifaAplicada*`, RD4).
   **Lo necesitan:** 4.8b, 4.9, 4.10 y 4.11.
-- **Punto de control (RD15):** justo antes de 4.8, el export **a** de la base entera. Los ensayos
-  siguientes vacían (1.1b), lo importan y corren desde acá.
+- **Punto de control (RD15):** después de 4.7 y justo antes de 4.8, el export de la base entera. Los
+  ensayos siguientes vacían (1.1b), lo importan y corren desde acá.
 - **Ejecuta:** herramienta de `/migracion` (H5). El método está "por diseñar"
   (checklist de Tarifas, paso 6); `OperacionMigrationService` sólo tiene limpiezas de demo. La
   colección vieja y la nueva se llaman igual (`operaciones`): la herramienta lee las viejas y
@@ -1667,12 +1672,11 @@ puede.
   5. **`valoresNuevos`, `adExtra` y `datosTarifaEventual`**, sin `valores`, `tarifaTipo`,
      `datosTarifaPersonalizada` ni `adExtraConcepto`.
   6. **`tarifaAplicadaCliente` y `tarifaAplicadaChofer` en toda operación que no sea
-     eventual, nunca `null` (RD4).** **Salen del `idTarifa` que la operación registró**
-     (`chofer.idTarifa` y `cliente.idTarifa`), mapeado a la versión migrada en 4.7 con la
-     correspondencia `idTarifa` viejo → versión nueva que genera H4 y viaja en el export de
-     carga manual (RD15). Exacto,
-     sin derivación, y sin depender de que las fechas de los linajes hayan quedado bien. El
-     nivel sale del `tarifaTipo` de la operación vieja. Las eventuales llevan
+     eventual, nunca `null` (RD4).** **Salen de RD24:** el nivel, del `tarifaTipo` de la operación
+     vieja; la versión, del `idTarifa` que registró (`chofer.idTarifa` y `cliente.idTarifa`) si
+     todavía valía en su fecha, y si no, la que regía ese día. La correspondencia con las versiones
+     nuevas la deja H4 en `_backup_mapeoTarifas`. **Hasta R17 salían siempre del `idTarifa`
+     registrado;** M11 mostró que ese puntero podía estar desactualizado (4.7). Las eventuales llevan
      `datosTarifaEventual` y no necesitan referencia. La referencia es clasificación, no
      cálculo (RD3): los valores siguen siendo los congelados.
 
@@ -1682,7 +1686,7 @@ puede.
      - 6 del lado chofer apuntan a una versión de otra entidad: mirarlas en el ensayo;
      - **la General es de uno a varios:** un `idTarifa` viejo de un lado queda en todas las
        versiones fusionadas hasta el próximo cambio de ese lado. Se elige, entre las que lo
-       contienen (la lista de 4.7), la que rige en la `fecha` de la operación;
+       contienen (`idsNuevos` en el mapeo de H4), la que rige en la `fecha` de la operación;
      - sin id y eventuales: 98 del lado chofer y 237 del cliente. Los tres criterios de eventual
        (`tarifaTipo.eventual`, `tarifaEventual` con contenido y presencia en
        `tarifasEventuales`) coinciden, salvo en 4 del lado cliente que no están en
@@ -1737,13 +1741,13 @@ puede.
   - ninguna con `vehiculo.categoria.nombre` fuera de los 7 nombres normalizados, y cada
     `catOrden` igual al de la operación vieja (RD9);
   - **ninguna no eventual con `tarifaAplicadaCliente` o `tarifaAplicadaChofer` en `null`**;
-  - cada referencia resuelta por id apunta a la versión migrada de su `idTarifa` (en la
-    General, a una de las fusionadas que lo contienen), y cada una resuelta por fecha, a la
-    versión cuyo intervalo contiene la `fecha` de la operación. **No se exige el intervalo a
-    las resueltas por id:** medido con el `vigenciaDesde` de 4.7 (M5-1), en 268 referencias la
+  - cada referencia con motivo `registrada` apunta a la versión migrada de su `idTarifa` (en la
+    General, a una de las fusionadas que lo contienen), y cada una con motivo `porFecha`, a la
+    versión cuyo intervalo contiene la `fecha` de la operación (RD24). **No se exige el intervalo a
+    las registradas anteriores al inicio:** medido con el `vigenciaDesde` de 4.7 (M5-1), en 268 referencias la
     `fecha` de la operación es anterior al comienzo de la versión que usó (130 de chofer y 138
     de cliente) y en 901 del lado cliente es posterior a su reemplazo (766 de la Personalizada,
-    126 de la General). Se migra la que registraron.
+    126 de la General). Las 268 conservan la que registraron; las 901 pasan a la que regía.
     - **El desfasaje de carga explica una dirección (M6).** Entre la `fecha` de cada operación y
       el día en que se cargó:
 
@@ -1757,14 +1761,10 @@ puede.
 
       Una carga tardía puede usar una tarifa creada después de la fecha del viaje. Eso cubre la
       dirección de las **268** "antes del inicio".
-    - **Las 901 "después del reemplazo" van en la dirección opuesta y siguen sin explicación.**
-      La hipótesis viva es el puntero `idTarifa` del documento `Cliente`: si quedó desactualizado,
-      todas las operaciones de ese cliente apuntan a la versión vieja.
-      - **No cambia la regla de migración de las operaciones:** `tarifaAplicada*` sale del
-        `idTarifa` registrado.
-      - **Sí condiciona cómo se cargan las Personalizadas** (4.7), que ya venían encajando mal en
-        un linaje: 5 saltos nulos en su historial leídos por `fecha` (M2-2), y la advertencia "A
-        verificar antes de cargar la Personalizada" de 4.7, que es esta misma pregunta.
+    - **Las 901 "después del reemplazo", explicadas en R18 con M11 (4.7):** el puntero `idTarifa` de
+      la ficha del cliente quedó desactualizado, y el precio fue el vigente. M11 midió las 766 de la
+      Personalizada y las 126 de la General; las 9 restantes no se midieron. RD24 las lleva a la
+      versión que regía en su fecha.
     - **Consecuencia para 5.6:** las vivas que tengan una de esas referencias en un lado libre
       aparecen en el panel de desalineadas. Las cifras están en 5.6;
   - la simulación del Recálculo de resúmenes (4.11) da 0 operaciones con error;
@@ -2392,7 +2392,7 @@ Todas, en este orden. Cualquiera que falle detiene el switch.
   - `noOperativo`;
   - `resumenLiq` y `proforma`;
   - **las `_backup_*` (R14):** `_backup_mapeoIds` y `_backup_bitacora`, de H0 y del ejecutor
-    común, y las de cualquier otra herramienta.
+    común, `_backup_mapeoTarifas`, de H4, y las de cualquier otra herramienta.
 
   Con ellas se borran sus mapeos en `firestore.rules`, sus entradas en `LimpiezaDemoService` y
   el código de `/migracion` que las lee (`TarifaMigrationService`,
@@ -2435,13 +2435,14 @@ Todas, en este orden. Cualquiera que falle detiene el switch.
   dos conjuntos:
   - las **1.016 vivas** (4.8, "Condición conocida"): `prepararRecalculo` no las excluye, porque
     1.015 tienen un lado libre;
-  - las referencias resueltas por id que quedan fuera del intervalo de su versión (268 + 901,
-    4.8).
+  - las referencias que quedan fuera del intervalo de su versión: las 268 de carga tardía, que
+    conservan la registrada (4.8). Hasta R17 se sumaban las 901 posteriores al reemplazo.
 
   **Medido (M5, R7): 235 vivas** tienen una referencia fuera de intervalo en un lado libre, 229
   del lado cliente y 6 del chofer. Es una aproximación, porque se midió sobre los linajes viejos
-  y la General nueva los fusiona. Las liquidadas desalineadas, que son la mayor parte de las
-  1.169 referencias, no se recalculan, pero figuran en el mismo panel como excluidas.
+  y la General nueva los fusiona. **Con RD24 (R18) van a ser muchas menos:** 228 de esas 235 eran
+  Personalizadas posteriores a su reemplazo, y ahora quedan alineadas. El número nuevo lo da H5. Las
+  liquidadas desalineadas no se recalculan, pero figuran en el mismo panel como excluidas.
 
   **Es ruido cosmético, no un error.** Pero una lista así sin aviso previo se lee como que algo
   salió mal: avisarle a Vantruck antes del corte.
@@ -2518,10 +2519,8 @@ Ninguno está resuelto acá. Cada uno dice qué choca y qué paso afecta.
   ilustración armada con dos ejemplos. **El número real de eventos es 25** (M2-2: 9, 10 y 6
   documentos de versión por familia, desde 2025-01). La conclusión no cambia: la fusión reduce
   las versiones donde los aumentos fueron simultáneos. Lo que no se puede afirmar de antemano es
-  a cuántas versiones baja ni que **todas** caigan en días distintos de la anterior. Eso lo da la
-  lista de fechas fusionadas, que es un sub-paso de 4.7, con la guarda de un día revisada sobre
-  ella. `TarifaMigrationService.volcarHistorialGeneral` vuelca los tres lados ordenados por fecha
-  y es el insumo. Por RD3, los linajes históricos se pueden acomodar.
+  a cuántas versiones baja ni que **todas** caigan en días distintos de la anterior. **Resuelta en
+  R18:** la fusión la hace H4 (4.7), con una versión por fecha, y su informe lista cada una.
 
 - **C8 — La guarda de fecha estricta contra las versiones del mismo día, dentro de una familia.
   Se acomoda por RD3.** Esto es distinto de la fusión de la General (C7). Una versión nueva rige
@@ -2537,8 +2536,7 @@ Ninguno está resuelto acá. Cada uno dice qué choca y qué paso afecta.
   otras de la Personalizada eran el artefacto de la `fecha` de reemplazo. En las 4 se carga la
   posterior por `idTarifa` y se descarta la anterior, sin correr fechas, y ninguna operación
   referencia una descartada (4.7, M5-2). No cambia ningún valor de ninguna operación, porque los
-  valores viajan congelados, y la `tarifaAplicada*` sale del `idTarifa` de cada operación
-  (4.8).
+  valores viajan congelados, y la `tarifaAplicada*` sale de RD24 (4.8).
 
 - **C9 — InformeOp antes que liquidaciones, pero se referencian mutuamente.** La secuencia pone
   los InformeOp (4.9) antes que `informesLiq` (4.10). Un InformeOp liquidado lleva `idInfLiq`, y
@@ -2855,12 +2853,11 @@ No se decide acá. Cada uno dice qué paso bloquea.
     Todo está en 4.10, "Los 6 revertidos de A15". Las 6 son excepciones propias de "cada
     documento cierra" (4.10), y V5 verificó el estado contra el código (4.10).
 - ~~**A16 — Con qué rol se hacen los pasos manuales de la migración (R12).**~~ **Ya no está
-  abierta (R13): con `dev`.** 4.4, 4.7 y 4.12 no dejan entrada en `registroLog`, y RD13 queda sin
+  abierta (R13): con `dev`.** 4.4, 4.6 y 4.12 no dejan entrada en `registroLog`, y RD13 queda sin
   excepciones: la migración no deja rastro en el registro. El registro de cómo se migró es este
   runbook.
-- ~~**A17 — Cómo se cargan las tarifas de 4.7 (R13).**~~ **Ya no está abierta (R14): RD15.** Nico
-  las carga una sola vez con los formularios, se restauran por import, y H4 arma la planilla, la
-  correspondencia `idTarifa` viejo → versión nueva y la comparación valor por valor.
+- ~~**A17 — Cómo se cargan las tarifas de 4.7 (R13).**~~ **Ya no está abierta.** En R14 la
+  cerró RD15, con una carga manual; en R18 la reemplazó RD23: las carga H4.
 - ~~**A18 — Vehículos de choferes de proveedor: deduplicar o no (R13).**~~ **Ya no está abierta
   (R14): RD17.** No se deduplica: un documento por elemento, con id derivado del chofer y la
   posición.

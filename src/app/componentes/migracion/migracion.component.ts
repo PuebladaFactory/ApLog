@@ -5,6 +5,7 @@ import { HerramientaMigracion } from 'src/app/servicios/migracion-vantruck/herra
 import { HerramientaMapeoService } from 'src/app/servicios/migracion-vantruck/h0-mapeo.service';
 import { HerramientaEntidadesService } from 'src/app/servicios/migracion-vantruck/h1-entidades.service';
 import { HerramientaLegajosService } from 'src/app/servicios/migracion-vantruck/h2-legajos.service';
+import { HerramientaTarifasService } from 'src/app/servicios/migracion-vantruck/h4-tarifas.service';
 import { HerramientaArchivosService } from 'src/app/servicios/migracion-vantruck/h9-archivos.service';
 import { ChoferMigrationService } from 'src/app/servicios/migracion/chofer-migration.service';
 import { ProveedorMigrationService } from 'src/app/servicios/migracion/proveedor-migration.service';
@@ -33,6 +34,7 @@ export class MigracionComponent {
     inject(HerramientaEntidadesService),
     inject(HerramientaArchivosService),
     inject(HerramientaLegajosService),
+    inject(HerramientaTarifasService),
   ];
 
   estadoChoferes: string = '';
