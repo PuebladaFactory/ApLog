@@ -77,9 +77,11 @@ export class HerramientaLegajosService implements HerramientaMigracion {
     'Crea las categorías de documentación que falten de las 13 conocidas: no se cargan a mano. ' +
       'Elimina los legajos que no resuelven a ningún chofer; su original queda en base-ensayos y en ' +
       'la producción vieja.',
-    'Esperado sobre la copia del 2026-12-21 (no son guardas): 118 legajos más 6 de recreados, y 2 ' +
-      'eliminados. Medidas sobre los 126 legajos, así que pueden bajar si un eliminado tiene ' +
-      'documentación: 269 entradas en 59 legajos, 160 con fecha y 109 sin vencimiento, y 536 imágenes.',
+    'Descarta, con aviso, las entradas de documentación sin título, sin imágenes y sin fecha ' +
+      '(entradasVacias). Una sin título que tenga imágenes o fecha es un bloqueo.',
+    'Esperado sobre la copia del 2026-12-21 (no son guardas): 124 legajos, 6 de ellos de recreados, y ' +
+      '2 eliminados; 262 entradas en 58 legajos, 156 con vencimiento y 106 sin; 1 entrada vacía ' +
+      'descartada; 523 imágenes, todas en Storage; y 13 categorías creadas.',
     'No se puede repetir: hay que volver al punto anterior y correr H0, H1, H9 y H2. Los archivos ' +
       'de Storage quedan, así que H9 no los vuelve a copiar.',
   ];

@@ -305,7 +305,8 @@ Después del backup completo y de deployar este código en `pf-logistics`:
    Personalizada que, ordenada por instante dentro de su cliente, ya estaba reemplazada en la
    fecha de la operación. Puede ser que un cliente tenga varias Personalizadas vivas a la vez
    (y entonces "crear desplazaba a la vigente" no vale para esa familia), o que se siguiera
-   usando la vieja. No está medido cuál.
+   usando la vieja. No está medido cuál: lo mide M11 (`herramientas/mediciones`,
+   `--solo m11-personalizadas`), escrita y sin correr.
    **Las Especiales viejas llevan `idCliente` además del id de su entidad** (`idChofer`,
    `idCliente` o `idProveedor`; el campo está en las 14 vigentes). En `main`, `idCliente === 0`
    es "vale para cualquier cliente" y un valor distinto la restringe a ese cliente
@@ -510,7 +511,8 @@ choferes de demo, que ya tienen IDs de Firestore (ej. `0Uf2a9vefe875nscHT0t`).
   apuntan 131 operaciones, 58 `resumenLiq` y 15 `tarifasEventuales` (M10-A): se recrean como
   inactivos (`activo: false`, `visible: false`) desde el snapshot de su operación más reciente,
   con id `mig_chofer_<idChofer>`, y su legajo se engancha; los otros 2 legajos no se migran
-  (RD16 del runbook). `noOperativo.idChofer` resuelve igual: 0 sin resolver de 74. Los choferes
+  (RD16 del runbook). `noOperativo` no se migra: las que
+  siguen vigentes (hoy 2 de 74) se cargan a mano con el formulario (RD22; runbook, 4.6). Los choferes
   llevan además `idProveedor` numérico (los 118), que es lo que los ata a su proveedor.
 - **El CUIT no sirve de cruce:** no es único (2 valores repetidos entre 4 choferes, y 19 CUIT
   que son chofer y proveedor a la vez).
@@ -528,11 +530,13 @@ choferes de demo, que ya tienen IDs de Firestore (ej. `0Uf2a9vefe875nscHT0t`).
    su `vehiculo[]` en documentos de `vehiculos`, con dueño proveedor para los choferes de
    proveedor, uno por elemento e id derivado (ver arriba; runbook, 4.3). Recrea los 6
    choferes borrados con sus vehículos.
-4. **Lo hacen H9 y después H2** (runbook, 4.5; construidas y sin correr). H9
+4. **Lo hacen H9 y después H2** (runbook, 4.5; corridas el 2026-12-25 sobre la
+   copia, con el resultado ahí). H9
    (`HerramientaArchivosService`, reejecutable) copia los archivos de `imagenes[]` de
    `res.cloudinary.com` a Storage (RD20) y anota cada uno en `_backup_archivosLegajos`. H2
    (`HerramientaLegajosService`, no reejecutable) reescribe `legajos` con el chofer del mapeo del
-   paso 2 y las URL de esa tabla, y crea las categorías de documentación que falten. 6 de los 8
+   paso 2 y las URL de esa tabla, y crea las categorías de documentación que falten. Descarta, con aviso, una entrada sin
+   título, sin imágenes y sin fecha; sin título y con algún dato, bloquea. 6 de los 8
    huérfanos se enganchan a los choferes recreados, no visibles; los otros 2 se eliminan del
    destino. La vista previa ya reconoce las URL de Storage (`tipoArchivoDeUrl`).
 5. **Las operaciones abiertas dependen en vivo de estos choferes.** El cálculo de sus valores

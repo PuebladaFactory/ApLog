@@ -59,6 +59,16 @@ const CAMPOS_LEGAJO = ['idChofer', 'documentacion', 'visible', 'idLegajo', 'id',
 const CAMPOS_DOCUMENTO = ['titulo', 'fechaVto', 'sinVto', 'imagenes', 'estado'];
 const CAMPOS_IMAGEN = ['nombre', 'url'];
 
+const esVacio = (v: unknown): boolean => v === null || v === undefined || (typeof v === 'string' && v.trim() === '');
+
+/** Una entrada sin título, sin imágenes y sin fecha: no guarda nada. Con cualquiera de los tres
+ *  deja de serlo, y sin título no se puede asignar a una categoría. */
+function esEntradaVacia(data: Mapa): boolean {
+  const imagenes = data['imagenes'];
+  return esVacio(data['titulo']) && esVacio(data['fechaVto'])
+    && (imagenes === null || imagenes === undefined || (Array.isArray(imagenes) && imagenes.length === 0));
+}
+
 /** Las categorías a usar por nombre normalizado, y las que hay que crear. */
 function resolverCategorias(existentes: readonly DocLegado[], bloqueos: string[], avisos: string[]) {
   const porNombre = new Map<string, string>();
@@ -112,7 +122,7 @@ export function armarLegajos(fuentes: FuentesLegajos, mapeo: MapeoIds, hoy: stri
   const conteos: Record<string, number> = {
     legajos: 0, legajosDeRecreados: 0, legajosEliminados: 0, choferesSinLegajo: 0,
     legajosConDocumentacion: 0, legajosSinDocumentacion: 0,
-    entradas: 0, conVencimiento: 0, sinVencimiento: 0,
+    entradas: 0, entradasVacias: 0, conVencimiento: 0, sinVencimiento: 0,
     estado_enFecha: 0, estado_porVencer: 0, estado_vencido: 0, estado_sinVto: 0,
     imagenesDeStorage: 0, imagenesEnCloudinary: 0,
     categoriasCreadas: categorias.nuevas.length, categoriasExistentes: categorias.existentes,
@@ -195,6 +205,12 @@ export function armarLegajos(fuentes: FuentesLegajos, mapeo: MapeoIds, hoy: stri
     const lector = new LectorLegado(data, donde, avisos);
     lector.revisarCampos(CAMPOS_LEGAJO);
     const documentacion = lector.mapas('documentacion')
+      .filter(d => {
+        if (!esEntradaVacia(d.lector.data)) return true;
+        conteos['entradasVacias']++;
+        avisos.push(`${donde}: documentacion[${d.posicion}] no tiene título, imágenes ni fecha (${valorLegible(d.lector.data)}). Se descarta.`);
+        return false;
+      })
       .map(d => documento(d.lector, chofer.id, `${donde}: documentacion[${d.posicion}]`));
 
     // La app busca la documentación por categoría y toma la primera (tablero, Próximos

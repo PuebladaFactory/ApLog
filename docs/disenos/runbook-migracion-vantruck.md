@@ -131,9 +131,17 @@ A14 quedó resuelta (RD7).
 - 4.5 reescrito con H9 y H2, construidas y sin correr. El ejecutor común admite ahora un trabajo
   previo a los lotes, que es donde H9 copia los archivos.
 
+**Pasada R17 (2026-12-25), H9 y H2 corridas:**
+- 4.5: H9 y H2 corridas sobre la copia, `'terminada'` las dos (resultados en el paso). H2 descarta,
+  con aviso, la entrada de documentación vacía que la había bloqueado;
+- 1.4 hecho: H9 probó la subida real. 4.4: las categorías de documentación ya existen;
+- RD22, nueva: la no disponibilidad vigente se carga a mano. No hay H3. Cierra C18 y reescribe 4.6;
+- M11 en `herramientas/mediciones`, escrita y sin correr: qué precio usaron las 766 operaciones de
+  Personalizada de 4.7.
+
 Hasta R7, ninguna pasada cambió la estructura, el orden de los pasos ni los irreversibles. R8
 agregó un paso, 1.1b, y R9 otro, 5.1b, sin mover los demás. R13 y R14 no agregaron ni movieron
-ninguno: H9 es un sub-paso de 4.5. R15 y R16 tampoco: siguen siendo 51 pasos.
+ninguno: H9 es un sub-paso de 4.5. R15, R16 y R17 tampoco: siguen siendo 51 pasos.
 
 ---
 
@@ -178,7 +186,7 @@ Marcas:
 | 1.1b ➕ | Vaciar `Vantruck/datos` del destino antes de cada import (**compuerta**) | Nico, comando | sin medir | — (no hay qué conservar) |
 | 1.2 ➕ | Configuración de la app para el destino | código | sin medir | revertir el commit |
 | 1.3 | Cloud Functions (6) en `southamerica-east1` — **hecho** | deploy | sin medir | borrar funciones |
-| 1.4 | Bucket de Storage, CORS, `storage.rules` — **hecho; falta probar una subida** | Nico + deploy | sin medir | sí |
+| 1.4 | Bucket de Storage, CORS, `storage.rules` — **hecho** | Nico + deploy | sin medir | sí |
 | 1.5 | Índices de Firestore — **hecho** | deploy | sin medir | sí |
 | 1.6 | `auth:import` de los 5 usuarios — **hecho** | comando | sin medir | borrar usuarios |
 | 1.7 | Escribir los 5 `/users` con `role` — **hecho** | Nico, consola | sin medir | sí |
@@ -195,7 +203,7 @@ Marcas:
 | 4.3 | Entidades y vehículos | `/migracion` (H1) | sin medir | resetear destino |
 | 4.4 | Catálogos (sin las categorías de documentación) | Nico, app nueva | sin medir | sí (UI) |
 | 4.5 | Legajos y sus archivos | `/migracion` (H9 y H2) | sin medir | resetear destino |
-| 4.6 | `noOperativo` → `noDisponibilidades` | `/migracion` 🟥 | sin medir | resetear destino |
+| 4.6 | No disponibilidades vigentes, a mano (RD22) | Nico, app nueva | sin medir | sí (UI) |
 | 4.7 🟧 | Tarifas, por linaje, en orden cronológico | Nico, forms | sin medir | sólo reset |
 | 4.8 | Operaciones | `/migracion` 🟥 | sin medir | resetear destino |
 | 4.8b ➕🟥 | Tableros de asignaciones: uno por cada fecha con operaciones | sin herramienta | sin medir | resetear destino |
@@ -219,14 +227,15 @@ Marcas:
 spec más el 4.8b) y 7 en Fase 5: **51 en total**. Sin contar la Fase 0 ni el 1.1, que ya
 están hechos, quedan 43 por ejecutar. En la segunda pasada entró el 1.0 y salió el 2.5 (la
 operación ambigua pasó a la verificación V13 de 4.14). En R8 entró el 1.1b y en R9 el 5.1b.
-**Al 2026-12-25 (R16)** también están hechos 1.0, 1.3 y 1.5 a 1.9: de esos 43 quedan 36, con 1.2,
-1.4 y 1.10 hechos en parte.
+**Al 2026-12-25 (R17)** también están hechos 1.0 y 1.3 a 1.9: de esos 43 quedan 35, con 1.2 y 1.10
+hechos en parte. Los pasos de la Fase 4 que ya corrieron sobre la copia (4.3 y 4.5) siguen contando
+como pendientes: se repiten en cada ensayo y en el corte.
 
 ---
 
 ## Decisiones del runbook (RD)
 
-Tomadas por Nico: RD1 a RD6 en R2, RD7 y RD8 en R3, RD9 y RD10 en R4, RD11 en R7, RD12 en R8, RD13 en R11 (sin excepciones desde R13), RD14 en R13, RD15 a RD20 en R14 y RD21 en R16.
+Tomadas por Nico: RD1 a RD6 en R2, RD7 y RD8 en R3, RD9 y RD10 en R4, RD11 en R7, RD12 en R8, RD13 en R11 (sin excepciones desde R13), RD14 en R13, RD15 a RD20 en R14, RD21 en R16 y RD22 en R17.
 Cada una dice qué paso cambia.
 
 **Convención de nombres (R4):**
@@ -302,7 +311,7 @@ Cada una dice qué paso cambia.
   pasos resuelven un id numérico viejo contra el documento migrado. Si cada uno arma su propio
   mapeo, pueden divergir. Es derivable en una pasada, porque el documento viejo tiene las dos
   cosas: su id de Firestore y su campo numérico. Cambia 4.3 (sub-paso) y las dependencias de
-  4.5, 4.6, 4.7, 4.8 y 4.10.
+  4.5, 4.6, 4.7, 4.8 y 4.10 (4.6 ya no lo usa desde RD22: se carga a mano).
   - **Dónde vive (R14):** en la base misma, en `_backup_mapeoIds` (sólo `dev` lo lee y lo
     escribe: `esBackup` de `firestore.rules`), no en un archivo. Así viaja dentro del punto de
     control (RD15) y no puede quedar desfasado de la base sobre la que se armó.
@@ -458,7 +467,7 @@ Cada una dice qué paso cambia.
 
   Cambia 4.7 (eventuales y verificación) y H5.
 - **RD20 (R14) — Los archivos de los legajos pasan de Cloudinary a Storage.**
-  - Las 536 entradas de `imagenes[]` (59 legajos) están en `res.cloudinary.com` (M10-G), en una
+  - Las 536 entradas de `imagenes[]` (59 legajos; 523 en los que se migran) están en `res.cloudinary.com` (M10-G), en una
     cuenta que depende de puebladafactory.
   - **Herramienta nueva, H9,** antes de H2 y como sub-paso de 4.5 (no suma un paso): baja cada
     archivo y lo sube a `legajos/{idDocChofer}/{nombre derivado de la URL}`, saltea los que ya
@@ -480,6 +489,16 @@ Cada una dice qué paso cambia.
     listando `nivelesARevisar`, como referencia.
 
   Cambia 4.3.
+- **RD22 (R17) — La no disponibilidad vigente se carga a mano; no hay H3.** Cierra C18. Decisión de
+  Nico, 2026-12-25.
+  - Se cargan con el formulario de no disponibilidad, y sólo las activas que siguen vigentes el día de
+    la carga: sin `hasta`, o con un `hasta` que no pasó.
+  - **Hoy son 2 de las 23 activas.** Las otras 21 tienen el `hasta` vencido, la última de mayo de 2026:
+    el modelo viejo no las daba de baja solas.
+  - Las 51 inactivas no viajan: no distinguen "terminó" de "se cargó por error".
+  - `noOperativo` queda en el destino, sin lectores, hasta 5.5.
+
+  Cambia 4.6 y "Herramientas por construir".
 
 ---
 
@@ -489,26 +508,24 @@ Cada una dice qué paso cambia.
 Ninguna herramienta de la Fase 4 existe lista para usar. "Depende de" nombra otra herramienta, un
 paso o una pregunta abierta.
 
-**Nombres (R13):** H0 a H8 son estas herramientas. Los huecos que hasta R12 se llamaban H1 a H3
+**Nombres (R13):** H0 a H9 son estas herramientas. **H3 no existe** (RD22) y su número no se reusa. Los huecos que hasta R12 se llamaban H1 a H3
 pasaron a llamarse HU1 a HU3 ("Contradicciones y huecos").
 
 | # | Herramienta | Paso | Depende de | Lo que existe, y por qué no sirve |
 |---|---|---|---|---|
 | H0 | Base común: guardas (proyecto y rol), el mapeo de ids legados (RD10) y el modo simular / ejecutar. Sin foto de origen: la reemplazan los puntos de control (RD15) | todos | — | **Construida en R14 y corrida el 2026-12-25 sobre la copia completa** (resultado en 4.3, sub-paso 0; `servicios/migracion-vantruck/`): la guarda (`vantruck-logistics` simula y ejecuta, `demoapplog` sólo simula, `pf-logistics` nunca, sólo `dev`), la validación del plan, el ejecutor común (lotes de 500, renueva la sesión por lote, sin `registroLog`), la bitácora en `_backup_bitacora` y el mapeo en `_backup_mapeoIds`, con las marcas de descarte (RD10). No reusa `servicios/migracion/`, donde cada servicio trae su backup con nombre fijo y arma su propio mapeo |
 | H1 | Entidades, vehículos, vendedores y `tarifasHabilitadas`; recrea los 6 choferes borrados (RD16); un vehículo por elemento, con id derivado del chofer y la posición (RD17) | 4.3 | H0 | **Construida en R15 y corrida el 2026-12-25 sobre la copia** (resultado en 4.3; `h1-entidades.util.ts` y `h1-entidades.service.ts`, en `servicios/migracion-vantruck/`). No reejecutable. No reusa los servicios viejos: `ChoferMigrationService`, `ClienteMigrationService` y `ProveedorMigrationService` se escribieron para demo: tienen nombres de backup fijos con fecha y cruzan entidades **por CUIT**, que no es único: **2 valores repetidos entre 4 choferes y 19 CUIT que son chofer y proveedor a la vez** (M2-7). El cruce real es por el id numérico viejo, que está en el propio documento (M-C1). Además, `ChoferMigrationService` crea los vehículos con id aleatorio y bajo el chofer aunque sea de proveedor (4.3, punto 4). La "Fecha de nacimiento de choferes" (4.3, punto 6) existe y probablemente no tenga nada que normalizar (M-C3) |
-| H2 | Legajos, con los de los 6 recreados (RD16) y las URL de Storage (RD20) | 4.5 | H1, H9 | **Construida en R16, sin correr** (`h2-legajos.util.ts` y `h2-legajos.service.ts`). No reejecutable. Crea las categorías de documentación que falten. No reusa `LegajoMigrationService`: asume `fechaVto` en milisegundos y en la copia son texto (M-C2), y deja afuera, sin frenar, lo que no cruza. El cruce es por `idChofer` numérico, no por CUIT |
-| H3 | `noOperativo` → `noDisponibilidades` | 4.6 | H1, C18 | No existe |
+| H2 | Legajos, con los de los 6 recreados (RD16) y las URL de Storage (RD20) | 4.5 | H1, H9 | **Construida en R16 y corrida el 2026-12-25 sobre la copia** (resultado en 4.5; `h2-legajos.util.ts` y `h2-legajos.service.ts`). No reejecutable. Crea las categorías de documentación que falten. No reusa `LegajoMigrationService`: asume `fechaVto` en milisegundos y en la copia son texto (M-C2), y deja afuera, sin frenar, lo que no cruza. El cruce es por `idChofer` numérico, no por CUIT |
 | H4 | Tarifas: la planilla de la General fusionada, las Especiales y las Personalizadas, la correspondencia `idTarifa` viejo → versión nueva y la comparación de lo cargado valor por valor. **No carga** (RD15) | 4.7 | H1 | No existe. `TarifaMigrationService.volcarHistorialGeneral` vuelca los tres lados de la General ordenados por fecha: sirve de insumo de la lista fusionada |
 | H5 | Operaciones, tableros, `registrosOpEventuales` (desde las operaciones, RD19) y el numerador `OPER` | 4.8, 4.8b | H1, H4, A12 | No existe. `OperacionMigrationService` sólo tiene limpiezas de demo. **El numerador `OPER` no existe en producción** (M2-8: sólo `LQCH`, `LQCL` y `LQPR`): H5 lo crea. **Las eventuales van acá y no en H4** porque su `idOperacion` se resuelve con el mapeo de operaciones. Hoy las migra `TarifaMigrationService`, que necesita la corrección del parseo de `fecha` (D7 del frente Lazy loading + fechas) y depende de los backups de demo con fecha fija |
 | H6 | InformeOp e `informesLiq`, en una sola herramienta, con el tramo y el `periodoClave` de RD18 | 4.9, 4.10 | H5, el Excel del usuario | No existe. Una sola herramienta resuelve C9: los ids de los dos lados salen de la misma pasada |
 | H7 | Apertura de saldos | 4.13 | H6, A2 | No existe |
 | H8 | Verificador del modelo nuevo | 4.14 | crece con cada herramienta | No existe. `herramientas/mediciones` lee campos del modelo viejo y no sirve sobre el destino migrado (V1) |
-| H9 | Archivos de legajos: de Cloudinary a Storage (RD20) | 4.5, antes de H2 | H0, 1.4 | **Construida en R16, sin correr** (`h9-archivos.util.ts`, `h9-archivos.service.ts` y `archivos-migracion.service.ts`). Reejecutable: saltea lo que ya está en Storage |
+| H9 | Archivos de legajos: de Cloudinary a Storage (RD20) | 4.5, antes de H2 | H0, 1.4 | **Construida en R16 y corrida el 2026-12-25 sobre la copia** (resultado en 4.5; `h9-archivos.util.ts`, `h9-archivos.service.ts` y `archivos-migracion.service.ts`). Reejecutable: saltea lo que ya está en Storage |
 
 **Lo que ya sirve:** el Recálculo de resúmenes y el de comisiones (4.11), en cualquier proyecto
 (rol `dev` y el id del proyecto escrito). H0 ya corrió sobre la copia completa (2026-12-25, 4.3).
-H1 también corrió sobre la copia (2026-12-25, 4.3). H9 y H2 están construidas y todavía no
-corrieron.
+H1 también corrió sobre la copia (2026-12-25, 4.3), y después H9 y H2 (2026-12-25, 4.5).
 
 **Dónde se prueba cada una.** Demo no tiene datos del modelo viejo, y sus colecciones se llaman
 igual que las que se migran (`choferes`, `operaciones`…): correr ahí H1 a H6 no prueba nada y
@@ -797,20 +814,20 @@ runbook escribe sin él. El mail no se anota acá.
 
 - **Qué:** bucket creado (no alcanza con el nombre en la config), CORS para el dominio real y
   `storage.rules` desplegadas, con sus tres rutas: `legajos/`, `operaciones/` y `facturas/`.
-- **Depende de:** 1.1. **Lo necesitan:** 4.5 (H9 copia ahí los 536 archivos de los legajos,
+- **Depende de:** 1.1. **Lo necesitan:** 4.5 (H9 copia ahí los 523 archivos de los legajos,
   RD20) y 1.10 (la prueba de subida).
 - **Ejecuta:**
   - Nico crea el bucket y carga el CORS;
   - deploy: `firebase deploy --only storage --project <destino>`.
 - **Hecho (2026-12-23, R15):** bucket `vantruck-logistics.firebasestorage.app`, en
   `southamerica-east1`; CORS de GET y HEAD para los dominios `web.app` y `firebaseapp.com` del
-  proyecto y para `localhost:4200`; reglas desplegadas. **Falta:** la subida real (1.10) y sumar
-  el dominio propio al CORS, si lo hay.
+  proyecto y para `localhost:4200`; reglas desplegadas. **La subida real quedó probada con H9**
+  (2026-12-25, R17): 523 archivos, con las reglas y el claim reales. Si hay un dominio propio, hay que
+  sumarlo al CORS.
 - **Dura:** sin medir.
 - **Vuelta atrás:** borrar el bucket o redeployar las reglas.
-- **Verificación:** se comprueba en 1.10, porque las reglas de Storage exigen el claim y antes
-  de 1.8 no hay usuario que lo tenga. Hay que subir y bajar un archivo de legajo desde la app.
-  Anotar la región del bucket.
+- **Verificación: hecha (R17).** Las reglas de Storage exigen el claim, así que hacía falta 1.8: H9
+  subió los archivos con la sesión del `dev`, y Nico abrió una imagen y un PDF desde Legajos.
 - **Detalle:** `migracion-vantruck`, "Deuda abierta — verificar bucket de Storage…" (las tres
   piezas por separado) y `modulo-legajos`; `modulo-facturacion`, checklist de Facturación
   (`storage.rules` de `facturas/`).
@@ -920,7 +937,7 @@ runbook escribe sin él. El mail no se anota acá.
   `/migracion` corren en la app) y 4.15.
 - **Ejecuta:** un deploy y Nico.
 - **En parte (R15):** el `dev` entró con su contraseña desde `start:destino`. **Faltan:** el deploy
-  de Hosting, los otros 4 usuarios y el archivo de prueba.
+  de Hosting y los otros 4 usuarios. La subida y la bajada de archivos ya las probó H9 (1.4, R17).
 - **Dura:** sin medir.
 - **Vuelta atrás:** redeployar.
 - **Verificación:**
@@ -1070,6 +1087,8 @@ Ya están medidas. Ninguna aborta la migración, y cada una dice qué se hace cu
   la posterior y se descarta el renglón de la anterior, y cada descarte se anota acá con su
   `numeroInterno` (A15). La lista para Vantruck es el detalle de M8. La anterior de cada uno de
   los 6 pares entra como `'revertido'` (4.10, "Los 6 revertidos de A15", R10).
+- **1 entrada de documentación vacía** en un legajo: `titulo` null, sin imágenes y sin fecha. H2 la
+  descarta, con un aviso y el conteo `entradasVacias` (4.5, R17).
 - **6 operaciones del lado chofer que apuntan a una versión de tarifa de otra entidad** (M5-1;
   4.8, punto 6).
 
@@ -1159,7 +1178,7 @@ puede.
     nuevo;
   - `tarifasHabilitadas`, en la misma escritura (R15; antes era una segunda pasada);
   - las asignaciones de vendedores pasadas a `Cliente.comisionesVenta`.
-- **Depende de:** 4.2. **Lo necesitan:** 4.5, 4.6, 4.7, 4.8, 4.10 (el mapeo, RD10) y 4.12
+- **Depende de:** 4.2. **Lo necesitan:** 4.5, 4.7, 4.8, 4.10 (el mapeo, RD10), 4.6 (los choferes y vehículos, RD22) y 4.12
   (comprobantes con vehículo).
 - **Ejecuta:** `/migracion`, H1 (construida en R15, corrida en R16), con H0 terminada en la misma base.
   - **Escribe todo en una pasada:** cada documento, una vez y en su forma final. Son unos 370 a
@@ -1208,7 +1227,7 @@ puede.
      | Tipo | Campo legado | Lo consumen |
      |---|---|---|
      | cliente | `idCliente` | 4.3 (asignaciones de los 3 vendedores a `Cliente.comisionesVenta`, checklist de Vendedores, punto 2); 4.7 (Especiales de alcance `entidadCliente`, y la dueña de las Especiales de cliente y las Personalizadas); las eventuales (`tarifasEventuales.idCliente`); 4.8 (`op.cliente.idCliente`); 4.10 (`resumenLiq.entidad.id` de tipo cliente) |
-     | chofer | `idChofer` | 4.5 (`legajos.idChofer`); 4.6 (`noOperativo.idChofer`); 4.7 (Especiales de chofer); las eventuales (`idChofer`); 4.8 (`op.chofer.idChofer`); 4.10 (`entidad.id` de tipo chofer) |
+     | chofer | `idChofer` | 4.5 (`legajos.idChofer`); 4.7 (Especiales de chofer); las eventuales (`idChofer`); 4.8 (`op.chofer.idChofer`); 4.10 (`entidad.id` de tipo chofer) |
      | proveedor | `idProveedor` | 4.3 (`contratacion` de los choferes de proveedor, y el dueño de sus vehículos); 4.7 (Especiales de proveedor); las eventuales (`idProveedor`); 4.8 (`chofer.idProveedor` de la operación → `RefProveedor`); 4.10 (`entidad.id` de tipo proveedor) |
      | operación | `idOperacion` | 4.10 (`resumenLiq.operaciones[]`); las eventuales (`tarifasEventuales.idOperacion`) |
 
@@ -1313,7 +1332,7 @@ puede.
   (las categorías de comprobante).
 - **Ejecuta:** Nico, en la app nueva.
 - **Las categorías de documentación no se cargan acá (R16):** las crea H2 en 4.5, con id derivado
-  (`mig_categoria_<nombre normalizado>`).
+  (`mig_categoria_<nombre normalizado>`). Creadas el 2026-12-25, las 13.
 - **Dura:** sin medir.
 - **Vuelta atrás:** sí, desde la UI.
 - **Verificación:** `configuracion/empresa` existe, y un Recibo de prueba la muestra (en el
@@ -1329,10 +1348,10 @@ puede.
   forzar una corrida de `verificarVencimientosDocumentacion`.
 - **Depende de:** 4.3 (el mapeo de ids legados de su sub-paso 0, para `legajos.idChofer`,
   RD10, y los choferes ya migrados) y 1.4 (bucket, CORS y reglas). **Lo necesita:** 4.14.
-- **Ejecuta:** `/migracion`, con H9 y después H2 (construidas en R16, sin correr), y una corrida
+- **Ejecuta:** `/migracion`, con H9 y después H2 (construidas en R16, corridas en R17), y una corrida
   manual de la función. `LegajoMigrationService` no se usa (C15 y M-C2).
-- **Primero H9, los archivos (RD20).** Copia las imágenes de los legajos que se migran (hasta 536
-  entradas en 59 legajos, todas en `res.cloudinary.com`) a
+- **Primero H9, los archivos (RD20).** Copia las imágenes de los legajos que se migran (523,
+  todas en `res.cloudinary.com`) a
   `legajos/{idDocChofer}/{último segmento de la URL}`, y anota cada una en
   `_backup_archivosLegajos`, de donde H2 toma las URL.
   - **Reejecutable.** Lo que ya está en Storage se saltea. El vaciado no toca Storage, así que se
@@ -1347,6 +1366,8 @@ puede.
 - **Después H2, los legajos.** Reescribe cada uno en su mismo documento.
   - Crea las categorías de documentación que falten de las 13 conocidas. Un título que no cruza,
     ignorando mayúsculas, tildes y espacios, es un bloqueo.
+  - **Una entrada sin título, sin imágenes y sin fecha se descarta** (R17), con aviso y el conteo
+    `entradasVacias`. Sin título pero con imágenes o con fecha, sigue siendo un bloqueo.
   - Los de los choferes recreados quedan con `visible: false`.
   - **Los 2 que no resuelven a ningún chofer se eliminan del destino:** quedarían en el formato
     viejo dentro de la colección que lee la app nueva. Su original queda en `base-ensayos` y en
@@ -1369,33 +1390,48 @@ puede.
   (`shared/utils/tipo-archivo.util.ts`), que saca la extensión del path decodificado y sin query.
 - **Dura:** sin medir.
 - **Vuelta atrás:** resetear el destino.
-- **Verificación:**
-  - **118 + 6** legajos: 118 cruzan uno a uno con los 118 choferes, y 6 de los 8 huérfanos se
-    enganchan a los choferes recreados (RD16);
-  - los otros **2** huérfanos ya no están en `legajos` (H0 los lista y H2 los elimina);
-  - **67** sin documentación, y **59** con **269** entradas de documentación (M2-4);
-  - **160** entradas con `fechaVto`, y **109** sin vencimiento, todas con `sinVto` verdadero
-    (M2-1, M2-4). Estas cifras y las 536 imágenes son sobre los 126 legajos: bajan si alguno de los 2
-    eliminados tiene documentación;
+- **Resultado (R17), 2026-12-25 sobre la copia:**
+  - **H9, `'terminada'`:** 124 legajos y 2 afuera; 523 archivos (482 imágenes y 41 PDF), 105,9 MB y 0
+    errores del origen. Son las 536 de M10-G menos 13 de los legajos que no se migran.
+  - **H2, `'terminada'`,** con 139 escrituras en 1 lote. La primera simulación se había bloqueado por
+    la entrada vacía, y Nico la borró a mano en la copia. En la próxima pasada desde `base-ensayos`
+    vuelve a aparecer, y H2 la descarta sola.
+  - Nico verificó fechas, una imagen y un PDF desde Legajos. La corrida de
+    `verificarVencimientosDocumentacion` no está anotada.
+- **Verificación** (lo que dio la corrida, y lo que tiene que dar cada ensayo):
+  - **124** legajos: 118 cruzan uno a uno con los 118 choferes, y 6 de los 8 huérfanos se enganchan a
+    los choferes recreados (RD16);
+  - los otros **2** huérfanos ya no están en `legajos`: uno tenía 6 entradas y el otro ninguna;
+  - **262** entradas de documentación en **58** legajos, **156** con vencimiento y **106** sin. De las
+    269 en 59 de M2-4 faltan las 6 del eliminado y la vacía;
+  - `entradasVacias`: **1** desde `base-ensayos`;
+  - **523** imágenes en Storage y **0** en Cloudinary; **13** categorías creadas;
   - la colección `vencimientos` reconstruida después de la corrida.
 
   Al usuario hay que avisarle que "por vencer" pasa de 30 a 45 días.
 - **Detalle:** `migracion-vantruck`, "Deuda abierta — … Choferes/Vehículos/Legajos" y
   "Checklist — … Lazy loading + fechas", puntos 1, 4 y 5; `modulo-legajos`.
 
-### 4.6 `noOperativo` → `noDisponibilidades` 🟥
+### 4.6 No disponibilidades vigentes, a mano
 
-- **Qué:** traducir la no disponibilidad vieja (sólo choferes) a `noDisponibilidades`.
-- **Depende de:** 4.3 (choferes, y el mapeo de ids legados de su sub-paso 0 para
-  `noOperativo.idChofer`, RD10). **Lo necesita:** el tablero, desde el switch.
-- **Ejecuta:** herramienta de `/migracion` (no existe).
-- **Dura:** sin medir.
-- **Vuelta atrás:** resetear el destino.
-- **Verificación:** **74** documentos de origen; **23** con `activa: true`; **8** con `hasta`
-  nulo (de ellos, 2 activos); **0** `idChofer` sin resolver (M2-5). El número esperado depende
-  de si viajan los 74 o sólo los activos (C18).
-- **Detalle:** `docs/disenos/no-disponibilidad.md`, "Datos de la colección anterior"; CLAUDE.md,
-  "Deuda abierta", migración de `noOperativo`.
+- **Qué:** cargar en `noDisponibilidades`, con el formulario, las de `noOperativo` que están activas y
+  siguen vigentes el día de la carga: sin `hasta`, o con un `hasta` que no pasó (RD22).
+- **Depende de:** 4.3 (choferes y vehículos). **Lo necesita:** el tablero, desde el switch.
+- **Ejecuta:** Nico, en la app nueva. No hay herramienta.
+- **Las que hay hoy: 2 de las 23 activas.** En el corte hay que volver a mirar la lista: puede haber
+  nuevas, o haber terminado alguna de éstas.
+  - Una es por la rotura de un vehículo: se carga sobre **el vehículo**, no sobre el chofer.
+  - La otra no tiene motivo, y en la app nueva es obligatorio.
+- **Pendiente, preguntarle a Vantruck:** el motivo de la segunda, y si las dos siguen vigentes.
+- **No van en el export b de RD15:** cuáles se cargan depende del día, así que en el corte se cargan de
+  nuevo.
+- **`noOperativo` queda en el destino, sin lectores, hasta 5.5.**
+- **Dura:** sin medir (son 2).
+- **Vuelta atrás:** sí, desde la UI.
+- **Verificación:** las vigentes de `noOperativo` ese día, una por una, contra la pantalla de no
+  disponibilidad. De referencia (M2-5): 74 documentos, 23 con `activa: true` y 51 sin.
+- **Detalle:** `docs/disenos/no-disponibilidad.md`; CLAUDE.md, "Deuda abierta", migración de
+  `noOperativo` (los dos, anteriores a RD22).
 
 ### 4.7 Tarifas 🟧 IRREVERSIBLE EN EL LUGAR
 
@@ -1511,7 +1547,9 @@ puede.
   también para esa familia. 766 operaciones referencian una versión de Personalizada que,
   ordenada por instante dentro de su cliente, ya estaba reemplazada en la `fecha` de la
   operación (M5-1). Puede ser que un cliente tuviera varias Personalizadas vivas a la vez, y
-  entonces el linaje no es "una por cliente". No está medido cuál de las dos es.
+  entonces el linaje no es "una por cliente". No está medido cuál de las dos es. **Lo mide M11**
+  (`herramientas/mediciones`, `--solo m11-personalizadas`; escrita en R17, sin correr): qué precio
+  usaron, y si dos versiones de un cliente se usaron a la vez.
 - **Sub-paso, antes de cargar la General: la lista de versiones fusionadas (artefacto del
   paso).**
   1. Partir de los 25 documentos de versión de las tres familias viejas (9 de chofer, 10 de
@@ -2571,12 +2609,9 @@ Ninguno está resuelto acá. Cada uno dice qué choca y qué paso afecta.
   armar el mapa `idCliente viejo → id de documento` **antes** de que la migración de clientes lo
   descarte. Quedó como orden interno de 4.3.
 
-- **C18 — "2 vigentes" contra "23 activas" en `noOperativo`.** CLAUDE.md dice que en producción
-  había 2 vigentes al relevar, y que 3 de los 6 de demo tienen `idChofer` numéricos que sólo
-  resuelven con el mapeo. La medición da **74** documentos, **23** con `activa: true`, **8** con
-  `hasta` nulo (2 de ellos activos) y **0** `idChofer` sin resolver. "Vigente" (por fecha) y
-  "activa" (por bandera) no son lo mismo. Falta decidir si viajan los 74 (historia) o sólo los
-  vigentes, y con qué criterio de vigencia. Afecta 4.6.
+- ~~**C18 — "2 vigentes" contra "23 activas" en `noOperativo`.**~~ **Ya no está abierta (R17): RD22.**
+  "Vigente" (por fecha) y "activa" (por bandera) no son lo mismo: de los **74** documentos, **23**
+  tienen `activa: true`, y de ésas sólo 2 siguen vigentes. Se cargan esas 2 a mano (4.6).
 
 ### Huecos: pasos que ninguna checklist tenía
 

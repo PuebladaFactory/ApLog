@@ -35,12 +35,11 @@
 
 const { DATOS, miles, tabla, contar, porcentaje } = require('../lib/util');
 const { clasificarFecha } = require('../lib/fechas');
+const { MS_MIN, MS_MAX, msDeId, diaAR } = require('../lib/instantes');
 
 const CANDIDATAS = ['2025-11-19', '2026-01-01', '2026-04-01', '2026-06-01', '2026-10-01'];
 const MIN_MES = 10;
 const TOL = 0.01;
-const MS_MIN = Date.UTC(2023, 0, 1, 3); // 2023-01-01 00:00 AR
-const MS_MAX = Date.UTC(2028, 0, 1, 3); // 2028-01-01 00:00 AR (excluido)
 const ENTIDADES = ['choferes', 'clientes', 'proveedores', 'vendedores', 'legajos'];
 const FAM = ['GralChofer', 'GralCliente', 'GralProveedor', 'EspChofer', 'EspCliente', 'EspProveedor', 'PersCliente'];
 
@@ -62,19 +61,6 @@ const COLECCIONES = [
   ['noOperativo', 'idNoDisponibilidad', 'desde'],
 ].map(([nombre, idLegado, fechaNegocio]) => ({ nombre, idLegado, fechaNegocio }));
 
-const p2 = (n) => String(n).padStart(2, '0');
-function diaAR(ms) {
-  const f = new Date(ms - 3 * 3600 * 1000);
-  return `${f.getUTCFullYear()}-${p2(f.getUTCMonth() + 1)}-${p2(f.getUTCDate())}`;
-}
-/** ms de un id numérico (o texto numérico): tal cual, o los 13 primeros dígitos si tiene 14 a 16 (main concatena
- * Date.now() con un contador de 3 dígitos en la carga múltiple y la del tablero diario). */
-function msDeId(v) {
-  const t = typeof v === 'number' && Number.isInteger(v) ? String(v) : typeof v === 'string' && /^\d+$/.test(v) ? v : null;
-  if (!t) return null;
-  const n = Number(t.length >= 14 && t.length <= 16 ? t.slice(0, 13) : t);
-  return n >= MS_MIN && n < MS_MAX ? n : null;
-}
 function msDeFecha(v) {
   const { dia } = clasificarFecha(v);
   if (!dia) return null;

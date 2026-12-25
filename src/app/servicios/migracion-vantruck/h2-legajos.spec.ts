@@ -36,7 +36,7 @@ describe('H2 — legajos al modelo nuevo', () => {
     expect(p.conteos).toEqual({
       legajos: 3, legajosDeRecreados: 1, legajosEliminados: 1, choferesSinLegajo: 0,
       legajosConDocumentacion: 2, legajosSinDocumentacion: 1,
-      entradas: 3, conVencimiento: 2, sinVencimiento: 1,
+      entradas: 3, entradasVacias: 0, conVencimiento: 2, sinVencimiento: 1,
       estado_enFecha: 1, estado_porVencer: 0, estado_vencido: 1, estado_sinVto: 1,
       imagenesDeStorage: 4, imagenesEnCloudinary: 0, categoriasCreadas: 13, categoriasExistentes: 0,
     });
@@ -114,6 +114,51 @@ describe('H2 — legajos al modelo nuevo', () => {
         ['mig_categoria_titulo', ' TITULO'], ['mig_categoria_cedula', 'cédula'],
         ['mig_categoria_libreta_sanitaria', 'Libreta  sanitaria'],
       ]);
+    });
+  });
+
+  describe('la entrada vacía', () => {
+    const casos: [string, Doc][] = [
+      ['título null', { titulo: null, fechaVto: null, imagenes: [] }],
+      ['título ausente, sin los otros campos', {}],
+      ['título en blanco y fecha de texto vacío', { titulo: '  ', fechaVto: '', imagenes: null }],
+      ['sinVto falso: no es un dato', { titulo: null, fechaVto: null, sinVto: false, imagenes: [] }],
+    ];
+    for (const [caso, vacia] of casos) {
+      it(`se descarta con aviso y conteo: ${caso}`, async () => {
+        const { b, p, doc } = await plan(x => { x['legajos']['l2'] = legajo(2002, [vacia, documentacion('DNI', null)]); });
+        expect(p.bloqueos).toEqual([]);
+        expect(doc('l2').documentacion.map(d => d.titulo)).toEqual(['DNI']);
+        expect(p.conteos).toEqual(jasmine.objectContaining({ entradas: 4, entradasVacias: 1, sinVencimiento: 2 }));
+        const propios = p.avisos.filter(a => a.startsWith('legajos/l2'));
+        expect(propios).toEqual([jasmine.stringMatching(/documentacion\[0\] no tiene título, imágenes ni fecha .*Se descarta/) as unknown as string]);
+        aplicar(b, p.escrituras);
+        expect(await p.verificar()).toEqual([]);
+      });
+    }
+
+    it('un legajo con sólo una vacía queda sin documentación', async () => {
+      const { p, doc } = await plan(b => { b['legajos']['l2'] = legajo(2002, [{ titulo: null }]); });
+      expect(doc('l2').documentacion).toEqual([]);
+      expect(p.conteos).toEqual(jasmine.objectContaining({ legajosConDocumentacion: 2, legajosSinDocumentacion: 1 }));
+    });
+
+    const conDato: [string, Doc][] = [
+      ['fecha', { titulo: null, fechaVto: '2027-01-01', sinVto: false, imagenes: [] }],
+      ['imágenes', { titulo: null, fechaVto: null, sinVto: true, imagenes: [imagen('suelta.jpg')] }],
+    ];
+    for (const [dato, entrada] of conDato) {
+      it(`sin título pero con ${dato}: bloqueo`, async () => {
+        const { p } = await plan(b => { b['legajos']['l2'] = legajo(2002, [entrada]); });
+        expect(p.bloqueos).toEqual(['Título de documentación desconocido: "", en 1 entradas.']);
+        expect(p.conteos['entradasVacias']).toBe(0);
+      });
+    }
+
+    it('con título y sin nada más no es una entrada vacía', async () => {
+      const { p, doc } = await plan(b => { b['legajos']['l2'] = legajo(2002, [documentacion('DNI', null)]); });
+      expect(doc('l2').documentacion.length).toBe(1);
+      expect(p.conteos['entradasVacias']).toBe(0);
     });
   });
 

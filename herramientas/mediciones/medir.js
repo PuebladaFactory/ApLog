@@ -59,6 +59,7 @@ const MEDICIONES = [
   require('./mediciones/m8-a15-dobles'),
   require('./mediciones/m9-anulacion'),
   require('./mediciones/m10-referencias'),
+  require('./mediciones/m11-personalizadas'),
 ];
 
 const USO = 'Uso: node medir.js --proyecto <projectId> --credencial <ruta absoluta a la clave> [--solo <id de medición>]';

@@ -55,6 +55,10 @@ Sobre una base importada **con el filtro del corte** (las 25 colecciones de RD1,
 los ensayos), las que leen colecciones que no viajan (`informesOp*`, `infOpLiq*`, `factura*`,
 `logs`…) dan otra cosa que sobre la copia completa. M10 lee sólo colecciones que viajan.
 
+**M11 (`m11-personalizadas`) es la excepción a "sobre el destino ya migrado no sirven":** lee sólo
+las tarifas viejas de cliente (Personalizada y General, vigentes e historiales) y `operaciones`, así
+que vale también después de H0, H1, H9 y H2. Deja de valer cuando se migran las operaciones (4.8).
+
 ## Qué emite
 
 En `salida/` (ignorada por git), con la marca de tiempo de la corrida:
@@ -87,4 +91,5 @@ la rechace en vez de correrla con datos vacíos.
 
 Los criterios sobre operaciones que comparten varias mediciones (descarte por `fecha`, viva,
 abierta) están en `lib/operaciones.js`. M3-5 y M7 tienen su copia en línea, anterior a ese
-módulo: es la misma regla.
+módulo: es la misma regla. El instante de un id legado y su día en Argentina están en
+`lib/instantes.js` (M5, M6 y M11).

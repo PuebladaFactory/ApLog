@@ -20,20 +20,10 @@
 const { DATOS, miles, tabla, contar } = require('../lib/util');
 const { anioMes } = require('../lib/contenido');
 const { clasificarFecha, hoyArgentina } = require('../lib/fechas');
+const { msDe, instanteAR, diaAR } = require('../lib/instantes');
 
 const FAMILIAS = ['GralChofer', 'GralCliente', 'GralProveedor', 'EspChofer', 'EspCliente', 'EspProveedor', 'PersCliente'];
 const conValor = (v) => typeof v === 'number' && Number.isFinite(v) && v !== 0;
-
-const p2 = (n) => String(n).padStart(2, '0');
-function msDe(v) {
-  const t = String(v);
-  const ms = t.length > 13 ? Number(t.slice(0, 13)) : v;
-  return typeof ms === 'number' && Number.isFinite(ms) ? ms : null;
-}
-function instanteAR(ms) {
-  const f = new Date(ms - 3 * 3600 * 1000);
-  return `${f.getUTCFullYear()}-${p2(f.getUTCMonth() + 1)}-${p2(f.getUTCDate())} ${p2(f.getUTCHours())}:${p2(f.getUTCMinutes())}:${p2(f.getUTCSeconds())}`;
-}
 
 module.exports = {
   id: 'm5-idtarifa-operaciones',
@@ -52,7 +42,6 @@ module.exports = {
       }
     }
     // Intervalo de cada versión: inicio = día AR del instante de idTarifa; fin = inicio de la siguiente del linaje.
-    const diaAR = (ms) => instanteAR(ms).slice(0, 10);
     const intervalo = Object.create(null);
     {
       const linajes = Object.create(null);
