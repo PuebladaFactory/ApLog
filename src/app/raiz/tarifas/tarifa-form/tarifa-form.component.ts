@@ -8,6 +8,7 @@ import { TarifarioService } from 'src/app/servicios/tarifario/tarifario.service'
 import { PermisosService } from 'src/app/servicios/permisos/permisos.service';
 import { minimaVigenciaNueva, rechazoVigenciaNueva, vigenciaPrecargada } from 'src/app/shared/utils/vigencia-tarifa.util';
 import { hoyNegocio } from 'src/app/shared/utils/fecha.util';
+import { asignarOrdenes } from 'src/app/shared/utils/orden-tarifa.util';
 
 @Component({
   selector: 'app-tarifa-form',
@@ -194,9 +195,18 @@ export class TarifaFormComponent implements OnInit {
     };
   }
 
+  /** El orden con el que entra al form una sección o categoría de la base:
+   *  el suyo al editar (es identidad, ver orden-tarifa.util); null al
+   *  duplicar, que da una tarifa nueva y se numera desde 0. */
+  private ordenInicial(item?: { orden: number }): number | null {
+    return this.tarifa ? item?.orden ?? null : null;
+  }
+
   private crearGrupoSeccion(seccion: Seccion<CategoriaTarifa> | undefined, usaProveedor: boolean): FormGroup {
     const cats: (CategoriaTarifa | undefined)[] = seccion?.categorias?.length ? seccion.categorias : [undefined];
     return this.fb.group({
+      // Sin input en la plantilla: null hasta guardar en una sección agregada.
+      orden: [this.ordenInicial(seccion)],
       nombre: [seccion?.nombre ?? null],
       categorias: this.fb.array(cats.map(c => this.crearFilaCategoria(c, usaProveedor))),
     });
@@ -204,6 +214,7 @@ export class TarifaFormComponent implements OnInit {
 
   private crearFilaCategoria(cat?: CategoriaTarifa, usaProveedor = false): FormGroup {
     return this.fb.group({
+      orden: [this.ordenInicial(cat)],
       nombre: [cat?.nombre ?? '', Validators.required],
       aCobrar: [cat?.aCobrar ?? 0, [Validators.required, Validators.min(0)]],
       aPagar: [cat?.aPagar ?? 0, [Validators.required, Validators.min(0)]],
@@ -253,7 +264,8 @@ export class TarifaFormComponent implements OnInit {
    *  la sección/categoría de la misma tarifa por nombre, y la asignación de
    *  categoría por vehículo también matchea por nombre sin distinguir
    *  sección), así que dos con el mismo nombre generarían ambigüedad hasta
-   *  que el usuario las renombre. */
+   *  que el usuario las renombre. La copia no se lleva el `orden`: es una
+   *  sección nueva y lo recibe al guardar. */
   duplicarSeccion(si: number): void {
     const usaProveedor = this.form.get('usaValoresProveedor')!.value;
     const original = this.seccionesArray.at(si).getRawValue();
@@ -262,7 +274,7 @@ export class TarifaFormComponent implements OnInit {
     categoriasNueva.clear();
     original.categorias.forEach((cat: any) => {
       const fila = this.crearFilaCategoria(undefined, usaProveedor);
-      fila.patchValue({ ...cat, nombre: cat.nombre ? `${cat.nombre} (copia)` : cat.nombre });
+      fila.patchValue({ ...cat, orden: null, nombre: cat.nombre ? `${cat.nombre} (copia)` : cat.nombre });
       categoriasNueva.push(fila);
     });
     nuevaSeccion.patchValue({ nombre: original.nombre ? `${original.nombre} (copia)` : original.nombre });
@@ -296,12 +308,13 @@ export class TarifaFormComponent implements OnInit {
 
   /** Clona la categoría e inserta la copia justo después de la original,
    *  con todos los valores iguales salvo el nombre (sufijado con " (copia)"
-   *  por el mismo motivo que en duplicarSeccion — ver comentario ahí). */
+   *  por el mismo motivo que en duplicarSeccion — ver comentario ahí) y el
+   *  orden, que recibe al guardar. */
   duplicarCategoria(si: number, i: number): void {
     const usaProveedor = this.form.get('usaValoresProveedor')!.value;
     const original = this.categoriasDe(si).at(i).getRawValue();
     const nuevaFila = this.crearFilaCategoria(undefined, usaProveedor);
-    nuevaFila.patchValue({ ...original, nombre: original.nombre ? `${original.nombre} (copia)` : original.nombre });
+    nuevaFila.patchValue({ ...original, orden: null, nombre: original.nombre ? `${original.nombre} (copia)` : original.nombre });
     this.categoriasDe(si).insert(i + 1, nuevaFila);
     this.aplicarEstadoAdicionalKm(this.kmActivo);
   }
@@ -452,11 +465,15 @@ export class TarifaFormComponent implements OnInit {
         ? null
         : { primerSector: raw.kmPrimerSector, sectoresSiguientes: raw.kmSectoresSiguientes };
 
+    const ordenes = asignarOrdenes(
+      raw.secciones.map((s: any) => ({ orden: s.orden, categorias: s.categorias.map((c: any) => c.orden) })),
+      this.tarifa ? this.tarifarioService.getLinaje(this.tarifa.idTarifa, this.nivel).map(v => v.secciones) : [],
+    );
     const secciones: Seccion<CategoriaTarifa>[] = raw.secciones.map((s: any, si: number) => ({
-      orden: si,
+      orden: ordenes[si].orden,
       nombre: this.permiteMultiplesSecciones ? (s.nombre || null) : null,
       categorias: s.categorias.map((c: any, i: number) => ({
-        orden: i,
+        orden: ordenes[si].categorias[i],
         nombre: c.nombre,
         aCobrar: c.aCobrar,
         aPagar: c.aPagar,

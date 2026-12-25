@@ -122,6 +122,21 @@ avance: `claude/diseno-tarifas-cierre.md` (Project).
   intervalo vacío y dos versiones del linaje vigentes a la vez.
 - **La baja de una cabeza programada se rechaza** (`darDeBajaEnTransaccion`,
   `motivoSinBajaProgramada`); las pantallas dejan "Dar de baja" deshabilitado con el motivo.
+- **El orden es identidad, no posición.** El `orden` de una sección o categoría lo guardan los
+  vehículos (`categoria.catOrden`; el tablero de asignaciones agrupa por él) y las referencias de las
+  operaciones (`RefTarifaAplicada.seccion` / `.categoria`; `refReapuntada` exige además el mismo
+  nombre). Por eso se conserva de una versión a la otra:
+  - "Editar" lo resuelve con `asignarOrdenes` (`shared/utils/orden-tarifa.util.ts`): lo que ya estaba
+    conserva el suyo; una agregada o duplicada toma el máximo usado en **todo el linaje** más uno (el
+    de una quitada no se reusa); quitar una no renumera. En las categorías, el máximo es el de su
+    sección.
+  - Los dos aumentos copian el orden de la versión anterior y la Especial, el de la General.
+  - Una tarifa sin versión anterior (nueva o duplicada) se numera por posición, desde 0. **Dar de baja
+    la General y cargar otra rompe la correspondencia con los vehículos;** hay que editarla.
+  - La posición en pantalla es la del array. Los formularios no reordenan, pero "Duplicar" inserta la
+    copia al lado de la original: ahí la ven el form y el viewer, y los tableros y la ficha, que
+    ordenan por `orden`, la muestran al final.
+  - Los órdenes pueden no empezar en 0 ni ser consecutivos: no usarlos como índice.
 - `vigenciaDesde` manual: el input lo ve quien tiene `tarifas.editar` (`PermisosService`;
   antes era un `esRol('dev')`), precargado con `vigenciaPrecargada` = `max(hoy, mínima)`.
 

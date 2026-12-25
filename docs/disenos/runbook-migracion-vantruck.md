@@ -146,11 +146,17 @@ A14 quedó resuelta (RD7).
 - RD25, nueva: los choferes inactivos no generan avisos en Próximos Vencimientos (4.5);
 - H4 construida, sin correr;
 - 4.5: la función de vencimientos corrida a mano, y el paso agregado al corte;
-- 4.7: el orden de las categorías queda pendiente de una decisión de Nico.
+- 4.7: el orden de las categorías queda pendiente de una decisión de Nico (resuelto en R19).
+
+**Pasada R19 (2026-12-25), el orden de las categorías y el día del reemplazo:**
+- 4.7: resuelto el pendiente previo al switch. "Editar" una tarifa conserva el orden de sus secciones y
+  categorías;
+- RD24, corregida: el día del reemplazo ya vale la versión nueva. Las 3 operaciones con esa fecha dejan
+  de ser una excepción.
 
 Hasta R7, ninguna pasada cambió la estructura, el orden de los pasos ni los irreversibles. R8
 agregó un paso, 1.1b, y R9 otro, 5.1b, sin mover los demás. R13 y R14 no agregaron ni movieron
-ninguno: H9 es un sub-paso de 4.5. R15 a R18 tampoco: siguen siendo 51 pasos.
+ninguno: H9 es un sub-paso de 4.5. R15 a R19 tampoco: siguen siendo 51 pasos.
 
 ---
 
@@ -504,15 +510,15 @@ Cada una dice qué paso cambia.
   2026-12-25.
   - **El nivel** sale del `tarifaTipo` de la operación. En una especial, el lado cuya entidad no es
     especial usa la General, como en la app vieja.
-  - **La versión** es la registrada, si es de ese nivel y de esa entidad y la fecha de la operación no
-    es posterior a su reemplazo. Las cargadas antes del inicio de su registrada la conservan: son cargas
+  - **La versión** es la registrada, si es de ese nivel y de esa entidad y la fecha de la operación es
+    anterior a su reemplazo. Las cargadas antes del inicio de su registrada la conservan: son cargas
     tardías (M6).
+  - **El día del reemplazo ya rige la nueva** (corregido en R19), igual que en `vigencia-tarifa.util`. En
+    M11, las 3 operaciones de Personalizada con esa fecha coinciden sólo con el precio nuevo.
   - **Si no,** la que regía en la fecha, dentro del linaje de ese nivel y esa entidad. Si la fecha es
     anterior a la primera versión, la primera.
   - Si la registrada se descartó por reemplazarse el mismo día, vale la que la reemplazó.
   - Está escrita y probada en `resolverReferencia` (`mapeo-tarifas.util.ts`). La usa H5.
-  - **Tres operaciones con la fecha justa del reemplazo** conservan la registrada, porque su fecha no es
-    posterior. En M11 su precio coincide sólo con la versión nueva. Son 3 y es clasificación (RD3).
 
   Cambia 4.8 (punto 6 y verificación) y 5.6.
 - **RD25 (R18) — Los choferes inactivos no generan avisos de vencimiento.** Decisión de Nico,
@@ -1533,13 +1539,14 @@ puede.
     corregido a propósito antes de la migración. En los demás km da lo mismo.
   - **Linaje sin vigente:** queda inactivo desde el día siguiente a la última operación que guardó
     alguna de sus versiones.
-- **🟥 Pendiente, lo decide Nico: el orden de las categorías.** H4 conserva el viejo (de 1 a 7), porque
+- **El orden de las categorías se conserva (resuelto en R19).** H4 conserva el viejo (de 1 a 7), porque
   `vehiculos.categoria.catOrden` apunta a él y el tablero de asignaciones agrupa los vehículos por ese
-  número. Pero "Editar" una tarifa (`TarifaFormComponent`) renumera las categorías desde 0. **El primer
-  "Editar" de la General correría los vehículos una categoría en el tablero,** y el recálculo por
-  vigencia dejaría de encontrar la categoría de las operaciones anteriores. "Aumentar" conserva el
-  orden. Hay que resolverlo antes de 4.15; mientras tanto, en el destino no usar "Editar" sobre la
-  General.
+  número. "Editar" una tarifa (`TarifaFormComponent`) renumeraba desde 0 y habría corrido los vehículos
+  una categoría. Ahora cada sección y categoría conserva su orden, y una agregada toma el máximo del
+  linaje más uno (skill `modulo-tarifas`). "Aumentar" y la Especial ya lo conservaban. **El destino
+  tiene que tener deployada esta versión antes de que alguien edite una tarifa.** Una General nueva, sin
+  versión anterior, sigue numerando desde 0: en Vantruck no hay que dar de baja la General para
+  cargarla de nuevo, sino editarla.
 - **Vuelta atrás:** volver a correr H4, mientras no se haya corrido H5. Después, el punto de control de
   4.8 (RD15). Un error en los datos viejos se corrige en la base vieja y se vuelve a correr.
 - **Derivación de `vigenciaDesde` (R6):** `vigenciaDesde` = **la fecha del instante de

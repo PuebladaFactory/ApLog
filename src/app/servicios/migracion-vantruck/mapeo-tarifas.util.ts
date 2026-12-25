@@ -7,7 +7,8 @@
  * `idTarifa` de la ficha quedó desactualizado, el precio fue el vigente):
  * - el NIVEL sale del tarifaTipo de la operación (`nivelDelLado`);
  * - la VERSIÓN es la registrada si es de ese nivel y de esa entidad y la fecha de la operación
- *   no es posterior a su reemplazo;
+ *   es anterior a su reemplazo: el día del reemplazo ya rige la nueva, como en
+ *   vigencia-tarifa.util;
  * - si no, la que regía en la fecha dentro del linaje de ese nivel y entidad, y si la fecha es
  *   anterior a la primera, la primera.
  * Una operación anterior al inicio de su registrada la conserva (carga tardía, M6). */
@@ -36,7 +37,8 @@ export interface EntradaMapeoTarifa {
   descartada: boolean;
   /** El idTarifa viejo de la que la reemplazó el mismo día. Sólo en las descartadas. */
   reemplazadaPor: string | null;
-  /** 'YYYY-MM-DD'. `hasta` es el día de su reemplazo o de su baja; null, sigue vigente. */
+  /** 'YYYY-MM-DD'. `hasta` es el día de su reemplazo o de su baja, en el que ya no rige; null,
+   *  sigue vigente. */
   desde: string;
   hasta: string | null;
 }
@@ -172,7 +174,7 @@ export function resolverReferencia(mapeo: MapeoTarifas, pedido: PedidoReferencia
     ({ estado: 'resuelta', nivel, idTarifa: mapeo.versionNueva(e, fecha), motivo });
 
   const registrada = mapeo.entrada(pedido.idTarifaRegistrada);
-  if (registrada && aplica(registrada) && (registrada.hasta === null || fecha <= registrada.hasta)) {
+  if (registrada && aplica(registrada) && (registrada.hasta === null || fecha < registrada.hasta)) {
     const cargada = registrada.descartada ? mapeo.entrada(registrada.reemplazadaPor) : registrada;
     if (cargada) return resuelta(cargada, 'registrada');
   }

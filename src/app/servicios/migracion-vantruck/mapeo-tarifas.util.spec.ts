@@ -31,12 +31,13 @@ const resolver = (cambios: Partial<PedidoReferencia>) => resolverReferencia(mape
 const resuelta = (idTarifa: string, motivo: string, nivel = 'personalizada') => ({ estado: 'resuelta', nivel, idTarifa, motivo });
 
 describe('RD24 — la referencia de un lado de una operación', () => {
-  it('la registrada, si la fecha no es posterior a su reemplazo', () => {
+  it('la registrada, hasta el día anterior a su reemplazo', () => {
     expect(resolver({})).toEqual(resuelta('n10', 'registrada') as never);
-    expect(resolver({ fecha: '2025-03-01' })).toEqual(resuelta('n10', 'registrada') as never);
+    expect(resolver({ fecha: '2025-02-28' })).toEqual(resuelta('n10', 'registrada') as never);
   });
 
-  it('posterior al reemplazo: la que regía en la fecha', () => {
+  it('desde el día del reemplazo: la que regía en la fecha', () => {
+    expect(resolver({ fecha: '2025-03-01' })).toEqual(resuelta('n12', 'porFecha') as never);
     expect(resolver({ fecha: '2025-03-02' })).toEqual(resuelta('n12', 'porFecha') as never);
     expect(resolver({ fecha: '2026-01-01' })).toEqual(resuelta('n13', 'porFecha') as never);
   });
@@ -47,6 +48,9 @@ describe('RD24 — la referencia de un lado de una operación', () => {
 
   it('la registrada se descartó: la que la reemplazó', () => {
     expect(resolver({ idTarifaRegistrada: 11, fecha: '2025-02-28' })).toEqual(resuelta('n12', 'registrada') as never);
+    // El mismo día y después, también: ahora por fecha.
+    expect(resolver({ idTarifaRegistrada: 11, fecha: '2025-03-01' })).toEqual(resuelta('n12', 'porFecha') as never);
+    expect(resolver({ idTarifaRegistrada: 11, fecha: '2025-03-02' })).toEqual(resuelta('n12', 'porFecha') as never);
   });
 
   it('la registrada es de otro nivel o de otra entidad: por fecha, y antes de la primera, la primera', () => {
@@ -64,8 +68,8 @@ describe('RD24 — la referencia de un lado de una operación', () => {
     const general = (fecha: string, id: unknown = 20, lado: 'cliente' | 'chofer' = 'cliente') =>
       resolver({ nivel: 'general', idTarifaRegistrada: id, fecha, lado });
     expect(general('2025-01-15')).toEqual(resuelta('g1', 'registrada', 'general') as never);
-    expect(general('2025-05-01')).toEqual(resuelta('g2', 'registrada', 'general') as never);
-    expect(general('2025-05-02')).toEqual(resuelta('g3', 'porFecha', 'general') as never);
+    expect(general('2025-04-30')).toEqual(resuelta('g2', 'registrada', 'general') as never);
+    expect(general('2025-05-01')).toEqual(resuelta('g3', 'porFecha', 'general') as never);
     expect(general('2024-12-01')).toEqual(resuelta('g1', 'registrada', 'general') as never);
     // Una de cliente no vale para el lado chofer.
     expect(general('2025-04-01', 20, 'chofer')).toEqual(resuelta('g2', 'porFecha', 'general') as never);
@@ -88,7 +92,11 @@ describe('RD24 — la referencia de un lado de una operación', () => {
 
   it('sin ninguna que corresponda, lo dice', () => {
     expect(resolver({ cliente: 'c9' }).estado).toBe('sinVersion');
-    expect(resolver({ nivel: 'especial', entidad: 'c3', cliente: 'c3', idTarifaRegistrada: 40, fecha: '2025-04-02' }).estado).toBe('sinVersion');
+    // Un linaje dado de baja: vale hasta el día anterior a la baja (H4 la pone el día
+    // siguiente a la última operación que lo usó).
+    const deBaja = (fecha: string) => resolver({ nivel: 'especial', entidad: 'c3', cliente: 'c3', idTarifaRegistrada: 40, fecha });
+    expect(deBaja('2025-03-31')).toEqual(resuelta('n40', 'registrada', 'especial') as never);
+    expect(deBaja('2025-04-01').estado).toBe('sinVersion');
   });
 
   it('el nivel del lado: en una especial, el lado que no lo es usa la General', () => {
