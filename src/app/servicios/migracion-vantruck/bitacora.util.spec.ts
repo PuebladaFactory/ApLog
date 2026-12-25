@@ -25,13 +25,12 @@ describe('bitácora de ejecuciones (H0)', () => {
     expect(bloqueosPorBitacora(h1, b).length).toBe(1);
   });
 
-  it('una no reejecutable con su última corrida iniciada o terminada: restaurá el punto de control', () => {
+  it('una no reejecutable con su última corrida en cualquier estado: restaurá el punto de control', () => {
     const h = { id: 'H5', dependeDe: [], reejecutable: false };
-    for (const estado of ['iniciada', 'terminada'] as EstadoEjecucion[]) {
+    for (const estado of ['iniciada', 'terminada', 'fallida'] as EstadoEjecucion[]) {
       expect(bloqueosPorBitacora(h, [e('H5', '2026-12-23T10:00:00.000Z', estado)])[0])
         .toContain('restaurá el punto de control anterior');
     }
-    expect(bloqueosPorBitacora(h, [e('H5', '2026-12-23T10:00:00.000Z', 'fallida')])).toEqual([]);
     expect(bloqueosPorBitacora(h, [])).toEqual([]);
   });
 

@@ -111,9 +111,20 @@ A14 quedó resuelta (RD7).
 - 5.5 borra también las `_backup_*`;
 - I5, nueva: el tramo de las 61 "quincena".
 
+**Pasada R15 (2026-12-25), Fase 1 ejecutada, H0 corrida y H1 construida:**
+- 1.3 y 1.5 a 1.9 hechos en `vantruck-logistics`; 1.4 y 1.10, en parte. Cada paso dice qué falta;
+- 1.3: qué falla en el primer deploy de un proyecto nuevo, y las callable que quedan sin acceso
+  público;
+- los comandos de la CLI contra el destino llevan `--account` (Fase 1);
+- H0 corrida sobre la copia completa, con 0 bloqueos (4.3, sub-paso 0);
+- H1 construida, sin correr: escribe 4.3 en una sola pasada, y los puntos 2 a 5 de su orden
+  interno quedan adentro;
+- corregido en código: la vista previa de las URL de Storage (4.5, RD20) y el bloqueo de una
+  herramienta no reejecutable cuya última corrida quedó `'fallida'`.
+
 Hasta R7, ninguna pasada cambió la estructura, el orden de los pasos ni los irreversibles. R8
 agregó un paso, 1.1b, y R9 otro, 5.1b, sin mover los demás. R13 y R14 no agregaron ni movieron
-ninguno: H9 es un sub-paso de 4.5.
+ninguno: H9 es un sub-paso de 4.5. R15 tampoco: siguen siendo 51 pasos.
 
 ---
 
@@ -157,14 +168,14 @@ Marcas:
 | 1.1 ➕ | Crear el proyecto destino — **hecho en el paso 0** (RD12) | Nico, consola | — | borrar el proyecto |
 | 1.1b ➕ | Vaciar `Vantruck/datos` del destino antes de cada import (**compuerta**) | Nico, comando | sin medir | — (no hay qué conservar) |
 | 1.2 ➕ | Configuración de la app para el destino | código | sin medir | revertir el commit |
-| 1.3 | Cloud Functions (6) en `southamerica-east1` | deploy | sin medir | borrar funciones |
-| 1.4 | Bucket de Storage, CORS, `storage.rules` | Nico + deploy | sin medir | sí |
-| 1.5 | Índices de Firestore | deploy | sin medir | sí |
-| 1.6 | `auth:import` de los 5 usuarios | comando | sin medir | borrar usuarios |
-| 1.7 | Escribir los 5 `/users` con `role` | Nico, consola | sin medir | sí |
-| 1.8 | Verificar los 5 claims | comando | sin medir | — |
-| 1.9 | `firestore.rules` | deploy | sin medir | redeploy |
-| 1.10 ➕ | Deploy de la app y prueba de humo | deploy | sin medir | sí |
+| 1.3 | Cloud Functions (6) en `southamerica-east1` — **hecho** | deploy | sin medir | borrar funciones |
+| 1.4 | Bucket de Storage, CORS, `storage.rules` — **hecho; falta probar una subida** | Nico + deploy | sin medir | sí |
+| 1.5 | Índices de Firestore — **hecho** | deploy | sin medir | sí |
+| 1.6 | `auth:import` de los 5 usuarios — **hecho** | comando | sin medir | borrar usuarios |
+| 1.7 | Escribir los 5 `/users` con `role` — **hecho** | Nico, consola | sin medir | sí |
+| 1.8 | Verificar los 5 claims — **hecho** | comando | sin medir | — |
+| 1.9 | `firestore.rules` — **hecho** | deploy | sin medir | redeploy |
+| 1.10 ➕ | Deploy de la app y prueba de humo — **en parte** | deploy | sin medir | sí |
 | **Fase 2** | **Limpieza previa en producción** | | | |
 | 2.1–2.4 | CUIT, tarifas, numeración | Nico, app vieja | sin medir | editar de vuelta |
 | **Fase 3** | **Ensayo** (la Fase 4 sobre la copia) | | | |
@@ -172,7 +183,7 @@ Marcas:
 | **Fase 4** | **El corte** | | | |
 | 4.1 | Congelar | Nico + usuario | — | sí |
 | 4.2 | Export con snapshot (sólo las 25 colecciones que viajan) e import al destino | comando | sin medir con el filtro (base entera: 9 s + ~8 min) | resetear destino |
-| 4.3 | Entidades y vehículos | `/migracion` 🟥 | sin medir | resetear destino |
+| 4.3 | Entidades y vehículos | `/migracion` (H1) | sin medir | resetear destino |
 | 4.4 | Catálogos | Nico, app nueva | sin medir | sí (UI) |
 | 4.5 | Legajos | `/migracion` | sin medir | resetear destino |
 | 4.6 | `noOperativo` → `noDisponibilidades` | `/migracion` 🟥 | sin medir | resetear destino |
@@ -199,6 +210,8 @@ Marcas:
 spec más el 4.8b) y 7 en Fase 5: **51 en total**. Sin contar la Fase 0 ni el 1.1, que ya
 están hechos, quedan 43 por ejecutar. En la segunda pasada entró el 1.0 y salió el 2.5 (la
 operación ambigua pasó a la verificación V13 de 4.14). En R8 entró el 1.1b y en R9 el 5.1b.
+**Al 2026-12-25 (R15)** también están hechos 1.3 y 1.5 a 1.9: de esos 43 quedan 37, con 1.2, 1.4 y
+1.10 hechos en parte.
 
 ---
 
@@ -442,8 +455,8 @@ Cada una dice qué paso cambia.
   - El vaciado no toca Storage: los archivos se copian una vez, y en el corte sólo los nuevos.
   - H2 escribe las URL de Storage. H9 depende de 1.4 (bucket, CORS y reglas). **La cuenta de
     Cloudinary no se cierra** mientras `pf-logistics` siga como archivo.
-  - **A revisar antes de H2:** la vista previa decide por el final de la URL, y una URL de
-    Storage termina en `?alt=media&token=...` (4.5, "Vista previa de las URL de Storage").
+  - **Corregido en R15:** la vista previa decidía por el final de la URL, y una URL de Storage
+    termina en `?alt=media&token=...` (4.5, "Vista previa de las URL de Storage").
 
   Cambia 1.4, 4.5 y "Herramientas por construir".
 
@@ -460,8 +473,8 @@ pasaron a llamarse HU1 a HU3 ("Contradicciones y huecos").
 
 | # | Herramienta | Paso | Depende de | Lo que existe, y por qué no sirve |
 |---|---|---|---|---|
-| H0 | Base común: guardas (proyecto y rol), el mapeo de ids legados (RD10) y el modo simular / ejecutar. Sin foto de origen: la reemplazan los puntos de control (RD15) | todos | — | **Construida en R14, sin correr** (`servicios/migracion-vantruck/`): la guarda (`vantruck-logistics` simula y ejecuta, `demoapplog` sólo simula, `pf-logistics` nunca, sólo `dev`), la validación del plan, el ejecutor común (lotes de 500, renueva la sesión por lote, sin `registroLog`), la bitácora en `_backup_bitacora` y el mapeo en `_backup_mapeoIds`, con las marcas de descarte (RD10). No reusa `servicios/migracion/`, donde cada servicio trae su backup con nombre fijo y arma su propio mapeo |
-| H1 | Entidades, vehículos, vendedores y `tarifasHabilitadas`; recrea los 6 choferes borrados (RD16); un vehículo por elemento, con id derivado del chofer y la posición (RD17) | 4.3 | H0 | **A reescribir.** `ChoferMigrationService`, `ClienteMigrationService` y `ProveedorMigrationService` se escribieron para demo: tienen nombres de backup fijos con fecha y cruzan entidades **por CUIT**, que no es único: **2 valores repetidos entre 4 choferes y 19 CUIT que son chofer y proveedor a la vez** (M2-7). El cruce real es por el id numérico viejo, que está en el propio documento (M-C1). Además, `ChoferMigrationService` crea los vehículos con id aleatorio y bajo el chofer aunque sea de proveedor (4.3, punto 4). La "Fecha de nacimiento de choferes" (4.3, punto 6) existe y probablemente no tenga nada que normalizar (M-C3) |
+| H0 | Base común: guardas (proyecto y rol), el mapeo de ids legados (RD10) y el modo simular / ejecutar. Sin foto de origen: la reemplazan los puntos de control (RD15) | todos | — | **Construida en R14 y corrida el 2026-12-25 sobre la copia completa** (resultado en 4.3, sub-paso 0; `servicios/migracion-vantruck/`): la guarda (`vantruck-logistics` simula y ejecuta, `demoapplog` sólo simula, `pf-logistics` nunca, sólo `dev`), la validación del plan, el ejecutor común (lotes de 500, renueva la sesión por lote, sin `registroLog`), la bitácora en `_backup_bitacora` y el mapeo en `_backup_mapeoIds`, con las marcas de descarte (RD10). No reusa `servicios/migracion/`, donde cada servicio trae su backup con nombre fijo y arma su propio mapeo |
+| H1 | Entidades, vehículos, vendedores y `tarifasHabilitadas`; recrea los 6 choferes borrados (RD16); un vehículo por elemento, con id derivado del chofer y la posición (RD17) | 4.3 | H0 | **Construida en R15, sin correr** (`h1-entidades.util.ts` y `h1-entidades.service.ts`, en `servicios/migracion-vantruck/`). No reejecutable. No reusa los servicios viejos: `ChoferMigrationService`, `ClienteMigrationService` y `ProveedorMigrationService` se escribieron para demo: tienen nombres de backup fijos con fecha y cruzan entidades **por CUIT**, que no es único: **2 valores repetidos entre 4 choferes y 19 CUIT que son chofer y proveedor a la vez** (M2-7). El cruce real es por el id numérico viejo, que está en el propio documento (M-C1). Además, `ChoferMigrationService` crea los vehículos con id aleatorio y bajo el chofer aunque sea de proveedor (4.3, punto 4). La "Fecha de nacimiento de choferes" (4.3, punto 6) existe y probablemente no tenga nada que normalizar (M-C3) |
 | H2 | Legajos, con los de los 6 recreados (RD16) y las URL de Storage (RD20) | 4.5 | H1, H9, 4.4 | `LegajoMigrationService` existe. **A revisar:** asume `fechaVto` en milisegundos y en la copia son texto (M-C2). El cruce es por `idChofer` numérico, no por CUIT |
 | H3 | `noOperativo` → `noDisponibilidades` | 4.6 | H1, C18 | No existe |
 | H4 | Tarifas: la planilla de la General fusionada, las Especiales y las Personalizadas, la correspondencia `idTarifa` viejo → versión nueva y la comparación de lo cargado valor por valor. **No carga** (RD15) | 4.7 | H1 | No existe. `TarifaMigrationService.volcarHistorialGeneral` vuelca los tres lados de la General ordenados por fecha: sirve de insumo de la lista fusionada |
@@ -472,8 +485,8 @@ pasaron a llamarse HU1 a HU3 ("Contradicciones y huecos").
 | H9 | Archivos de legajos: de Cloudinary a Storage (RD20) | 4.5, antes de H2 | H0, 1.4 | No existe |
 
 **Lo que ya sirve:** el Recálculo de resúmenes y el de comisiones (4.11), en cualquier proyecto
-(rol `dev` y el id del proyecto escrito). Y H0 (R14), que todavía no corrió: la primera vez se
-corre sobre la copia completa, antes del primer vaciado (Fase 3).
+(rol `dev` y el id del proyecto escrito). H0 ya corrió sobre la copia completa (2026-12-25, 4.3).
+H1 está construida y todavía no corrió: se estrena en el primer ensayo.
 
 **Dónde se prueba cada una.** Demo no tiene datos del modelo viejo, y sus colecciones se llaman
 igual que las que se migran (`choferes`, `operaciones`…): correr ahí H1 a H6 no prueba nada y
@@ -574,6 +587,11 @@ Va **antes del corte**, sin tocar producción. **Es enteramente reversible:** si
 borra el proyecto destino y se rehace. El orden de 1.3 a 1.9 **no es negociable**: las reglas
 consumen el Custom Claim, y si se deployan antes de que los claims existan, todo el proyecto
 queda bloqueado (CLAUDE.md, "Cloud Functions", orden de deploy obligatorio).
+
+**`--account` (R15).** El destino vive en una cuenta de Google distinta de la de `pf-logistics`
+(RD12). Todo comando de la CLI de Firebase contra el destino lleva, además de
+`--project vantruck-logistics`, `--account <cuenta dueña del proyecto>`, también los que este
+runbook escribe sin él. El mail no se anota acá.
 
 ### 1.0 Capturar el mapeo uid → rol de los cinco `/users` de producción
 
@@ -734,6 +752,15 @@ queda bloqueado (CLAUDE.md, "Cloud Functions", orden de deploy obligatorio).
 - **Ejecuta:** un deploy:
   `firebase deploy --only functions --project <destino>`. Si la CLI pide habilitar Cloud
   Scheduler o elegir una ubicación, es esperable: hay que seguir el prompt.
+- **Hecho (2026-12-23, R15):** las 6 funciones, en `southamerica-east1`.
+- **Lo que pasa en el primer deploy de un proyecto nuevo (R15):**
+  - fallaron Eventarc y dos compilaciones, y hubo que volver a desplegar;
+  - **las dos callable que fallaron al crearse** (`crearUsuario` y `eliminarUsuario`) **quedaron
+    después sin acceso público.** La CLI da ese acceso al crear la función y no al actualizarla,
+    así que el segundo deploy no lo repuso: respondían un 403 en HTML. Se borraron y se
+    redesplegaron;
+  - **la comprobación, para las 4 callable:** un POST sin sesión tiene que devolver el JSON
+    `PERMISSION_DENIED` de la función, no una página "Forbidden". `functions:list` no lo muestra.
 - **Dura:** sin medir.
 - **Vuelta atrás:** borrar las funciones. **En el destino no hay delete + recreate de región:**
   la deuda de región de `pf-logistics` no se paga, desaparece.
@@ -751,6 +778,10 @@ queda bloqueado (CLAUDE.md, "Cloud Functions", orden de deploy obligatorio).
 - **Ejecuta:**
   - Nico crea el bucket y carga el CORS;
   - deploy: `firebase deploy --only storage --project <destino>`.
+- **Hecho (2026-12-23, R15):** bucket `vantruck-logistics.firebasestorage.app`, en
+  `southamerica-east1`; CORS de GET y HEAD para los dominios `web.app` y `firebaseapp.com` del
+  proyecto y para `localhost:4200`; reglas desplegadas. **Falta:** la subida real (1.10) y sumar
+  el dominio propio al CORS, si lo hay.
 - **Dura:** sin medir.
 - **Vuelta atrás:** borrar el bucket o redeployar las reglas.
 - **Verificación:** se comprueba en 1.10, porque las reglas de Storage exigen el claim y antes
@@ -771,6 +802,7 @@ queda bloqueado (CLAUDE.md, "Cloud Functions", orden de deploy obligatorio).
   `firebase deploy --only firestore:indexes --project <destino>`.
 - **Dura:** sin medir. Sobre una base vacía, la construcción es corta. **Conviene que vaya en
   la Fase 1 y no después de cargar los datos.**
+- **Hecho (2026-12-23, R15):** los 5, habilitados.
 - **Vuelta atrás:** redeployar o borrar índices. Es inocuo.
 - **Verificación:** la consola muestra 5 índices compuestos, todos en estado "Habilitado":
   - `registroLog (coleccion, timestamp)`;
@@ -792,8 +824,9 @@ queda bloqueado (CLAUDE.md, "Cloud Functions", orden de deploy obligatorio).
   guardados** junto al archivo de 0.7, fuera del repo (Fase 0). **Sin los parámetros correctos
   el import termina bien igual, pero las contraseñas no se validan:** nadie puede entrar, y el
   error aparece recién en el login. Una sesión de Claude no los lee.
-- **Estado (R8):** el export existe; la importación todavía no se hizo. El archivo trae 0
-  usuarios con `customAttributes`, así que no se importa ningún claim viejo.
+- **Hecho (2026-12-24, R15):** 5 usuarios importados, **antes** de escribir los `role` (1.7). Los
+  parámetros del hash son los correctos: el `dev` entró con su contraseña de siempre (1.10). El
+  archivo trae 0 usuarios con `customAttributes`, así que no se importa ningún claim viejo.
 - **Dura:** sin medir.
 - **Vuelta atrás:** borrar los usuarios del Auth del destino.
 - **Verificación:** **5** usuarios en Auth del destino, con los mismos `uid` que en `/users`.
@@ -810,6 +843,10 @@ queda bloqueado (CLAUDE.md, "Cloud Functions", orden de deploy obligatorio).
 - **Ejecuta:** Nico, en la consola de Firestore o con un script con Admin SDK. **No puede ser
   desde la app:** `crearUsuario` no crea `dev` y genera otro `uid`, y no hay todavía ninguna
   sesión con claim.
+- **Hecho (2026-12-24, R15):** 5 roles escritos (1 `dev`, 2 `admin`, 1 `user` y 1 `demo`) y el mapa
+  viejo `roles` borrado de los 5 documentos.
+- **El orden con 1.6 importa (R15):** primero el import a Auth y después el `role`.
+  `syncRoleClaim` no reintenta si el usuario todavía no existe en Auth, y ese claim no nace.
 - **Dura:** sin medir.
 - **Vuelta atrás:** reescribir los documentos.
 - **Verificación:** 5 documentos, cada uno con un `role` de los cinco válidos.
@@ -821,6 +858,7 @@ queda bloqueado (CLAUDE.md, "Cloud Functions", orden de deploy obligatorio).
 - **Qué:** confirmar que cada usuario tiene el claim `role` igual al de su documento.
 - **Depende de:** 1.7. **Lo necesita:** 1.9, que no se ejecuta sin esto.
 - **Ejecuta:** un comando, `firebase auth:export` del destino.
+- **Hecho (2026-12-24, R15):** 5 de 5.
 - **Dura:** sin medir. Esperar a que `syncRoleClaim` haya corrido 5 veces (logs de la función).
 - **Vuelta atrás:** no aplica.
 - **Verificación:** en el export, **5 de 5** tienen `customAttributes` con `role`, y coincide con
@@ -843,6 +881,7 @@ queda bloqueado (CLAUDE.md, "Cloud Functions", orden de deploy obligatorio).
 - **Ejecuta:** un deploy:
   `firebase deploy --only firestore:rules --project <destino>`. Antes, la batería de tests de
   reglas contra el emulador (`functions/test-*-rules.mjs`).
+- **Hecho (2026-12-24, R15):** desplegadas, con los 5 claims ya verificados.
 - **Dura:** sin medir.
 - **Vuelta atrás:** redeployar la versión anterior.
 - **Verificación:** todos los `test-*-rules.mjs` en verde contra el emulador, y en 1.10 cada rol
@@ -856,6 +895,8 @@ queda bloqueado (CLAUDE.md, "Cloud Functions", orden de deploy obligatorio).
 - **Depende de:** 1.2 a 1.9. **Lo necesitan:** 4.3 en adelante (las herramientas de
   `/migracion` corren en la app) y 4.15.
 - **Ejecuta:** un deploy y Nico.
+- **En parte (R15):** el `dev` entró con su contraseña desde `start:destino`. **Faltan:** el deploy
+  de Hosting, los otros 4 usuarios y el archivo de prueba.
 - **Dura:** sin medir.
 - **Vuelta atrás:** redeployar.
 - **Verificación:**
@@ -958,7 +999,8 @@ cuánto dura cada paso de verdad. Sin switch.
 
 - **Recomendación práctica (R14): H0 se corre la primera vez sobre la copia completa, antes del
   primer vaciado.** Es sólo lectura sobre el modelo viejo, y su informe (bloqueos, choferes
-  recreados, descartadas) es lo primero que hay que mirar.
+  recreados, descartadas) es lo primero que hay que mirar. **Hecho el 2026-12-25 (R15):** 0 bloqueos
+  (4.3, sub-paso 0). Después de cada import se corre de nuevo, antes de H1.
 - **Puntos de control (RD15).** Una vez cargadas las tarifas (4.7), el ensayo no vuelve a
   empezar desde 4.2: se vacía (1.1b), se importa el export **a** de RD15 y se corre desde 4.8.
   Siempre vaciar antes de importar.
@@ -1086,16 +1128,26 @@ puede.
   - `/users` sigue con los 5 documentos de 1.7 y su `role`.
 - **Detalle:** la spec del runbook y RD1.
 
-### 4.3 Entidades y vehículos 🟥
+### 4.3 Entidades y vehículos
 
 - **Qué:**
   - clientes, choferes **con sus vehículos explotados**, proveedores y vendedores, al modelo
     nuevo;
-  - `migrarTarifasHabilitadas` después;
+  - `tarifasHabilitadas`, en la misma escritura (R15; antes era una segunda pasada);
   - las asignaciones de vendedores pasadas a `Cliente.comisionesVenta`.
 - **Depende de:** 4.2. **Lo necesitan:** 4.5, 4.6, 4.7, 4.8, 4.10 (el mapeo, RD10) y 4.12
   (comprobantes con vehículo).
-- **Ejecuta:** herramienta de `/migracion`. Los servicios de `servicios/migracion/`
+- **Ejecuta:** `/migracion`, H1 (construida en R15, sin correr), con H0 terminada en la misma base.
+  - **Escribe todo en una pasada:** cada documento, una vez y en su forma final. Son unos 370 a
+    400 documentos, entran en un lote de 500 y por lo tanto la escritura es atómica. El total
+    está en el conteo `documentosAEscribir`.
+  - **No es reejecutable:** reescribe los documentos que lee. Para volver a correrla hay que
+    vaciar la base (1.1b), importar `base-ensayos` (3.1) y correr H0 de nuevo.
+  - **Qué mirar en la simulación:** los avisos (teléfonos que no se pudieron leer y quedan en 0,
+    campos ausentes o desconocidos, patentes de los recreados que no están entre sus vehículos) y,
+    en el informe descargable, `nivelesARevisar`: cada entidad que no quedó en `'general'`.
+
+  Los servicios de `servicios/migracion/`
   (`ChoferMigrationService`, `ClienteMigrationService`, `ProveedorMigrationService`) se
   escribieron para demo. Tienen nombres de backup fijos (`_backup_choferes_20260531`…) y cruzan
   chofer y proveedor por CUIT. El CUIT no es único: 2 valores repetidos entre 4 choferes y 19
@@ -1157,8 +1209,17 @@ puede.
        descartadas); ningún documento sin campo legado; **ningún id legado repetido** dentro de
        un tipo. Si hay repetidos, H0 los da como bloqueo y no escribe, porque un id ambiguo
        resuelve a cualquiera de los dos.
+     - **Resultado (R15):** H0 corrió el 2026-12-25 sobre la copia completa y quedó `'terminada'`,
+       con 6 escrituras y **0 bloqueos**. 65 clientes, 118 + 6 choferes, 29 proveedores y 9.259
+       operaciones, con 37 descartadas (15 no interpretables, 21 anteriores al inicio y 1
+       posterior a la referencia). 6 legajos enganchados y 2 que no se migran. 12 eventuales y 2
+       referencias de liquidación sin operación. 41.535 referencias revisadas.
   1. **Antes de que la migración de clientes descarte el `idCliente` viejo**, ya está el mapeo
      del sub-paso 0. Las asignaciones de los 3 vendedores lo usan.
+
+  **Los puntos 2 a 5 los resuelve H1 adentro, en una sola escritura (R15).** Quedan como
+  descripción de lo que hace, no como pasos a ejecutar.
+
   2. Entidades (`migrar<Entidad>`), dejando `tarifaTipo` en el documento a propósito.
   3. `migrarTarifasHabilitadas()`: lee `tarifaTipo`, arma `tarifasHabilitadas` y lo quita.
   4. Vehículos, desde los elementos de `vehiculo[]` de cada chofer, **con el dueño del modelo
@@ -1172,9 +1233,12 @@ puede.
      La categoría se normaliza (RD9, que la aplica también en 4.8 y 4.8b) tomando el `nombre` de
      la tarifa por `catOrden`, con `catOrden` intacto: 32 variantes de nombre en 7 categorías,
      y `catOrden` coincide siempre (M2-3). `ChoferMigrationService` hoy copia `v.categoria`
-     cruda: es uno de los cambios que necesita.
+     cruda; H1 no.
   5. Borrar `idTarifa` y `tarifaAsignada`, y quitar el `idXxx` guardado dentro del documento.
-  6. "Fecha de nacimiento de choferes" (`/migracion`): simular y ejecutar.
+  6. "Fecha de nacimiento de choferes" (`/migracion`): **sólo simular, como control (R15).** H1 ya
+     normaliza la fecha, así que la simulación no tiene que encontrar nada para convertir. Los
+     valores de relleno (el mínimo es `1111-01-01`) sí van a figurar en "revisar": H1 los copia
+     como están.
 - **Verificación:**
   - **65** clientes, **118 + 6** choferes (los 6 recreados, con `activo: false` y
     `visible: false`, RD16), **29** proveedores y **3** vendedores (A1);
@@ -1231,15 +1295,12 @@ puede.
   legajos, todas en `res.cloudinary.com`) a `legajos/{idDocChofer}/{nombre derivado de la URL}`,
   saltea las que ya existen y lista las fallas. Depende de 1.4. El vaciado no toca Storage:
   copia una vez, y en el corte sólo las nuevas. H2 escribe las URL de Storage.
-- **Vista previa de las URL de Storage (a revisar antes de H2, R14).** Verificado en código:
-  `ConsultaLegajosComponent.esImagen` y `CarruselComponent.esImagen` deciden por la extensión
-  después del último punto, y `esPDF` por `/\.pdf$/i`. Una URL de Storage termina en
-  `?alt=media&token=...`, así que una imagen no se reconoce como imagen: la tabla de
-  `consulta-legajos` y el carrusel la muestran en un `<iframe>` en vez de un `<img>`, y el
-  carrusel no arma su vista previa sanitizada. El carrusel se abre desde `cargar-documentos`,
-  `consulta-legajos`, `vencimientos` y `FichaLegajoComponent` (la ficha no decide por su
-  cuenta). **Ya pasa hoy** con lo que sube `StorageArchivosService.subir` desde
-  `cargar-documentos`. No se corrige en este bloque.
+- **Vista previa de las URL de Storage: corregido en R15.** `ConsultaLegajosComponent` y
+  `CarruselComponent` decidían imagen o PDF por el final de la URL, y una de Storage termina en
+  `?alt=media&token=...`: una imagen se mostraba en un `<iframe>`, y el carrusel no armaba su
+  vista previa sanitizada. Ya pasaba con lo que sube `StorageArchivosService.subir` desde
+  `cargar-documentos`. Ahora los dos usan `tipoArchivoDeUrl`
+  (`shared/utils/tipo-archivo.util.ts`), que saca la extensión del path decodificado y sin query.
 - **Dura:** sin medir.
 - **Vuelta atrás:** resetear el destino.
 - **Verificación:**
@@ -2436,7 +2497,7 @@ Ninguno está resuelto acá. Cada uno dice qué choca y qué paso afecta.
   En la copia, el CUIT no es una clave confiable: hay **2 CUIT repetidos entre choferes (4
   documentos)** y **22 CUIT presentes en más de una colección**, 19 de ellos entre choferes y
   proveedores (M2-7). Y no hace falta (ver "Lo que las mediciones corrigieron", M-C1). Hay que
-  reescribirlas o adaptarlas en un frente propio.
+  reescribirlas o adaptarlas en un frente propio. **Para 4.3, hecho en R15:** H1 no las usa.
 
 - **C16 — El mapa de clientes de Vendedores tiene que ir dentro de 4.3, antes de migrar
   clientes.** La secuencia pone vendedores al final de 4.3. Pero la checklist de Vendedores pide

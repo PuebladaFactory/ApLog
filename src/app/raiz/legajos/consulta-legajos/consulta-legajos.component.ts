@@ -10,6 +10,7 @@ import { ChoferService } from 'src/app/servicios/choferes/chofer.service';
 import { LegajoService } from 'src/app/servicios/legajos/legajo.service';
 import { CarruselComponent } from 'src/app/shared/carrusel/carrusel.component';
 import { FichaEntidadService } from 'src/app/servicios/ficha-entidad/ficha-entidad.service';
+import { tipoArchivoDeUrl } from 'src/app/shared/utils/tipo-archivo.util';
 
 @Component({
     selector: 'app-consulta-legajos',
@@ -178,13 +179,11 @@ export class ConsultaLegajosComponent implements OnInit, OnDestroy {
   }
 
   esImagen(url: string): boolean {
-    const extensionesImagen = ['jpg', 'jpeg', 'png', 'gif'];
-    const extension = url.split('.').pop()?.toLowerCase();
-    return extensionesImagen.includes(extension || '');
+    return tipoArchivoDeUrl(url) === 'imagen';
   }
 
   esPDF(url: string): boolean {
-    return /\.pdf$/i.test(url);
+    return tipoArchivoDeUrl(url) === 'pdf';
   }
 
 }

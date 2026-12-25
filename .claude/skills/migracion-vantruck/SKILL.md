@@ -270,8 +270,10 @@ Después del backup completo y de deployar este código en `pf-logistics`:
    categoría de la General. Corregir los vehículos es entonces normalizar el `nombre` tomándolo
    de la General por `catOrden`, con `catOrden` intacto, antes de cargar Especiales de
    chofer/proveedor.
-3. Entidades: `migrar<Entidad>()` y DESPUÉS `migrarTarifasHabilitadas()`; revisar a
-   mano los niveles habilitados que quedaron.
+3. Entidades: las migra H1 (`/migracion`, runbook 4.3) con sus `tarifasHabilitadas` en la misma
+   escritura; `migrar<Entidad>()` y `migrarTarifasHabilitadas()` son de demo y no se usan.
+   Revisar a mano los niveles habilitados que quedaron: el informe de H1 lista en
+   `nivelesARevisar` cada entidad que no es `'general'`.
 4. Tarifas, a mano con los forms (`tarifas.editar`, `vigenciaDesde` retroactiva), **una sola
    vez** y restauradas por import en los ensayos y en el corte, con un export después de cada
    familia (RD15 del runbook: H4 arma la planilla y la correspondencia, no carga): General
@@ -373,9 +375,9 @@ Después del backup completo y de deployar este código en `pf-logistics`:
 
 ### Checklist — migración a Vantruck: frente Ficha de entidad
 Después del backup completo y de migrar `choferes` (incluida la papelera):
-1. `/migracion` → "Fecha de nacimiento de choferes": simular, ejecutar (id
-   `pf-logistics`) y corregir a mano los que queden en "revisar" (editando el chofer). Las
-   **118** `fechaNac` de producción ya son `YYYY-MM-DD`, así que la herramienta probablemente no
+1. `/migracion` → "Fecha de nacimiento de choferes": H1 ya normaliza la fecha, así que se corre
+   **sólo la simulación, como control** (runbook, 4.3, punto 6), y se corrigen a mano los que
+   queden en "revisar" (editando el chofer). Las **118** `fechaNac` de producción ya son `YYYY-MM-DD`, así que la herramienta probablemente no
    tenga nada que normalizar: la simulación lo confirma. Lo que sí hay son valores de relleno
    (el mínimo es `1111-01-01`), que no son un problema de formato: hay que decidir qué se hace
    con ellos.
@@ -518,16 +520,19 @@ choferes de demo, que ya tienen IDs de Firestore (ej. `0Uf2a9vefe875nscHT0t`).
    backup de migración del proyecto.
 2. Armar el mapeo id numérico → id de documento de choferes, proveedores y clientes: lo hace
    H0 (`HerramientaMapeoService`, en `/migracion`) y lo guarda en la base, en
-   `_backup_mapeoIds`; las herramientas siguientes lo leen con `MapeoIdsService` (RD10).
-3. Migrar `choferes` (cada uno conserva su id de documento) y, en la misma pasada, explotar
+   `_backup_mapeoIds`; las herramientas siguientes lo leen con `MapeoIdsService` (RD10). Corrió
+   el 2026-12-25 sobre la copia completa, con 0 bloqueos (cifras en el runbook, 4.3).
+3. **Lo hace H1** (`HerramientaEntidadesService`, construida y sin correr; no reejecutable; lógica
+   en `h1-entidades.util.ts`), junto con clientes, proveedores, vendedores y comisiones, en una
+   sola escritura atómica. Migra `choferes` (cada uno conserva su id de documento) y explota
    su `vehiculo[]` en documentos de `vehiculos`, con dueño proveedor para los choferes de
-   proveedor, uno por elemento e id derivado (ver arriba; runbook, 4.3). Recrear los 6
+   proveedor, uno por elemento e id derivado (ver arriba; runbook, 4.3). Recrea los 6
    choferes borrados con sus vehículos.
 4. Migrar `legajos`, resolviendo `idChofer` numérico → id de documento del chofer con el
    mapeo del paso 2. 6 de los 8 huérfanos se enganchan a los choferes recreados; los otros 2
    no se migran. Antes, copiar los archivos: las 536 entradas de `imagenes[]` (59 legajos)
-   están en `res.cloudinary.com` y pasan a Storage con H9 (RD20 del runbook, 4.5), incluida
-   la advertencia sobre la vista previa de las URL de Storage.
+   están en `res.cloudinary.com` y pasan a Storage con H9 (RD20 del runbook, 4.5). La vista
+   previa ya reconoce las URL de Storage (`tipoArchivoDeUrl`).
 5. **Las operaciones abiertas dependen en vivo de estos choferes.** El cálculo de sus valores
    lee la `contratacion` del chofer por `op.chofer.id`. Antes de cerrar cualquier operación
    (también desde el modal, no sólo con el lote), hacer el chequeo de "Restricción — operaciones abiertas al corte con `valoresNuevos` desfasado" →

@@ -1,10 +1,12 @@
-/** Forma compartida de los 3 environments (`environment.ts`/`.prod.ts`/`.vantruck.ts`).
- *  `functionsRegion` es opcional a propósito: pf-logistics/Vantruck todavía no
- *  realineó sus Cloud Functions a `southamerica-east1` del lado servidor (ver
- *  CLAUDE.md → "Deuda conocida"), así que `environment.vantruck.ts` la deja
- *  ausente — `getFunctions(undefined, environment.functionsRegion)` con
- *  `undefined` cae al comportamiento default de la SDK, sin cambios para ese
- *  entorno hasta que se pague esa deuda. */
+/** Forma compartida de los 4 environments (`environment.ts`/`.prod.ts`/`.vantruck.ts`/
+ *  `.destino.ts`), sobre tres proyectos Firebase hasta el switch de la migración:
+ *  demoapplog, pf-logistics (`vantruck`) y vantruck-logistics (`destino`).
+ *  `functionsRegion` es opcional a propósito: las Cloud Functions de pf-logistics no
+ *  están en `southamerica-east1` y no se van a realinear (la migración va al proyecto
+ *  nuevo, donde nacen ahí), así que `environment.vantruck.ts` la deja ausente —
+ *  `getFunctions(undefined, environment.functionsRegion)` con `undefined` cae al
+ *  comportamiento default de la SDK. El paso 5.1b del runbook repunta `vantruck` al
+ *  destino. */
 export interface Environment {
   production: boolean;
   firebase: {

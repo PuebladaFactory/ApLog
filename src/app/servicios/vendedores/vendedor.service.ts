@@ -7,6 +7,7 @@ import { DbFirestoreService, EscrituraBatch } from 'src/app/servicios/database/d
 import { LogRegistroService } from 'src/app/servicios/log-registro/log-registro.service';
 import { ClienteService } from 'src/app/servicios/clientes/cliente.service';
 import { UsuarioSesionService } from 'src/app/servicios/usuario-sesion/usuario-sesion.service';
+import { normalizarVendedor } from './normalizar-vendedor.util';
 
 /** Asignación vista desde el vendedor: a qué cliente y con qué porcentaje.
  *  (La asignación se guarda en el Cliente: Cliente.comisionesVenta.) */
@@ -270,18 +271,7 @@ export class VendedorService implements OnDestroy {
 
   /** Formato viejo → nuevo (los docs viejos se reescriben al editarlos). */
   private normalizar(raw: any): ConId<VendedorNuevo> {
-    const dp = raw?.datosPersonales ?? {};
-    return {
-      id: raw.id,
-      datosPersonales: {
-        nombre: dp.nombre ?? '',
-        apellido: dp.apellido ?? '',
-        cuit: Number(String(dp.cuit ?? '').replace(/\D/g, '')) || 0,
-        celular: String(dp.celular ?? ''),
-        email: dp.email ?? dp.mail ?? '',
-      },
-      activo: raw?.activo ?? true,
-    };
+    return { id: raw.id, ...normalizarVendedor(raw) };
   }
 
   private ordenar(lista: ConId<VendedorNuevo>[]): ConId<VendedorNuevo>[] {

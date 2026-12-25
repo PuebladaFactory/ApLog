@@ -42,7 +42,10 @@ export function ultimaCorrida(herramienta: string, entradas: readonly EntradaBit
   return ultima;
 }
 
-/** Los motivos por los que la bitácora impide ejecutar esta herramienta (vacío si nada). */
+/** Los motivos por los que la bitácora impide ejecutar esta herramienta (vacío si nada).
+ *  Una no reejecutable se bloquea con CUALQUIER corrida anterior, también 'fallida': escribió
+ *  todo y la verificación encontró diferencias, así que volver a correrla leería su propia
+ *  salida. */
 export function bloqueosPorBitacora(
   herramienta: Pick<HerramientaMigracion, 'id' | 'dependeDe' | 'reejecutable'>,
   entradas: readonly EntradaBitacora[],
@@ -55,7 +58,7 @@ export function bloqueosPorBitacora(
   }
   if (!herramienta.reejecutable) {
     const u = ultimaCorrida(herramienta.id, entradas);
-    if (u && (u.estado === 'iniciada' || u.estado === 'terminada')) {
+    if (u) {
       bloqueos.push(`${herramienta.id} no es reejecutable y su última corrida quedó '${u.estado}': ${MENSAJE_RESTAURAR}.`);
     }
   }

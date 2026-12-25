@@ -434,9 +434,10 @@ Por eso `Proforma CH` tiene mayor prioridad visual que `Proforma CL` en el badge
 
 ### Entornos de build
 
-Dos proyectos Firebase reales — no tres. `lplog-31164` fue un remanente de pruebas viejas
-con un tercer proyecto, sin uso actual — limpiado del repo (`environment.ts`, `angular.json`,
-esta tabla; detalle en `CHANGELOG.md`).
+Tres proyectos Firebase hasta el switch de la migración: `demoapplog`, `pf-logistics` (la
+producción de hoy) y `vantruck-logistics` (el destino). `lplog-31164` no es uno de ellos: fue
+un remanente de pruebas viejas, limpiado del repo (`environment.ts`, `angular.json`, esta
+tabla; detalle en `CHANGELOG.md`).
 
 | Config | Proyecto Firebase | Uso |
 |---|---|---|
@@ -448,7 +449,7 @@ esta tabla; detalle en `CHANGELOG.md`).
 `environment.ts` tiene un segundo bloque de config comentado con `pf-logistics` —
 interruptor manual existente para debug local contra el proyecto de producción real
 (descomentar temporalmente, nunca commitear activo). No es un entorno de build separado
-ni un tercer proyecto, es una práctica ya establecida sobre el mismo `development`.
+ni otro proyecto, es una práctica ya establecida sobre el mismo `development`.
 
 Budget del bundle inicial: `demo` aviso 2 MB / error 3 MB (hoy 1,53 MB); `production`
 6 / 7 MB; `vantruck` sin budget hasta la migración (ver la skill `migracion-vantruck`,
