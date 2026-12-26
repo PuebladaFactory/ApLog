@@ -247,9 +247,17 @@ A14 quedó resuelta (RD7).
 - 4.14: cómo se corre (V1), y cada V con el control que la cubre, o si es manual;
 - 4.11 y V6: la re-simulación del Recálculo de resúmenes se corrió después de H10, con 0 diferencias.
 
+**Pasada R32 (2026-12-26), la primera corrida de H8:**
+- H8, construida y corrida sobre la copia: "Herramientas por construir" y 4.14, con sus dos avisos;
+- `tarifas.vigencia` se separa en dos controles: las anteriores al inicio de su versión, y las posteriores a su
+  reemplazo (`tarifas.reemplazadas`);
+- 4.8 y 5.6: las 268 referencias anteriores al inicio y las 439 de H8 no cuentan lo mismo;
+- 4.14: V12 sigue pendiente sobre la copia;
+- Fase 5, "Con el usuario": la consulta por la fecha de una operación.
+
 Hasta R7, ninguna pasada cambió la estructura, el orden de los pasos ni los irreversibles. R8
 agregó un paso, 1.1b, y R9 otro, 5.1b, sin mover los demás. R13 y R14 no agregaron ni movieron
-ninguno: H9 es un sub-paso de 4.5. R15 a R26 tampoco. R27 retiró el 2.3: quedan 50 pasos. R28 a R31
+ninguno: H9 es un sub-paso de 4.5. R15 a R26 tampoco. R27 retiró el 2.3: quedan 50 pasos. R28 a R32
 no movieron ninguno.
 
 ---
@@ -778,14 +786,15 @@ pasaron a llamarse HU1 a HU3 ("Contradicciones y huecos").
 | H6b | Marca `'facturado'`, sin comprobante, las liquidaciones de la lista del usuario (RD6, RD31) | 4.10 | H6, el Excel del usuario | No existe |
 | H10 | Comisiones de venta y sus liquidaciones, desde lo registrado (RD34) | 4.11 | H5 | **Construida en R29 y corrida el 2026-12-26 sobre la copia** (resultado en 4.11) (`h10-comisiones.util.ts`, `h10-verificacion.util.ts`, `h10-comisiones.service.ts` y `mapeo-vendedores.util.ts`). Reejecutable, en lotes de 200. Verifica con la misma lógica del Recálculo de comisiones, que salió de `RecalculoComisionesService` a `recalculo-comisiones.util.ts` |
 | H7 | Apertura de saldos | 4.13 | H6, A2 | No existe |
-| H8 | Verificador del modelo nuevo | 4.14 | todas; crece con H6b y H7 | **Construida en R31, sin correr** (`h8-verificador.util.ts`, `h8-control.util.ts`, `h8-lectura.util.ts`, un `h8-…util.ts` por grupo de controles y `h8-verificador.service.ts`; panel propio en `/migracion`). Sólo lee: no escribe datos, ni la bitácora, ni el registro de actividad. Revisa la base entera contra las reglas del modelo, sin comparar con lo que armó ninguna herramienta. No reusa `herramientas/mediciones`, que lee campos del modelo viejo (V1) |
+| H8 | Verificador del modelo nuevo | 4.14 | todas; crece con H6b y H7 | **Construida en R31 y corrida el 2026-12-26 sobre la copia** (resultado en 4.14) (`h8-verificador.util.ts`, `h8-control.util.ts`, `h8-lectura.util.ts`, un `h8-…util.ts` por grupo de controles y `h8-verificador.service.ts`; panel propio en `/migracion`). Sólo lee: no escribe datos, ni la bitácora, ni el registro de actividad. Revisa la base entera contra las reglas del modelo, sin comparar con lo que armó ninguna herramienta. No reusa `herramientas/mediciones`, que lee campos del modelo viejo (V1) |
 | H9 | Archivos de legajos: de Cloudinary a Storage (RD20) | 4.5, antes de H2 | H0, 1.4 | **Construida en R16 y corrida el 2026-12-25 sobre la copia** (resultado en 4.5; `h9-archivos.util.ts`, `h9-archivos.service.ts` y `archivos-migracion.service.ts`). Reejecutable: saltea lo que ya está en Storage |
 
 **Lo que ya sirve:** el Recálculo de resúmenes (4.11), en cualquier proyecto
 (rol `dev` y el id del proyecto escrito). El de comisiones también funciona, pero en la migración no se
 ejecuta (RD34). H0 ya corrió sobre la copia completa (2026-12-25, 4.3).
 H1 también corrió sobre la copia (2026-12-25, 4.3), y después H9 y H2 (2026-12-25, 4.5), H4 (2026-12-25, 4.7),
-H5 (2026-12-26, 4.8), H6 (2026-12-26, 4.9 y 4.10), el Recálculo de resúmenes y H10 (2026-12-26, 4.11).
+H5 (2026-12-26, 4.8), H6 (2026-12-26, 4.9 y 4.10), el Recálculo de resúmenes y H10 (2026-12-26, 4.11), y H8
+(2026-12-26, 4.14).
 
 **Dónde se prueba cada una.** Demo no tiene datos del modelo viejo, y sus colecciones se llaman
 igual que las que se migran (`choferes`, `operaciones`…): correr ahí H1 a H6 no prueba nada y
@@ -2185,6 +2194,9 @@ puede.
     `fecha` de la operación es anterior al comienzo de la versión que usó (130 de chofer y 138
     de cliente) y en 901 del lado cliente es posterior a su reemplazo (766 de la Personalizada,
     126 de la General). Las 268 conservan la que registraron; las 901 pasan a la que regía.
+    - **Las 268 no son las 439 que informa H8 (4.14, R32).** Las 268 se midieron sobre los datos viejos, y sólo
+      donde había un `idTarifa` registrado. Las 439 se midieron sobre lo migrado, e incluyen las operaciones que no
+      lo tenían.
     - **El desfasaje de carga explica una dirección (M6).** Entre la `fecha` de cada operación y
       el día en que se cargó:
 
@@ -2873,14 +2885,28 @@ Todas, en este orden. Cualquiera que falle detiene el switch.
     no va al repositorio.**
 - **Avisos que se esperan sobre la copia del 2026-12-21:**
   - `liquidaciones.numerosRepetidos`: los pares que heredó de la app vieja (A15);
-  - `tarifas.vigencia`: las operaciones que conservan una versión que no regía en su fecha (RD24), una por lado;
+  - `tarifas.vigencia`: las operaciones anteriores al inicio de su versión (RD24). La primera línea da el total, y
+    después va una por versión, con la operación más alejada;
+  - `tarifas.reemplazadas`: **recién migrado se espera 0.** Si aparece alguna, mirarla: H5 no debería dejar ninguna,
+    salvo que la Personalizada vigente no tuviera su sección y categoría y se haya usado la registrada. Con la app en
+    uso es normal: cargar una versión que rige desde antes de operaciones ya hechas las deja así hasta que se
+    recalculan ("Operaciones desalineadas");
   - los que dejen las pruebas hechas en la app. Lo que se dio de baja está en la papelera y da aviso. **Un vehículo
     quitado al editar la ficha de un chofer o de un proveedor no pasa por la papelera:** da aviso si su baja está en el
     registro de actividad, y error si la hizo el rol `dev`, que el registro no anota.
+- **Primera corrida, 2026-12-26, sobre la copia:** 41 controles, 0 errores, 2 avisos, 13,6 segundos. Fue antes de
+  separar `tarifas.reemplazadas`: desde R32 son 42 controles, y con ese cambio no se volvió a correr. Los avisos:
+  - `liquidaciones.numerosRepetidos`: LQCH-0670 y LQCH-0672, cada uno con una emitida y una revertida (A15);
+  - `tarifas.vigencia`: 439 referencias (238 de cliente y 201 de chofer) en 262 operaciones, **todas anteriores al
+    inicio de su versión**: 387 hasta 7 días, 51 entre 8 y 30, y 1 a 131 días (la consulta 4 de "Con el usuario", en
+    la Fase 5). No son las 268 de 4.8: aquellas se midieron sobre los datos viejos y sólo donde había un `idTarifa`
+    registrado.
+- **V12 sigue pendiente sobre la copia (R32):** `papeleraEventos` está en 0, así que no se probó ni una baja ni una
+  restauración.
 - **H8 crece con H6b y con H7:** los controles de las facturas y los de la apertura de saldos se agregan con ellas.
 
 - **Ejecuta:** Nico y el verificador del modelo nuevo (H8).
-- **Dura:** sin medir.
+- **Dura:** sin medir. H8 sola, 13,6 segundos sobre la copia; faltan las manuales.
 - **Vuelta atrás:** no aplica.
 - **Lo que no va acá:** la "primera verificación del día del corte" de la skill (abrir
   `ajustes/registro` con el histórico de `logs`). Con `logs` fuera del destino no tiene objeto
@@ -2913,8 +2939,8 @@ Todas, en este orden. Cualquiera que falle detiene el switch.
 
 ### Con el usuario, en los primeros días después del switch
 
-No es un paso: son tres cosas para hacer con el usuario apenas empiece a cargar en la app nueva (R21; la 3, de
-R24).
+No es un paso: son cuatro cosas para hacer con el usuario apenas empiece a cargar en la app nueva (R21; la 3, de
+R24, y la 4, de R32).
 
 1. **Convertir a modo `'km'` una Personalizada.** Es la que en la app vieja se armó con base 0 y sólo el
    adicional por km (`idTarifa` 179388630490953). Migrada como está calcula lo mismo. La conversión es una
@@ -2926,6 +2952,8 @@ R24).
 3. **Mirar la operación `FIvHThdT54yUE1uwfvCY`,** que está sin liquidar del lado chofer. Tiene 113.190 a pagar, y
    el 70 % de su tarifa son 161.700: el multiplicador parece aplicado dos veces. Se migra con el importe que
    figura, y protegido (RD29, RD30): si está mal, se corrige a mano antes de liquidarla.
+4. **Preguntarle por la fecha de la operación `4MMhTA9wOpbcKxnTwMuV`.** Es del 2026-05-10 y usa una Especial que
+   empieza el 2026-09-18, 131 días después. Las demás de esa versión son de septiembre. ¿La fecha está bien?
 
 ### 5.1 Reemplazo de rama `refactor` → `main`
 
@@ -3055,7 +3083,9 @@ R24).
   - las **1.016 vivas** (4.8, "Condición conocida"): `prepararRecalculo` no las excluye, porque
     1.015 tienen un lado libre;
   - las referencias que quedan fuera del intervalo de su versión: las 268 de carga tardía, que
-    conservan la registrada (4.8). Hasta R17 se sumaban las 901 posteriores al reemplazo.
+    conservan la registrada (4.8). Hasta R17 se sumaban las 901 posteriores al reemplazo. **Sobre lo migrado son
+    439 (H8, 4.14):** las 268 se midieron sobre los datos viejos y sólo donde había un `idTarifa` registrado, y las
+    439 incluyen las que no lo tenían (R32).
 
   **Medido (M5, R7): 235 vivas** tienen una referencia fuera de intervalo en un lado libre, 229
   del lado cliente y 6 del chofer. Es una aproximación, porque se midió sobre los linajes viejos

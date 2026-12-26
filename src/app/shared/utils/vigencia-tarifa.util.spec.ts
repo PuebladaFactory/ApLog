@@ -1,5 +1,5 @@
 import {
-  VersionConVigencia, avisoEncadenaSobreProgramada, cabezaDelLinaje, esProgramada, linajeDe,
+  VersionConVigencia, avisoEncadenaSobreProgramada, cabezaDelLinaje, esProgramada, intervalosDeVigencia, linajeDe,
   lineaVigenteHoy, minimaVigenciaNueva, motivoSinBajaProgramada, rechazoVigenciaNueva,
   versionDelLinajeEnFecha, vigenciaPrecargada, vigentesEnFecha,
 } from './vigencia-tarifa.util';
@@ -175,6 +175,29 @@ describe('vigencia-tarifa.util (frente vigencia de tarifas, bloque 1a)', () => {
       expect(esProgramada(v('A', '2026-11-19', true), '2026-11-18')).toBeTrue();
       expect(esProgramada(v('A', '2026-11-18', true), '2026-11-18')).toBeFalse();
       expect(esProgramada(v('A', '2026-10-01', true), '2026-11-18')).toBeFalse();
+    });
+  });
+
+  describe('intervalosDeVigencia', () => {
+    it('el fin sale de la sucesora; sin ella, de la baja; activa y sin sucesora, no tiene', () => {
+      const baja = v('B', '2026-01-01', false, null, '2026-04-01T10:00:00.000Z');
+      expect([...intervalosDeVigencia([...BASE, baja])]).toEqual([
+        ['V1', { inicio: '2026-01-01', fin: '2026-06-01' }],
+        ['V2', { inicio: '2026-06-01', fin: '2026-03-01' }],
+        ['V3', { inicio: '2026-03-01', fin: null }],
+        ['B', { inicio: '2026-01-01', fin: '2026-04-01' }],
+      ]);
+    });
+
+    it('coincide con vigentesEnFecha en los bordes de cada versión', () => {
+      const intervalos = intervalosDeVigencia(BASE);
+      for (const fecha of ['2025-12-31', '2026-01-01', '2026-02-28', '2026-03-01', '2026-05-31', '2026-06-01', '2026-06-02']) {
+        const rigen = BASE.filter(({ idTarifa }) => {
+          const { inicio, fin } = intervalos.get(idTarifa)!;
+          return inicio <= fecha && (fin === null || fecha < fin);
+        });
+        expect(ids(rigen).sort()).toEqual(ids(vigentesEnFecha(BASE, fecha)).sort());
+      }
     });
   });
 

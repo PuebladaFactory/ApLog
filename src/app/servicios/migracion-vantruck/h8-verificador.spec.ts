@@ -27,6 +27,14 @@ async function verificar(cambiar: Cambio = () => {}, lecturas?: (l: Map<string, 
   return { ...r, errores: con('error'), avisos: con('aviso'), de: (id: string) => r.controles.find(c => c.id === id)! };
 }
 
+const general = (inicio: string): string => `mig_tarifa_General_${inicio}`;
+/** Le cambia la versión del lado cliente a una operación, y a su InformeOp. */
+const usarGeneral = (op: string, inicio: string): Cambio => b => {
+  for (const ruta of [`operaciones/${op}/tarifaAplicadaCliente`, `informesOp/mig_infop_${op}_cliente/datosOperacion/tarifaAplicada`]) {
+    en(b, ruta)['idTarifa'] = general(inicio);
+  }
+};
+
 const CL2 = 'mig_infliq_cl2';
 const INF = 'mig_infop_o1_cliente';
 
@@ -128,10 +136,12 @@ describe('H8 — verificador del modelo nuevo', () => {
       }, 'se bifurca'],
       ['tarifas.habilitadas', 'eventual con otra', poner('clientes/c1', 'tarifasHabilitadas', [{ nivel: 'general' }, { nivel: 'eventual' }]), 'clientes/c1'],
       ['tarifas.habilitadas', 'propias en un chofer de proveedor', poner('choferes/ch2', 'tarifasHabilitadas', []), 'choferes/ch2'],
-      ['tarifas.vigencia', 'una versión que no regía', b => {
-        const primera = Object.keys(b['tarifas']).filter(k => k.includes('General')).sort()[0];
-        for (const doc of [en(b, 'operaciones/o11/tarifaAplicadaCliente'), en(b, 'informesOp/mig_infop_o11_cliente/datosOperacion/tarifaAplicada')]) doc['idTarifa'] = primera;
-      }, 'operaciones/o11', 'aviso'],
+      ['tarifas.vigencia', 'anterior al inicio de su versión', varios(usarGeneral('o3', '2025-06-01'), b => {
+        // Con base manual, la protección no depende del precio de esa versión.
+        const op = b['operaciones']['o3'];
+        op['tarifaBaseManualCliente'] = en(b, 'operaciones/o3/valoresNuevos/cliente')['tarifaBase'];
+      }), 'operaciones/o3', 'aviso'],
+      ['tarifas.reemplazadas', 'posterior al reemplazo de su versión', usarGeneral('o11', '2025-01-10'), 'operaciones/o11', 'aviso'],
       ['reportes.recalculo', 'un resumen con otra cantidad', b => {
         const [id] = Object.keys(b['resumenesOp']);
         b['resumenesOp'][id]['cantidadOps'] = 99;
@@ -159,6 +169,66 @@ describe('H8 — verificador del modelo nuevo', () => {
 
     it('todos los controles tienen su caso', () => {
       expect(CONTROLES.map(c => c.id).filter(id => !casos.some(c => c[0] === id))).toEqual([]);
+    });
+  });
+
+  describe('las tarifas fuera de vigencia: cada referencia, en un solo control', () => {
+    /** Desde cuándo rige la última General. */
+    const ultimaDesde = (fecha: string): Cambio => poner(`tarifas/${general('2025-06-01')}`, 'vigenciaDesde', fecha);
+    const revisar = async (cambio: Cambio) => {
+      const r = await verificar(cambio);
+      const de = (id: string) => r.de(id).problemas;
+      return { fuera: [...r.errores, ...r.avisos], errores: r.errores, vigencia: de('tarifas.vigencia'), reemplazadas: de('tarifas.reemplazadas') };
+    };
+
+    it('el día en que empieza su versión: ninguno', async () => {
+      expect((await revisar(ultimaDesde('2025-06-10'))).fuera).toEqual([]);
+    });
+
+    it('el mismo día del reemplazo: sólo reemplazadas', async () => {
+      const r = await revisar(varios(ultimaDesde('2025-06-10'), usarGeneral('o11', '2025-03-10')));
+      expect(r.fuera).toEqual(['tarifas.reemplazadas']);
+      expect(r.reemplazadas).toEqual([
+        `(aviso) operaciones/o11: del lado cliente, su tarifa (tarifas/${general('2025-03-10')}) dejó de regir el 2025-06-10, y la operación es del 2025-06-10.`,
+      ]);
+    });
+
+    it('el último día antes del reemplazo: ninguno', async () => {
+      const r = await revisar(varios(ultimaDesde('2025-06-11'), usarGeneral('o11', '2025-03-10')));
+      expect(r.reemplazadas).toEqual([]);
+      expect(r.vigencia.join()).not.toContain('operaciones/o11');
+    });
+
+    it('las anteriores, agrupadas por versión: los totales, y la más alejada', async () => {
+      const contar = (b: Base, version: string) => {
+        const ops = Object.entries(b['operaciones']).filter(([, op]) => (op['fecha'] as string) < '2025-06-15');
+        const usos = ops.map(([, op]) => ['tarifaAplicadaCliente', 'tarifaAplicadaChofer'].filter(l => (op[l] as Doc | null)?.['idTarifa'] === version).length);
+        return { referencias: usos.reduce((x, y) => x + y, 0), operaciones: usos.filter(n => n > 0).length };
+      };
+      let deJunio = { referencias: 0, operaciones: 0 };
+      let deMarzo = deJunio;
+      const r = await revisar(varios(
+        ultimaDesde('2025-06-15'), poner(`tarifas/${general('2025-03-10')}`, 'vigenciaDesde', '2025-03-11'), usarGeneral('o3', '2025-06-01'),
+        b => { deJunio = contar(b, general('2025-06-01')); deMarzo = contar(b, general('2025-03-10')); },
+      ));
+      // Hay operaciones con los dos lados en la misma versión, y o3 está en las dos versiones: en el total cuenta una vez.
+      expect(deJunio.referencias).toBeGreaterThan(deJunio.operaciones);
+      expect(deMarzo).toEqual({ referencias: 3, operaciones: 2 });
+      expect(r.vigencia).toEqual([
+        `(aviso) En total, ${deJunio.referencias + 3} referencias en ${deJunio.operaciones + 1} operaciones, de 2 versiones: anteriores al inicio de su versión.`,
+        `(aviso) tarifas/${general('2025-06-01')} (General): empieza el 2025-06-15; ${deJunio.referencias} referencias en ${deJunio.operaciones} operaciones, `
+          + 'del 2025-03-10 al 2025-06-10. La más alejada es operaciones/o3, del 2025-03-10: 97 días antes.',
+        `(aviso) tarifas/${general('2025-03-10')} (General): empieza el 2025-03-11; 3 referencias en 2 operaciones, `
+          + 'del 2025-03-10 al 2025-03-10. La más alejada es operaciones/o2, del 2025-03-10: 1 día antes.',
+      ]);
+      expect(r.reemplazadas).toEqual([]);
+    });
+
+    it('una versión que nunca rigió: error, y en un solo control', async () => {
+      const r = await revisar(ultimaDesde('2025-03-10'));
+      expect(r.fuera).toEqual(['tarifas.vigencia']);
+      expect(r.errores).toEqual(['tarifas.vigencia']);
+      expect(r.vigencia.every(p => p.includes('va del 2025-03-10 al 2025-03-10'))).toBeTrue();
     });
   });
 

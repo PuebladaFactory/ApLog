@@ -71,6 +71,19 @@ function finConSucesoras<T extends VersionConVigencia>(version: T, sucesoras: Ma
   return null;
 }
 
+/** Desde y hasta cuándo rige una versión: `fin` es exclusivo, y null si no tiene. */
+export interface IntervaloVigencia {
+  inicio: string;
+  fin: string | null;
+}
+
+/** El intervalo de cada versión, por idTarifa, con la misma regla que
+ *  vigentesEnFecha. `versiones`: TODAS, activas e inactivas. */
+export function intervalosDeVigencia<T extends VersionConVigencia>(versiones: T[]): Map<string, IntervaloVigencia> {
+  const sucesoras = mapaSucesoras(versiones);
+  return new Map(versiones.map(v => [v.idTarifa, { inicio: dia(v.vigenciaDesde), fin: finConSucesoras(v, sucesoras) }] as const));
+}
+
 /** Versiones que rigen en `fecha` ('YYYY-MM-DD'). `versiones`: TODAS las
  *  versiones del conjunto a evaluar (activas e inactivas) — sin las
  *  inactivas no se pueden calcular los fines. Se devuelven ordenadas por
