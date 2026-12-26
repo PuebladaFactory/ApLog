@@ -40,6 +40,14 @@
         { "fieldPath": "estado", "order": "ASCENDING" },
         { "fieldPath": "estadoFinanciero", "order": "ASCENDING" }
       ]
+    },
+    {
+      "collectionGroup": "operaciones",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "estado.ciclo", "order": "ASCENDING" },
+        { "fieldPath": "fecha", "order": "DESCENDING" }
+      ]
     }
   ],
   "fieldOverrides": []
