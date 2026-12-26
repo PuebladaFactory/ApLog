@@ -10,6 +10,7 @@ import { RefTarifaAplicada } from 'src/app/interfaces/ref-tarifa-aplicada';
 import { fechaNegocioDe } from 'src/app/shared/utils/fecha.util';
 import { igualesPorContenido } from 'src/app/shared/utils/igualdad.util';
 import { ArmadoOperaciones, ControlDeLado, FuentesOperaciones, ID_NUMERADOR, problemasDePlata, sumasNuevas } from './h5-operaciones.util';
+import { ContratacionActual, PreciosTarifa, problemasDeProteccion } from './h5-proteccion.util';
 import { cierraEnElModeloNuevo, totalDe } from './h5-valores.util';
 import { idItemTablero, idRegistroEventual } from './ids-derivados.util';
 import { DocLegado } from './mapeo-ids.util';
@@ -50,6 +51,11 @@ export function problemasDeOperaciones(
     }
   }
   revisarPlata(legibles, armado.controles, problemas);
+  const precios = new PreciosTarifa([...releido.tarifas, ...releido.tarifasEspeciales]);
+  const contratacion = new ContratacionActual(releido.choferes);
+  for (const { id, op } of legibles) {
+    problemas.push(...problemasDeProteccion(op, precios, contratacion).map(p => `operaciones/${id}: ${p}.`));
+  }
   problemas.push(...problemasDePlata(armado.sumasAntes, sumasNuevas(releido.operaciones)));
 
   if (problemas.length <= MAX_PROBLEMAS) return problemas;

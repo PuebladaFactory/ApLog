@@ -65,7 +65,7 @@ export interface LadoViejo {
   multiplicador: number;
   partes: Partes;
   nivel: RefTarifaAplicada['nivel'] | 'eventual';
-  /** El de la categoría de su referencia, en la columna del lado; en una eventual, su valor. */
+  /** El de la categoría de su referencia, en la columna del lado; en una eventual, el valor que se cargó. */
   precio: number;
 }
 
@@ -78,7 +78,6 @@ export interface LadoNuevo {
   reglas: Regla[];
   multiplicador: number;
   partes: Partes;
-  tarifaBaseManual: number | null;
   problema: string | null;
 }
 
@@ -86,13 +85,12 @@ export interface LadoNuevo {
 export function corregirLado({ total, multiplicador, partes: viejas, nivel, precio }: LadoViejo): LadoNuevo {
   const nuevo: LadoNuevo = {
     forma: formaDelTotal(viejas.tarifaBase, multiplicador, restoDe(viejas), total),
-    convertida: false, reglas: [], multiplicador, partes: { ...viejas }, tarifaBaseManual: null, problema: null,
+    convertida: false, reglas: [], multiplicador, partes: { ...viejas }, problema: null,
   };
   /** El importe se puso a mano: la base es lo que falta para dar el total. */
   const baseAMano = () => {
     nuevo.reglas.push('baseManual');
     nuevo.partes.tarifaBase = sinMultiplicar(total - restoDe(viejas), nuevo.multiplicador);
-    nuevo.tarifaBaseManual = nuevo.partes.tarifaBase;
     if (nuevo.partes.tarifaBase < 0) nuevo.problema = 'los adicionales superan el total: la tarifa base daría negativa';
   };
 

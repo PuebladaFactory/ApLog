@@ -64,8 +64,7 @@ const eventual = (cliente: number, chofer: number): Doc => ({
 /**
  * o1 general; o2 y o3 el mismo día, con ids de 13 y 16 dígitos; o4 especial del lado cliente y
  * General del otro; o5 personalizada; o6 eventual cerrada, de proveedor; o7 eventual abierta;
- * o8 de un chofer recreado; o9 descartada. Las que siguen vivas tienen la tarifa base igual al precio
- * de su tarifa.
+ * o8 de un chofer recreado; o9 descartada. Todas tienen la tarifa base igual al precio de su tarifa.
  */
 export async function base(): Promise<Base> {
   const tarifas = baseTarifas();
@@ -74,7 +73,10 @@ export async function base(): Promise<Base> {
   return {
     tarifas: tarifas['tarifas'], tarifasEspeciales: tarifas['tarifasEspeciales'], _backup_mapeoTarifas: tarifas['_backup_mapeoTarifas'],
     clientes: { c1: empresa('Cliente Uno'), c2: empresa('Cliente Dos'), c3: empresa('Cliente Tres') },
-    choferes: { ch1: {}, ch2: {}, mig_chofer_2900: {} },
+    choferes: {
+      ch1: { contratacion: { tipo: 'directo' } }, ch2: { contratacion: { tipo: 'proveedor', idProveedor: 'p1' } },
+      mig_chofer_2900: { contratacion: { tipo: 'directo' } },
+    },
     proveedores: { p1: empresa('Proveedor de hoy') },
     vehiculos: {
       mig_vehiculo_ch1_0: vehiculo('AAA111', deChofer('ch1')),
@@ -84,7 +86,7 @@ export async function base(): Promise<Base> {
     asignaciones: {}, registrosOpEventuales: {}, numeradores: { LQCL: { ultimoNumero: 7 } },
     operaciones: {
       o1: opVieja(1700000000001),
-      o2: opVieja(1700000000000123, { fecha: '10/03/2025' }),
+      o2: opVieja(1700000000000123, { fecha: '10/03/2025', valores: valoresViejos(1100, 850) }),
       o3: opVieja(1700000000009, { fecha: '2025-03-10', estado: estadoViejo('facCliente'), valores: valoresViejos(1100, 850) }),
       o4: opVieja(1700000000004, {
         cliente: clienteViejo(1002, { tarifaTipo: nivel('especial'), idTarifa: ESP_CLIENTE }), tarifaTipo: nivel('especial'),

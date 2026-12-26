@@ -94,6 +94,9 @@ export class HerramientaOperacionesService implements HerramientaMigracion {
     'Lo cobrado y lo pagado no cambian nunca. Cambian las partes que los explican: la tarifa base que la app ' +
       'vieja guardó ya multiplicada se guarda dividida por su multiplicador, que es como la lee el modelo nuevo ' +
       '(RD28); y si las partes no daban el total, se corrigen las partes o el multiplicador (RD29).',
+    'Una tarifa base que no es la de su tarifa queda protegida, esté el lado liquidado o no (RD30): se guarda como ' +
+      'tarifa base manual y, en una eventual, como su valor. Así un recálculo no la cambia. Los km y el acompañante sí ' +
+      'se vuelven a calcular. Si algún lado quedara sin proteger, bloquea.',
     'En la misma pasada arma un tablero de asignaciones por fecha, un registro por cada eventual que no ' +
       'esté abierta y el numerador OPER.',
     'Esperado sobre la copia del 2026-12-21 (no son guardas: en el corte cambia): 9.259 leídas, 37 ' +
@@ -105,8 +108,8 @@ export class HerramientaOperacionesService implements HerramientaMigracion {
     'Los punteros a los InformeOp quedan vacíos hasta que H6 los cree. Las operaciones en proforma figuran ' +
       'así, sin un borrador detrás, también hasta H6.',
     'Los avisos y el informe descargable listan lo que conviene mirar: los vehículos dudosos, las tarifas ' +
-      'base convertidas, los lados corregidos, los valores que venían como texto, las que tienen un importe ' +
-      'distinto del de su tarifa y todavía se pueden recalcular, las abiertas, las proformas y las que siguen vivas.',
+      'base convertidas, los lados corregidos, los valores que venían como texto, los importes ' +
+      'protegidos (los liquidados, resumidos por mes), las abiertas, las proformas y las que siguen vivas.',
     'No se puede repetir sobre su propia salida. Después de correrla, H0, H1 y H4 quedan bloqueadas.',
   ];
 

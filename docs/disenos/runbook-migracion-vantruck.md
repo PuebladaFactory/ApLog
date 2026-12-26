@@ -187,9 +187,18 @@ A14 quedó resuelta (RD7).
 - 4.10: el desglose de una liquidación puede no coincidir con los subtotales viejos;
 - I7, nueva: el multiplicador y las partes corregidos.
 
+**Pasada R24 (2026-12-26), segunda simulación de H5:**
+- 4.8: su resultado, sin ningún bloqueo;
+- RD30, nueva: un importe que no es el de su tarifa queda protegido de un recálculo, también en los lados en
+  proforma o liquidados. Reemplaza la medición de las vivas con otro importe, y cambia dónde queda la base
+  de RD29. Cambia 4.8, 4.9 y 5.6;
+- I8, nueva: el valor de una eventual editada;
+- 5.6: qué les pasa a las protegidas en el recálculo por vigencia;
+- Fase 5: una operación más para mirar con el usuario.
+
 Hasta R7, ninguna pasada cambió la estructura, el orden de los pasos ni los irreversibles. R8
 agregó un paso, 1.1b, y R9 otro, 5.1b, sin mover los demás. R13 y R14 no agregaron ni movieron
-ninguno: H9 es un sub-paso de 4.5. R15 a R23 tampoco: siguen siendo 51 pasos.
+ninguno: H9 es un sub-paso de 4.5. R15 a R24 tampoco: siguen siendo 51 pasos.
 
 ---
 
@@ -283,7 +292,7 @@ como pendientes: se repiten en cada ensayo y en el corte.
 
 ## Decisiones del runbook (RD)
 
-Tomadas por Nico: RD1 a RD6 en R2, RD7 y RD8 en R3, RD9 y RD10 en R4, RD11 en R7, RD12 en R8, RD13 en R11 (sin excepciones desde R13), RD14 en R13, RD15 a RD20 en R14, RD21 en R16, RD22 en R17, RD23 a RD25 en R18, RD26 en R21, RD27 y RD28 en R22, y RD29 en R23.
+Tomadas por Nico: RD1 a RD6 en R2, RD7 y RD8 en R3, RD9 y RD10 en R4, RD11 en R7, RD12 en R8, RD13 en R11 (sin excepciones desde R13), RD14 en R13, RD15 a RD20 en R14, RD21 en R16, RD22 en R17, RD23 a RD25 en R18, RD26 en R21, RD27 y RD28 en R22, RD29 en R23, y RD30 en R24.
 Cada una dice qué paso cambia.
 
 **Convención de nombres (R4):**
@@ -626,17 +635,37 @@ Cada una dice qué paso cambia.
     | 1 | total 0, con partes que no lo explican, o con un precio distinto de 0 y multiplicador distinto de 0 | multiplicador 0 y las cuatro partes en 0, que es lo que escribe la app con multiplicador 0 |
     | 2 | multiplicador 0 y total distinto de 0 | multiplicador 1; si así tampoco da, sigue por el 4 |
     | 3 | Personalizada con tarifa base, km y precio en 0, que no da su total | `kmAdicional` = total − acompañante − adicional extra |
-    | 4 | cualquier otra que no da su total | `tarifaBase` = (total − km − acompañante − adicional extra) ÷ multiplicador, con el redondeo de RD28, y ese valor también en `tarifaBaseManualCliente` o `tarifaBaseManualChofer` |
+    | 4 | cualquier otra que no da su total | `tarifaBase` = (total − km − acompañante − adicional extra) ÷ multiplicador, con el redondeo de RD28. Si no es el precio de su tarifa, queda protegida (RD30) |
 
   - **El precio** es el de la categoría de su `tarifaAplicada*` ya resuelta, o el valor de la eventual. Un
     viaje con tarifa 0 y total 0 conserva su multiplicador.
   - **Si la base o los km dieran negativos, bloquea.** Después de esto no puede quedar ningún lado sin
     cerrar: al armar es un bloqueo, y al verificar, un problema.
-  - **Hasta dónde protege la base manual.** Al recalcular, la app conserva la tarifa base manual, pero
-    vuelve a calcular los km y el acompañante con la tarifa. **En una eventual no la mira:** recalcula desde
-    `datosTarifaEventual.valor`. H5 cuenta esas eventuales y las avisa.
 
   Cambia 4.8, 4.9, 4.10 y 4.11.
+- **RD30 (R24) — Un importe que no es el de su tarifa queda protegido.** Decisión de Nico, 2026-12-26, con la
+  segunda simulación a la vista. La referencia por fecha (RD24) no cambia.
+  - **Por qué en todos los lados, y no sólo en los libres:** editar un InformeOp recalcula sus valores aunque
+    el cambio sea la observación, y se puede editar con la liquidación en `'borrador'` o `'emitido'`.
+  - **La regla, por lado,** después de RD28 y RD29, con multiplicador distinto de 0 y la tarifa base a más de un
+    centavo del precio:
+    - **no eventual:** la base va también en `tarifaBaseManualCliente` o `tarifaBaseManualChofer`;
+    - **eventual:** la base pasa a ser `datosTarifaEventual.<lado>.valor`, con el concepto intacto, porque el
+      motor no mira la base manual de una eventual. Ninguna eventual lleva `tarifaBaseManual*`. El registro de
+      `registrosOpEventuales` lleva el valor nuevo. Vale también para las que venían como texto.
+
+    Donde la base es el precio, no se escribe nada, tampoco si la completó RD29. Las reglas de RD29 miran el
+    valor que la eventual traía, no el nuevo.
+  - **"El precio" es el que tomaría el motor.** En el lado chofer, la columna (chofer directo o proveedor) sale
+    de la contratación que el chofer tiene **hoy**, no de la que tenía en la operación. Si cambió, un recálculo
+    tomaría la otra columna: esas operaciones también quedan protegidas, y se cuentan aparte.
+  - **Límite conocido, que no se resuelve:** protege la tarifa base. Los km y el acompañante se vuelven a
+    calcular con la tarifa, así que ahí el total todavía puede cambiar. Incluye los km que completa el caso 3
+    de RD29.
+  - **Mientras una abierta tenga la base manual,** cambiarle la sección o la categoría de la Personalizada no le
+    cambia la tarifa base. El campo sólo se saca desde el editor del InformeOp, después de cerrarla.
+
+  Cambia 4.8, 4.9 y 5.6.
 
 ---
 
@@ -655,7 +684,7 @@ pasaron a llamarse HU1 a HU3 ("Contradicciones y huecos").
 | H1 | Entidades, vehículos, vendedores y `tarifasHabilitadas`; recrea los 6 choferes borrados (RD16); un vehículo por elemento, con id derivado del chofer y la posición (RD17) | 4.3 | H0 | **Construida en R15 y corrida el 2026-12-25 sobre la copia** (resultado en 4.3; `h1-entidades.util.ts` y `h1-entidades.service.ts`, en `servicios/migracion-vantruck/`). No reejecutable. No reusa los servicios viejos: `ChoferMigrationService`, `ClienteMigrationService` y `ProveedorMigrationService` se escribieron para demo: tienen nombres de backup fijos con fecha y cruzan entidades **por CUIT**, que no es único: **2 valores repetidos entre 4 choferes y 19 CUIT que son chofer y proveedor a la vez** (M2-7). El cruce real es por el id numérico viejo, que está en el propio documento (M-C1). Además, `ChoferMigrationService` crea los vehículos con id aleatorio y bajo el chofer aunque sea de proveedor (4.3, punto 4). La "Fecha de nacimiento de choferes" (4.3, punto 6) existe y probablemente no tenga nada que normalizar (M-C3) |
 | H2 | Legajos, con los de los 6 recreados (RD16) y las URL de Storage (RD20) | 4.5 | H1, H9 | **Construida en R16 y corrida el 2026-12-25 sobre la copia** (resultado en 4.5; `h2-legajos.util.ts` y `h2-legajos.service.ts`). No reejecutable. Crea las categorías de documentación que falten. No reusa `LegajoMigrationService`: asume `fechaVto` en milisegundos y en la copia son texto (M-C2), y deja afuera, sin frenar, lo que no cruza. El cruce es por `idChofer` numérico, no por CUIT |
 | H4 | Tarifas: la General fundida, las Especiales y las Personalizadas, la correspondencia `idTarifa` viejo → versión nueva y su verificación valor por valor (RD23) | 4.7 | H1 | **Construida en R18, corrida el 2026-12-25 sobre la copia, también con RD26 (R21)** (`h4-tarifas.util.ts`, `h4-verificacion.util.ts` y `h4-tarifas.service.ts`). Reejecutable hasta que corra H5. Deja `_backup_mapeoTarifas`, que se lee con `MapeoTarifasService`, y la regla RD24. No reusa `TarifaMigrationService` |
-| H5 | Operaciones, tableros, `registrosOpEventuales` (desde las operaciones, RD19) y el numerador `OPER` | 4.8, 4.8b | H1, H4 | **Construida en R22; simulada sobre la copia el 2026-12-26 y ajustada en R23, sin volver a simular** (`h5-operaciones.util.ts`, `h5-valores.util.ts`, `h5-vehiculos.util.ts`, `h5-referencias.util.ts`, `h5-tableros.util.ts`, `h5-verificacion.util.ts` y `h5-operaciones.service.ts`). No reejecutable. Las eventuales van acá y no en H4 porque su `idOperacion` es el de la operación migrada. No reusa `OperacionMigrationService`, que sólo tiene limpiezas de demo, ni `TarifaMigrationService` |
+| H5 | Operaciones, tableros, `registrosOpEventuales` (desde las operaciones, RD19) y el numerador `OPER` | 4.8, 4.8b | H1, H4 | **Construida en R22; simulada dos veces sobre la copia el 2026-12-26; ajustada en R24, sin volver a simular** (`h5-operaciones.util.ts`, `h5-valores.util.ts`, `h5-proteccion.util.ts`, `h5-vehiculos.util.ts`, `h5-referencias.util.ts`, `h5-tableros.util.ts`, `h5-verificacion.util.ts` y `h5-operaciones.service.ts`). No reejecutable. Las eventuales van acá y no en H4 porque su `idOperacion` es el de la operación migrada. No reusa `OperacionMigrationService`, que sólo tiene limpiezas de demo, ni `TarifaMigrationService` |
 | H6 | InformeOp e `informesLiq`, en una sola herramienta, con el tramo y el `periodoClave` de RD18 | 4.9, 4.10 | H5, el Excel del usuario | No existe. Una sola herramienta resuelve C9: los ids de los dos lados salen de la misma pasada |
 | H7 | Apertura de saldos | 4.13 | H6, A2 | No existe |
 | H8 | Verificador del modelo nuevo | 4.14 | crece con cada herramienta | No existe. `herramientas/mediciones` lee campos del modelo viejo y no sirve sobre el destino migrado (V1) |
@@ -1754,7 +1783,7 @@ puede.
   **Lo necesitan:** 4.8b, 4.9, 4.10 y 4.11.
 - **Punto de control (RD15):** después de 4.7 y justo antes de 4.8, el export de la base entera. Los
   ensayos siguientes vacían (1.1b), lo importan y corren desde acá.
-- **Ejecuta:** `/migracion`, con H5 (construida en R22, ajustada en R23, sin ejecutar). La colección vieja y la nueva se
+- **Ejecuta:** `/migracion`, con H5 (construida en R22, ajustada en R23 y R24, sin ejecutar). La colección vieja y la nueva se
   llaman igual (`operaciones`): H5 lee las viejas y las reemplaza, y no las puede releer después. Por
   eso no es reejecutable sobre su propia salida.
 - **Bloquea antes de armar nada si:**
@@ -1860,7 +1889,10 @@ puede.
      base se convierte (RD28) y las partes que no dan su total se corrigen (RD29). **Controles de plata:** las sumas de lo cobrado y lo pagado, antes y después,
      tienen que ser iguales; y en cada lado, tarifa base × multiplicador más los adicionales tiene que dar
      el total viejo, con un centavo de tolerancia. Si no, H5 bloquea. Al verificar, además, cada operación
-     tiene que conservar su `aCobrar` y su `aPagar`: dos errores que se compensan pasan una suma.
+     tiene que conservar su `aCobrar` y su `aPagar`: dos errores que se compensan pasan una suma. **Control
+     de protección (RD30):** en todo lado con multiplicador distinto de 0, la base que tomaría el motor tiene que
+     ser la de `valoresNuevos`, y ninguna eventual puede tener `tarifaBaseManual*`. Al armar, bloquea; al
+     verificar, es un problema.
      - **La `tarifaBase` que venía multiplicada se divide por su multiplicador (RD28).** No todas vienen
        así: H5 lo decide por cada lado de cada operación. Los conteos `total_*` miden los valores viejos, y
        los `base_*_convertidas`, lo que se dividió, con las vivas aparte. El informe trae las convertidas
@@ -1871,14 +1903,16 @@ puede.
        multiplicador 0, y al cerrarla daría 0. La causa del caso 3, leída en el código de `main`: al cerrar
        una Personalizada con adicional por km, la app vieja sumaba los km al total y **no** los guardaba en
        `kmAdicional`.
-     - **`datosTarifaEventual.valor` ya venía sin multiplicar** en la app vieja: se copia, aunque no coincida
-       con lo liquidado. **Si venía escrito como texto, se convierte** sólo cuando no es ambiguo en formato
+     - **`datosTarifaEventual.valor` ya venía sin multiplicar** en la app vieja: se copia, salvo que
+       no sea la base final: ahí pasa a serlo (RD30, I8). **Si venía escrito como texto, se convierte** sólo
+       cuando no es ambiguo en formato
        argentino ("140.000,00", "242000"), con aviso y en la lista `textosConvertidos`. "140000.50", "1.50",
        "1,500", vacío o con letras: bloquea. Un texto en `valores` bloquea siempre.
-     - **Las vivas con un importe distinto al de su tarifa se miden y no se cambian.** Si alguien las
-       recalcula en la app nueva, pasan al precio de la tarifa. H5 cuenta los lados libres sin base manual,
-       con la suma a favor y en contra de la empresa, y los lista en `vivasConOtroImporte`. La diferencia es
-       sólo de tarifa base: no mira los km ni el acompañante.
+     - **Los importes que no son los de su tarifa quedan protegidos (RD30).** Los conteos `protegida_<lado>_*`
+       separan eventual de no eventual y libre, proforma o liquidado. En las no eventuales, `origen` dice de
+       dónde sale la base: el precio de una versión posterior del linaje, el de una anterior, el de la
+       contratación que tenía el chofer, o ninguno. El informe lista las libres y en proforma en `protegidas`, y
+       resume las liquidadas por mes, lado y nivel en `protegidasLiquidadas`.
      - **`acompanianteCant`:** el campo viejo es `acompanienteCant`. Donde falta va 1 si lleva
        acompañante y 0 si no, que es lo que cuentan los dos motores cuando no hay cantidad.
   6. **`tarifaAplicadaCliente` y `tarifaAplicadaChofer` en toda operación que no sea
@@ -1940,6 +1974,23 @@ puede.
   - **Lo que tiene que dar la próxima, con RD29:** 0 bloqueos, 9.222 migradas, 445 eventuales, 443 registros,
     las sumas de antes y de después iguales, 28 lados por el caso 3 y 22 entre el 1 y el 4, más los dos de la
     Especial.
+- **Segunda simulación sobre la copia (2026-12-26), con RD29 y antes de RD30:**
+  - **0 bloqueos**, 9.222 migradas, 445 eventuales, 443 registros, 543 tableros y 10.246 escrituras;
+  - las sumas, iguales antes y después: **2.072.393.704,07 a cobrar y 1.495.122.424,89 a pagar**;
+  - RD29, en lados:
+
+    | Caso | Cliente | Chofer |
+    |---|---:|---:|
+    | 1. total 0 | 3 | 9 |
+    | 2. multiplicador 0 | 1 | 0 |
+    | 3. km de Personalizada | 14 | 14 |
+    | 4. base que falta | 9 | 11 |
+
+  - **47 lados libres con un importe que no es el de su tarifa:** 46 de chofer no eventuales y 1 eventual de
+    cliente. En 40 de los 46 la base parece el precio de una versión posterior: se cerraron con el aumento ya
+    cargado. De ahí sale RD30;
+  - **lo que tiene que dar la próxima:** los mismos totales, 0 bloqueos y esos 47 lados entre los protegidos
+    libres, más los que completó RD29 y los de choferes que cambiaron de contratación. Los que están en proforma o liquidados no se midieron.
 - **Condición conocida — las operaciones vivas vienen como están (R7).** **1.016** de las 9.222
   migradas no están liquidadas de los dos lados (M7, con la traducción de la tabla de arriba):
 
@@ -2105,7 +2156,8 @@ puede.
     `aCobrar` o `aPagar` de la operación, con un centavo de tolerancia. Sin
     excepciones: H5 no deja ninguna sin cerrar (RD29);
   - en cada InformeOp, `valores.tarifaBaseManual` igual a la `tarifaBaseManual*` de su lado en la operación,
-    o `null` si no la tiene (RD29).
+    o `null` si no la tiene (RD30). En una eventual, `datosOperacion.datosEventual` lleva el valor de la operación
+    migrada, que puede ser el cambiado (I8).
 - **Detalle:** la spec del runbook; `modulo-reportes` y `modulo-liquidacion`.
 
 ### 4.10 Liquidaciones (`informesLiq`) 🟥
@@ -2557,7 +2609,8 @@ Todas, en este orden. Cualquiera que falle detiene el switch.
 
 ### Con el usuario, en los primeros días después del switch
 
-No es un paso: son dos cosas para hacer con el usuario apenas empiece a cargar en la app nueva (R21).
+No es un paso: son tres cosas para hacer con el usuario apenas empiece a cargar en la app nueva (R21; la 3, de
+R24).
 
 1. **Convertir a modo `'km'` una Personalizada.** Es la que en la app vieja se armó con base 0 y sólo el
    adicional por km (`idTarifa` 179388630490953). Migrada como está calcula lo mismo. La conversión es una
@@ -2566,6 +2619,9 @@ No es un paso: son dos cosas para hacer con el usuario apenas empiece a cargar e
    Fuera de esos casos la app nueva no deja cargar la operación hasta que habilite la General para la
    entidad o la cargue como eventual. La vieja la cargaba igual. La lista, con el motivo de cada una, sale
    del informe de H4 (`entidadesConEspecialParcial`).
+3. **Mirar la operación `FIvHThdT54yUE1uwfvCY`,** que está sin liquidar del lado chofer. Tiene 113.190 a pagar, y
+   el 70 % de su tarifa son 161.700: el multiplicador parece aplicado dos veces. Se migra con el importe que
+   figura, y protegido (RD29, RD30): si está mal, se corrige a mano antes de liquidarla.
 
 ### 5.1 Reemplazo de rama `refactor` → `main`
 
@@ -2701,6 +2757,12 @@ No es un paso: son dos cosas para hacer con el usuario apenas empiece a cargar e
   y la General nueva los fusiona. **Con RD24 (R18) van a ser muchas menos:** 228 de esas 235 eran
   Personalizadas posteriores a su reemplazo, y ahora quedan alineadas. El número nuevo lo da H5. Las
   liquidadas desalineadas no se recalculan, pero figuran en el mismo panel como excluidas.
+
+  **Si se recalculan, a las protegidas no les cambia la tarifa base (R24, RD30).** El recálculo por vigencia las
+  re-apunta a la versión que rige en su fecha y vuelve a calcular los km y el acompañante, pero la base manual
+  manda sobre el precio. Es lo que se busca: esos importes ya se acordaron. Para que una tome el precio de la
+  tarifa hay que sacarle antes la base manual, en el editor del InformeOp. Las eventuales no tienen referencia y
+  no aparecen en el panel.
 
   **Es ruido cosmético, no un error.** Pero una lista así sin aviso previo se lee como que algo
   salió mal: avisarle a Vantruck antes del corte.
@@ -2917,6 +2979,7 @@ error de la herramienta, no una decisión.** Para sumar uno, se agrega con su pa
 | I4 | `op.vehiculo` de la operación ambigua de las dos AAA111 | el vehículo de la **primera coincidencia** por dominio | el vehículo realmente usado | el snapshot viejo no tiene id de vehículo; con dos candidatos, no hay cómo elegir sin mirar. Se revisa en V13 y se corrige si no es el correcto, así que puede dejar de ser infidelidad | 4.8 punto 3, V13 de 4.14 |
 | I6 | `fecha` del registro de cada eventual (`registrosOpEventuales`) | la fecha de la **operación** | la del cierre, que es la que guarda el modelo nuevo | la operación vieja no guarda cuándo se cerró (RD19, R22) | 4.8 |
 | I7 | El multiplicador y las partes (`tarifaBase`, `kmAdicional`, `acompValor`, `adExtraValor`) de los lados que no explicaban su total | los **corregidos** para que lo expliquen | los que guardó la app vieja | el total es lo que se cobró o se pagó. Con las partes viejas, los lectores del modelo nuevo darían otro importe (RD29). Los valores de antes quedan en la lista `corregidas` del informe de H5 | 4.8 punto 5 |
+| I8 | `datosTarifaEventual.<lado>.valor` de una eventual cuyo importe se editó, y su registro en `registrosOpEventuales` | el importe **final** | el valor que se había cargado como eventual | el motor recalcula una eventual desde ese valor y no mira la base manual: con el original, cualquier recálculo pisaría lo que se cobró o se pagó (RD30). El original queda en `pf-logistics` | 4.8 punto 5 |
 
 No son infidelidades, y por eso no están en la lista:
 - `idItem`: el modelo no le pide historia, es una identidad local de la fila;

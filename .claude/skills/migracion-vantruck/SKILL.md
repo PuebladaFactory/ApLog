@@ -341,7 +341,8 @@ Después del backup completo y de deployar este código en `pf-logistics`:
    **La `tarifaBase` no se copia, se convierte (RD28):** la app vieja la guardaba multiplicada al cerrar y
    los lectores del modelo nuevo la multiplican siempre.
    **Manda el importe que figura (RD29):** `aCobrar` y `aPagar` no se tocan; si las partes no los explican,
-   H5 corrige las partes o el multiplicador, y la base puesta a mano queda como manual.
+   H5 corrige las partes o el multiplicador. **Una tarifa base que no es la de su tarifa queda protegida de un
+   recálculo (RD30),** esté el lado liquidado o no: como `tarifaBaseManual*` y, en una eventual, como su valor.
    **`tarifaAplicada*` sale de RD24** (runbook), con la correspondencia que deja H4 en
    `_backup_mapeoTarifas`: el nivel, del `tarifaTipo` de la operación; la versión, la del `idTarifa`
    que registró (`chofer.idTarifa`, `cliente.idTarifa`) si todavía valía en su fecha, y si no, la que
