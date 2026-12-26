@@ -195,11 +195,123 @@ describe('H4 — Especiales', () => {
     expect(p.avisos.join()).toContain('2 Especiales vigentes con distinto alcance');
   });
 
-  it('una categoría en 0 queda en 0 y se informa; una que no está en la General bloquea', async () => {
-    const { informe, especiales } = await correr(b => { b['tarifasEspCliente']['a'] = version(ESP_CLIENTE, [[1, 'x', 0]], { idCliente: 1002 }); });
-    expect(especiales[`mig_tarifa_EspCliente_${ESP_CLIENTE}`].secciones[0].categorias[0].valor).toBe(0);
-    expect(informe.especialesVigentesEnCero.map(e => e.categorias)).toEqual([['Utilitario']]);
+  it('una categoría que no está en la General bloquea', async () => {
     expect(await bloqueos(b => { b['tarifasEspCliente']['a'] = version(ESP_CLIENTE, [[9, 'x', 1]], { idCliente: 1002 }); })).toContain('la categoría 9 no existe en la General');
+  });
+});
+
+describe('H4 — Especiales: las categorías de relleno (RD26)', () => {
+  const ESP = `mig_tarifa_EspCliente_${ESP_CLIENTE}`;
+  const especial = (...cargas: Parameters<typeof version>[1]) => (b: Base) => {
+    b['tarifasEspCliente']['a'] = version(ESP_CLIENTE, cargas, { idCliente: 1002 });
+  };
+  const ordenes = (e: EspecialDoc) => e.secciones[0].categorias.map(c => c.orden);
+
+  it('con otra con valor, la de 0 no se carga; también en una histórica, y si era null', async () => {
+    const historica = idDe('2025-03-20');
+    const { p, especiales, informe } = await correr(b => {
+      especial([1, 'x', 1050], [2, 'x', 0])(b);
+      b['historialTarifasEspCliente'] = { h: version(historica, [[1, 'x', null], [2, 'x', 900]], { idCliente: 1002 }) };
+    });
+    expect(ordenes(especiales[ESP])).toEqual([1]);
+    expect(ordenes(especiales[`mig_tarifa_EspCliente_${historica}`])).toEqual([2]);
+    expect(informe.especialesVigentes).toEqual([{ id: ESP, nombre: 'Especial Cliente Dos', quedan: ['Utilitario'], quitadas: ['Chasis'] }]);
+    expect(informe.especialesVigentesEnCero).toEqual([]);
+    expect([p.conteos['relleno_categoriasQuitadas'], p.conteos['relleno_versionesAfectadas'], p.conteos['relleno_vigentesAfectadas'],
+      p.conteos['especial_versionesEnterasEnCero']]).toEqual([2, 2, 1, 0]);
+  });
+
+  it('entera en 0: es una decisión, se conserva', async () => {
+    const { p, especiales, informe } = await correr(especial([1, 'x', 0], [2, 'x', 0]));
+    expect(ordenes(especiales[ESP])).toEqual([1, 2]);
+    expect(informe.especialesVigentesEnCero.map(e => e.categorias)).toEqual([['Utilitario', 'Chasis']]);
+    expect([p.conteos['relleno_categoriasQuitadas'], p.conteos['especial_versionesEnterasEnCero']]).toEqual([0, 1]);
+  });
+
+  it('completa: no cambia, y su entidad no figura como parcial', async () => {
+    const { p, especiales, informe } = await correr(especial([1, 'x', 1050], [2, 'x', 2050]));
+    expect(ordenes(especiales[ESP])).toEqual([1, 2]);
+    expect(p.conteos['relleno_versionesAfectadas']).toBe(0);
+    expect(informe.entidadesConEspecialParcial).toEqual([]);
+  });
+
+  it('en 0 con adicional por km: se conserva, con aviso', async () => {
+    for (const [primero, siguientes] of [[30, 0], [0, 3]]) {
+      const { p, especiales, informe } = await correr(especial([1, 'x', 1050], [2, 'x', 0, primero, siguientes]));
+      expect(ordenes(especiales[ESP])).toEqual([1, 2]);
+      expect(p.avisos.join()).toContain('Chasis en 0 con adicional por km cargado');
+      expect(informe.especialesVigentesEnCero.map(e => e.categorias)).toEqual([['Chasis']]);
+    }
+  });
+
+  it('reejecutada sobre una corrida sin la regla: los mismos ids, y reemplaza el documento', async () => {
+    const { b, p } = await correr(especial([1, 'x', 1050], [2, 'x', 0]));
+    // Lo que dejaba H4 antes de RD26.
+    ((b['tarifasEspeciales'][ESP]['secciones'] as Doc[])[0]['categorias'] as Doc[])
+      .push({ orden: 2, nombre: 'Chasis', valor: 0, adicionalKm: km(0, 0) });
+    const antes = Object.keys(b['tarifasEspeciales']);
+    const problemas = (await p.verificar()).join('\n');
+    expect(problemas).toContain('categoría 2 de relleno, cargada');
+    expect(problemas).toContain('mezcla categorías en 0 sin adicional (Chasis)');
+
+    const otra = await preparar(b);
+    expect(otra.bloqueos).toEqual([]);
+    expect(otra.escrituras.filter(e => e.modo === 'eliminar')).toEqual([]);
+    aplicar(b, otra.escrituras);
+    expect(await otra.verificar()).toEqual([]);
+    expect(Object.keys(b['tarifasEspeciales'])).toEqual(antes);
+    expect(ordenes(b['tarifasEspeciales'][ESP] as unknown as EspecialDoc)).toEqual([1]);
+  });
+
+  it('lista las entidades con sólo el nivel especial que no cubren todo, con el motivo', async () => {
+    const sueltas = [idDe('2025-02-05'), idDe('2025-02-06')];
+    const { informe } = await correr(b => {
+      especial([1, 'x', 1050], [2, 'x', 0])(b);
+      b['choferes']['ch1']['tarifasHabilitadas'] = [{ nivel: 'especial' }];
+      b['proveedores']['p1']['tarifasHabilitadas'] = [{ nivel: 'especial' }, { nivel: 'general' }];
+      b['choferes']['ch1']['activo'] = false;
+      b['tarifasEspChofer'] = { a: version(sueltas[0], [[1, 'x', 700], [2, 'x', 800]], { idChofer: 2001, idCliente: 1003 }) };
+      b['tarifasEspProveedor'] = { a: version(sueltas[1], [[1, 'x', 700], [2, 'x', 0]], { idProveedor: 3001 }) };
+    });
+    expect(informe.entidadesConEspecialParcial).toEqual([
+      { tipo: 'cliente', id: 'c2', nombre: 'Cliente Dos', activa: true, motivos: ['sin Chasis'] },
+      { tipo: 'chofer', id: 'ch1', nombre: 'Uno Chofer', activa: false, motivos: ['sólo vale con Cliente Tres'] },
+    ]);
+  });
+
+  it('cuenta, por lado, las operaciones que usaban una categoría quitada', async () => {
+    const tipo = (nivel: string): Doc => ({ [nivel]: true });
+    const operacion = (catOrden: number, estado: Doc, extra: Doc = {}): Doc => ({
+      fecha: '2025-05-01', tarifaTipo: tipo('especial'), patenteChofer: 'AA', estado,
+      cliente: { idCliente: 1002, idTarifa: ESP_CLIENTE, tarifaTipo: tipo('especial') },
+      chofer: { idChofer: 2001, idProveedor: 0, tarifaTipo: tipo('general'), vehiculo: [{ dominio: 'AA', categoria: { catOrden } }] },
+      valores: { cliente: { tarifaBase: 0 }, chofer: { tarifaBase: 5 } }, ...extra,
+    });
+    const { p, informe } = await correr(b => {
+      especial([1, 'x', 1050], [2, 'x', 0])(b);
+      b['tarifasEspProveedor'] = { a: version(idDe('2025-02-06'), [[1, 'x', 700], [2, 'x', 0]], { idProveedor: 3001 }) };
+      b['operaciones'] = {
+        abierta: operacion(2, { abierta: true }),
+        liquidada: operacion(2, { facturada: true }),
+        // El otro lado liquidado no cuenta como liquidado de éste.
+        sinLiquidar: operacion(2, { facChofer: true }, { valores: { cliente: { tarifaBase: 9 } } }),
+        otraCategoria: operacion(1, { abierta: true }),
+        general: operacion(2, { abierta: true }, { tarifaTipo: tipo('general') }),
+        sinVehiculo: operacion(2, { abierta: true }, { patenteChofer: 'ZZ' }),
+        deProveedor: operacion(2, { facChofer: true }, {
+          cliente: { idCliente: 1003, tarifaTipo: tipo('general') },
+          chofer: { idChofer: 2002, idProveedor: 3001, tarifaTipo: tipo('especial'), vehiculo: [{ dominio: 'AA', categoria: { catOrden: 2 } }] },
+          valores: { chofer: { tarifaBase: 0 } },
+        }),
+        o2: operacion(2, { abierta: true }), // descartada en el mapeo
+      };
+    });
+    expect(informe.impactoRelleno).toEqual({
+      cliente: { operaciones: 3, abiertas: 1, sinLiquidar: 2, conTarifaBase: 1 },
+      chofer: { operaciones: 1, abiertas: 0, sinLiquidar: 0, conTarifaBase: 0 },
+    });
+    expect(p.conteos['relleno_ladosSinEvaluar']).toBe(1);
+    expect(p.avisos.join()).toContain('lado cliente, 3 (1 abiertas, 2 sin liquidar, 1 con tarifa base distinta de 0); lado chofer, 1 (');
   });
 });
 
@@ -337,6 +449,7 @@ describe('H4 — de punta a punta con el motor real', () => {
     const tarifario = {
       getTarifaPorId: (id: string) => t.find(x => x.idTarifa === id),
       getTarifaEspecialPorId: (id: string) => e.find(x => x.idTarifa === id),
+      getTarifasEspecialesVigentes: (id: string, f: string) => vigentesEnFecha(e, f).filter(x => x.idEntidadDueño === id),
       getTarifaGeneralVigente: (f: string) => vigentesEnFecha(t.filter(x => x.nivel === 'general'), f)[0],
     } as unknown as TarifarioService;
     const choferes = { getChoferPorId: (id: string) => ({ contratacion: { tipo: id === 'ch2' ? 'proveedor' : 'directo' } }) } as unknown as ChoferService;
@@ -372,6 +485,18 @@ describe('H4 — de punta a punta con el motor real', () => {
     }, b => { b['tarifasEspChofer'] = { v: version(ESP_CHOFER, [[1, 'x', 750, 30, 3]], { idChofer: 2001 }, 0, km(0, 0)) }; });
     expect(v?.chofer.kmAdicional).toBe(0);
     expect(v?.chofer.aPagar).toBe(750);
+  });
+
+  it('sólo con el nivel especial, un vehículo de una categoría quitada queda sin candidatos', async () => {
+    const m = await motor(b => { b['tarifasEspCliente']['a'] = version(ESP_CLIENTE, [[1, 'x', 1050], [2, 'x', 0]], { idCliente: 1002 }); });
+    const listar = (catOrden: number, nombre: string, niveles: NivelTarifa[] = ['especial']) =>
+      m.listarCandidatosLado('cliente', 'c2', niveles.map(nivel => ({ nivel })), { catOrden, nombre }, 'c2', HOY);
+    expect(listar(1, 'Utilitario').candidatos.map(c => c.idTarifa)).toEqual([`mig_tarifa_EspCliente_${ESP_CLIENTE}`]);
+    const sin = listar(2, 'Chasis');
+    expect(sin.candidatos).toEqual([]);
+    expect(sin.motivoSinCandidatos).toContain('que cubra la categoría');
+    // La salida del usuario: habilitar la General.
+    expect(listar(2, 'Chasis', ['especial', 'general']).candidatos.map(c => c.nivel)).toEqual(['general']);
   });
 
   it('Personalizada: con adicional por km sólo en la versión que lo usaba', async () => {

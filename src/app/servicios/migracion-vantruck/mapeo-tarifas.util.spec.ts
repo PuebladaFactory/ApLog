@@ -1,4 +1,6 @@
-import { EntradaMapeoTarifa, leerMapeoTarifas, MapeoTarifas, nivelDelLado, PedidoReferencia, resolverReferencia } from './mapeo-tarifas.util';
+import {
+  catOrdenDeOperacion, EntradaMapeoTarifa, leerMapeoTarifas, MapeoTarifas, nivelDelLado, PedidoReferencia, resolverReferencia, VersionMapeada,
+} from './mapeo-tarifas.util';
 
 const entrada = (idTarifa: string, cambios: Partial<EntradaMapeoTarifa>): EntradaMapeoTarifa => ({
   idTarifa, familia: 'PersCliente', entidad: 'c1', alcance: null, idsNuevos: [`n${idTarifa}`],
@@ -23,10 +25,13 @@ const VIGENCIAS = new Map([
   ['n10', '2025-01-01'], ['n12', '2025-03-01'], ['n13', '2025-06-01'],
   ['g1', '2025-01-01'], ['g2', '2025-02-01'], ['g3', '2025-05-01'], ['n30', '2025-01-01'], ['n40', '2025-01-01'],
 ]);
-const mapeo = new MapeoTarifas(ENTRADAS, VIGENCIAS);
+/** Todas con las categorías 1 y 2, salvo las que se indiquen. */
+const versiones = (extra: [string, string][] = [], categorias: Record<string, number[]> = {}) => new Map([...VIGENCIAS, ...extra]
+  .map(([id, vigenciaDesde]): [string, VersionMapeada] => [id, { vigenciaDesde, categorias: new Set(categorias[id] ?? [1, 2]) }]));
+const mapeo = new MapeoTarifas(ENTRADAS, versiones());
 
 const resolver = (cambios: Partial<PedidoReferencia>) => resolverReferencia(mapeo, {
-  lado: 'cliente', nivel: 'personalizada', entidad: 'c1', cliente: 'c1', idTarifaRegistrada: 10, fecha: '2025-02-01', ...cambios,
+  lado: 'cliente', nivel: 'personalizada', entidad: 'c1', cliente: 'c1', idTarifaRegistrada: 10, fecha: '2025-02-01', catOrden: 1, ...cambios,
 });
 const resuelta = (idTarifa: string, motivo: string, nivel = 'personalizada') => ({ estado: 'resuelta', nivel, idTarifa, motivo });
 
@@ -82,12 +87,41 @@ describe('RD24 — la referencia de un lado de una operación', () => {
   });
 
   it('el linaje del cliente le gana al general de la entidad', () => {
-    const con = new MapeoTarifas([...ENTRADAS, entrada('31', { familia: 'EspChofer', entidad: 'ch1' })], new Map([...VIGENCIAS, ['n31', '2025-01-01']]));
+    const con = new MapeoTarifas([...ENTRADAS, entrada('31', { familia: 'EspChofer', entidad: 'ch1' })], versiones([['n31', '2025-01-01']]));
     const de = (cliente: string) => resolverReferencia(con, {
-      nivel: 'especial', lado: 'chofer', entidad: 'ch1', cliente, idTarifaRegistrada: null, fecha: '2025-02-01',
+      nivel: 'especial', lado: 'chofer', entidad: 'ch1', cliente, idTarifaRegistrada: null, fecha: '2025-02-01', catOrden: 1,
     });
     expect(de('c2')).toEqual(resuelta('n30', 'porFecha', 'especial') as never);
     expect(de('c1')).toEqual(resuelta('n31', 'porFecha', 'especial') as never);
+  });
+
+  it('la Especial no tiene la categoría: la General de la fecha, con su motivo', () => {
+    const con = new MapeoTarifas(ENTRADAS, versiones([], { n30: [1], n40: [1], g3: [1] }));
+    const de = (cambios: Partial<PedidoReferencia>) => resolverReferencia(con, {
+      nivel: 'especial', lado: 'chofer', entidad: 'ch1', cliente: 'c2', idTarifaRegistrada: 30, fecha: '2025-02-01', catOrden: 2, ...cambios,
+    });
+    const general = (idTarifa: string, especial: string) => ({ estado: 'resuelta', nivel: 'general', idTarifa, motivo: 'sinCategoria', especial });
+    expect(de({ catOrden: 1 })).toEqual(resuelta('n30', 'registrada', 'especial') as never);
+    expect(de({})).toEqual(general('g2', 'n30') as never);
+    expect(de({ fecha: '2025-01-15' })).toEqual(general('g1', 'n30') as never);
+    // Llega igual si la Especial salió por fecha, y en el lado cliente con la General de cliente.
+    expect(de({ idTarifaRegistrada: null })).toEqual(general('g2', 'n30') as never);
+    expect(de({ lado: 'cliente', entidad: 'c3', cliente: 'c3', idTarifaRegistrada: 40 })).toEqual(general('g2', 'n40') as never);
+    // La General tampoco la tiene: no se elige nada.
+    expect(de({ fecha: '2025-05-01' }).estado).toBe('sinVersion');
+  });
+
+  it('la categoría del vehículo no cuenta en una Personalizada', () => {
+    expect(resolver({ catOrden: 99 })).toEqual(resuelta('n10', 'registrada') as never);
+  });
+
+  it('la categoría de la operación sale de su propio vehículo, el primero con esa patente', () => {
+    const v = (dominio: string, catOrden: unknown) => ({ dominio, categoria: { catOrden } });
+    const op = (...vehiculo: unknown[]) => ({ patenteChofer: 'AA', chofer: { vehiculo } });
+    expect(catOrdenDeOperacion(op(v('BB', 1), v('AA', 2), v('AA', 3)))).toBe(2);
+    expect(catOrdenDeOperacion(op(v('BB', 1)))).toBeNull();
+    expect(catOrdenDeOperacion(op(v('AA', 'x')))).toBeNull();
+    expect(catOrdenDeOperacion({})).toBeNull();
   });
 
   it('sin ninguna que corresponda, lo dice', () => {
@@ -112,7 +146,7 @@ describe('RD24 — la referencia de un lado de una operación', () => {
 
 describe('lectura del mapeo de tarifas', () => {
   const docs = () => [{ id: 'meta', data: { entradas: ENTRADAS.length } as unknown }, ...ENTRADAS.map(e => ({ id: e.idTarifa, data: { ...e } as unknown }))];
-  const tarifas = [...VIGENCIAS].map(([id, vigenciaDesde]) => ({ id, data: { vigenciaDesde } }));
+  const tarifas = [...VIGENCIAS].map(([id, vigenciaDesde]) => ({ id, data: { vigenciaDesde, secciones: [] as unknown[] } }));
 
   it('lee uno completo y lanza con cualquier diferencia', () => {
     expect(leerMapeoTarifas(docs(), tarifas).entradas.length).toBe(ENTRADAS.length);

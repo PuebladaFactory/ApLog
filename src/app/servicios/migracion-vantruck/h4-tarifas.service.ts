@@ -96,6 +96,10 @@ export class HerramientaTarifasService implements HerramientaMigracion {
     'Esperado sobre la copia del 2026-12-21 (no son guardas: en el corte cambia): 16 versiones de ' +
       'la General; 37 Especiales (21 de cliente, 13 de chofer y 5 de proveedor, menos 2 descartadas); 25 ' +
       'Personalizadas (26 menos 1), y 5 descartadas en total por haberse reemplazado el mismo día.',
+    'Una Especial es un parche de la General: las categorías que la app vieja completó con 0 no se cargan ' +
+      '(RD26). Las que están enteras en 0, o en 0 con adicional por km, sí. El informe lista, por Especial ' +
+      'vigente, las que quedan y las quitadas (especialesVigentes), y las entidades a las que la app nueva no ' +
+      'les va a dejar cargar algunas operaciones (entidadesConEspecialParcial).',
     'Los avisos dicen, por entidad, si tiene una Especial o una Personalizada vigente que no se le va a ' +
       'aplicar por su nivel habilitado, o si tiene el nivel habilitado y ninguna tarifa vigente.',
     'Se puede repetir mientras no se haya corrido H5: los ids son siempre los mismos, y lo que sobre de ' +

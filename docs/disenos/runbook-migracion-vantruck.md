@@ -160,9 +160,15 @@ A14 quedó resuelta (RD7).
 - 4.7 y Fase 2: pendiente nuevo con Vantruck, un precio sin completar en una Personalizada vigente. Sin
   eso, H4 bloquea en el corte.
 
+**Pasada R21 (2026-12-25), las Especiales son un parche:**
+- RD26, nueva: las categorías que el alta vieja completó con 0 no se cargan. RD21 queda como está;
+- RD24, extendida: si la Especial no tiene la categoría de la operación, la referencia va a la General;
+- 4.7: H4 corrió sobre la copia y se reejecuta con RD26, sin vaciar;
+- Fase 5: lista nueva, "Con el usuario, en los primeros días después del switch". No es un paso.
+
 Hasta R7, ninguna pasada cambió la estructura, el orden de los pasos ni los irreversibles. R8
 agregó un paso, 1.1b, y R9 otro, 5.1b, sin mover los demás. R13 y R14 no agregaron ni movieron
-ninguno: H9 es un sub-paso de 4.5. R15 a R20 tampoco: siguen siendo 51 pasos.
+ninguno: H9 es un sub-paso de 4.5. R15 a R21 tampoco: siguen siendo 51 pasos.
 
 ---
 
@@ -256,7 +262,7 @@ como pendientes: se repiten en cada ensayo y en el corte.
 
 ## Decisiones del runbook (RD)
 
-Tomadas por Nico: RD1 a RD6 en R2, RD7 y RD8 en R3, RD9 y RD10 en R4, RD11 en R7, RD12 en R8, RD13 en R11 (sin excepciones desde R13), RD14 en R13, RD15 a RD20 en R14, RD21 en R16, RD22 en R17 y RD23 a RD25 en R18.
+Tomadas por Nico: RD1 a RD6 en R2, RD7 y RD8 en R3, RD9 y RD10 en R4, RD11 en R7, RD12 en R8, RD13 en R11 (sin excepciones desde R13), RD14 en R13, RD15 a RD20 en R14, RD21 en R16, RD22 en R17, RD23 a RD25 en R18 y RD26 en R21.
 Cada una dice qué paso cambia.
 
 **Convención de nombres (R4):**
@@ -524,6 +530,9 @@ Cada una dice qué paso cambia.
   - **Si no,** la que regía en la fecha, dentro del linaje de ese nivel y esa entidad. Si la fecha es
     anterior a la primera versión, la primera.
   - Si la registrada se descartó por reemplazarse el mismo día, vale la que la reemplazó.
+  - **Si esa versión es una Especial que no tiene la categoría del vehículo de la operación** (R21, por
+    RD26), la referencia va a la General de la fecha, con el motivo `sinCategoria`. Los valores siguen
+    siendo los congelados.
   - Está escrita y probada en `resolverReferencia` (`mapeo-tarifas.util.ts`). La usa H5.
 
   Cambia 4.8 (punto 6 y verificación) y 5.6.
@@ -534,6 +543,23 @@ Cada una dice qué paso cambia.
   - Un legajo cuyo chofer no existe genera avisos igual, y queda en el log de la función.
 
   Cambia 4.5.
+- **RD26 (R21) — Las categorías de relleno de una Especial no se cargan.** Decisión de Nico,
+  2026-12-25.
+  - **Por qué:** una Especial es un parche, sólo las categorías cuyo valor difiere de la General. El alta
+    vieja guardaba las 7 y completaba con 0 las que el usuario no cargó. En el modelo nuevo una categoría
+    en 0 cobra 0.
+  - **Regla:** si una versión tiene alguna categoría con valor, se quitan las de valor 0. Vale para las
+    vigentes y las históricas.
+  - **No son relleno,** y se conservan: todas las categorías en 0 (viaje sin costo, lo decidió el
+    usuario), y una en 0 con `adicionalKm` distinto de 0 (con aviso).
+  - **Consecuencia:** con sólo el nivel especial, un vehículo de una categoría quitada deja la operación
+    sin tarifa. Es lo que se busca: el usuario habilita la General para esa entidad o carga la operación
+    como eventual. Los niveles habilitados no se tocan (RD21).
+  - **En las operaciones migradas** los valores siguen congelados en lo que cobró la app vieja, pero la
+    referencia queda en la General (RD24). Si una que sigue viva se vuelve a calcular (al cerrarla, al
+    editar su InformeOp o con el recálculo por vigencia), toma el precio de la General y no 0.
+
+  Cambia 4.7, 4.8 y la Fase 5.
 
 ---
 
@@ -551,7 +577,7 @@ pasaron a llamarse HU1 a HU3 ("Contradicciones y huecos").
 | H0 | Base común: guardas (proyecto y rol), el mapeo de ids legados (RD10) y el modo simular / ejecutar. Sin foto de origen: la reemplazan los puntos de control (RD15) | todos | — | **Construida en R14 y corrida el 2026-12-25 sobre la copia completa** (resultado en 4.3, sub-paso 0; `servicios/migracion-vantruck/`): la guarda (`vantruck-logistics` simula y ejecuta, `demoapplog` sólo simula, `pf-logistics` nunca, sólo `dev`), la validación del plan, el ejecutor común (lotes de 500, renueva la sesión por lote, sin `registroLog`), la bitácora en `_backup_bitacora` y el mapeo en `_backup_mapeoIds`, con las marcas de descarte (RD10). No reusa `servicios/migracion/`, donde cada servicio trae su backup con nombre fijo y arma su propio mapeo |
 | H1 | Entidades, vehículos, vendedores y `tarifasHabilitadas`; recrea los 6 choferes borrados (RD16); un vehículo por elemento, con id derivado del chofer y la posición (RD17) | 4.3 | H0 | **Construida en R15 y corrida el 2026-12-25 sobre la copia** (resultado en 4.3; `h1-entidades.util.ts` y `h1-entidades.service.ts`, en `servicios/migracion-vantruck/`). No reejecutable. No reusa los servicios viejos: `ChoferMigrationService`, `ClienteMigrationService` y `ProveedorMigrationService` se escribieron para demo: tienen nombres de backup fijos con fecha y cruzan entidades **por CUIT**, que no es único: **2 valores repetidos entre 4 choferes y 19 CUIT que son chofer y proveedor a la vez** (M2-7). El cruce real es por el id numérico viejo, que está en el propio documento (M-C1). Además, `ChoferMigrationService` crea los vehículos con id aleatorio y bajo el chofer aunque sea de proveedor (4.3, punto 4). La "Fecha de nacimiento de choferes" (4.3, punto 6) existe y probablemente no tenga nada que normalizar (M-C3) |
 | H2 | Legajos, con los de los 6 recreados (RD16) y las URL de Storage (RD20) | 4.5 | H1, H9 | **Construida en R16 y corrida el 2026-12-25 sobre la copia** (resultado en 4.5; `h2-legajos.util.ts` y `h2-legajos.service.ts`). No reejecutable. Crea las categorías de documentación que falten. No reusa `LegajoMigrationService`: asume `fechaVto` en milisegundos y en la copia son texto (M-C2), y deja afuera, sin frenar, lo que no cruza. El cruce es por `idChofer` numérico, no por CUIT |
-| H4 | Tarifas: la General fundida, las Especiales y las Personalizadas, la correspondencia `idTarifa` viejo → versión nueva y su verificación valor por valor (RD23) | 4.7 | H1 | **Construida en R18, simulada en R20** (`h4-tarifas.util.ts`, `h4-verificacion.util.ts` y `h4-tarifas.service.ts`). Reejecutable hasta que corra H5. Deja `_backup_mapeoTarifas`, que se lee con `MapeoTarifasService`, y la regla RD24. No reusa `TarifaMigrationService` |
+| H4 | Tarifas: la General fundida, las Especiales y las Personalizadas, la correspondencia `idTarifa` viejo → versión nueva y su verificación valor por valor (RD23) | 4.7 | H1 | **Construida en R18, corrida el 2026-12-25 sobre la copia; se reejecuta con RD26 (R21)** (`h4-tarifas.util.ts`, `h4-verificacion.util.ts` y `h4-tarifas.service.ts`). Reejecutable hasta que corra H5. Deja `_backup_mapeoTarifas`, que se lee con `MapeoTarifasService`, y la regla RD24. No reusa `TarifaMigrationService` |
 | H5 | Operaciones, tableros, `registrosOpEventuales` (desde las operaciones, RD19) y el numerador `OPER` | 4.8, 4.8b | H1, H4, A12 | No existe. `OperacionMigrationService` sólo tiene limpiezas de demo. **El numerador `OPER` no existe en producción** (M2-8: sólo `LQCH`, `LQCL` y `LQPR`): H5 lo crea. **Las eventuales van acá y no en H4** porque su `idOperacion` se resuelve con el mapeo de operaciones. Hoy las migra `TarifaMigrationService`, que necesita la corrección del parseo de `fecha` (D7 del frente Lazy loading + fechas) y depende de los backups de demo con fecha fija |
 | H6 | InformeOp e `informesLiq`, en una sola herramienta, con el tramo y el `periodoClave` de RD18 | 4.9, 4.10 | H5, el Excel del usuario | No existe. Una sola herramienta resuelve C9: los ids de los dos lados salen de la misma pasada |
 | H7 | Apertura de saldos | 4.13 | H6, A2 | No existe |
@@ -1482,12 +1508,12 @@ puede.
   1. **La General:** un solo linaje que funde los tres lados (C7), con una versión por cada fecha en
      que cambió alguno. El nombre de cada categoría sale de la General de chofer vigente (RD9).
   2. **Las Especiales:** un linaje por entidad y alcance. `idCliente === 0` → `{tipo:'entidad'}`;
-     distinto de 0 → `{tipo:'entidadCliente', idCliente}`.
+     distinto de 0 → `{tipo:'entidadCliente', idCliente}`. Sin las categorías de relleno (RD26).
   3. **Las Personalizadas:** un linaje por cliente (M11, abajo).
   4. **Las eventuales no van acá:** `registrosOpEventuales` lo escribe H5 en la pasada de 4.8, desde
      las operaciones (RD19).
 - **Depende de:** 4.3 (el mapeo de ids legados y los nombres de las entidades). **Lo necesita:** 4.8.
-- **Ejecuta:** `/migracion`, con H4 (construida en R18, simulada en R20).
+- **Ejecuta:** `/migracion`, con H4 (construida en R18, corrida sobre la copia el 2026-12-25).
 - **Reejecutable** mientras no se haya corrido H5: sólo lee las colecciones viejas, y los ids son
   derivados (`mig_tarifa_General_<fecha>` y `mig_tarifa_<familia>_<idTarifa>`). Lo que sobra de una
   corrida anterior se elimina.
@@ -1507,12 +1533,16 @@ puede.
 - **Simulación de H4 (2026-12-25, R20):** 90 versiones viejas dan 16 de la General, 37 Especiales y 25
   Personalizadas.
   - **5 descartadas** por el mismo día (abajo, C8), y **1 linaje dado de baja**.
-  - **7 Especiales vigentes** tienen alguna categoría en 0.
+  - **7 Especiales vigentes** tienen alguna categoría en 0. Es de antes de RD26: ahora esa lista trae sólo
+    las que no son relleno.
   - **4 clientes** tienen una tarifa vigente de un nivel que no tienen habilitado. Ninguna entidad tiene
     un nivel habilitado sin tarifa.
   - **Dos Especiales de chofer vigentes tienen la `KmDistancia` en 0/0,** y bloqueaban. Es legítimo: no
     pagan adicional por km. Ahora se cargan tal cual, con aviso. Las mismas cifras en una Personalizada
     siguen bloqueando, porque la app vieja ahí no las trataba como "sin adicional".
+- **Corrida de H4 (2026-12-25, R21), sobre la copia:** 169 escrituras y 0 bloqueos. Nico comparó las
+  tarifas contra la app vieja y encontró las categorías de relleno (RD26). **Se reejecuta H4 sobre la
+  misma base, sin vaciar:** los ids son los mismos y cada documento se reemplaza entero.
 - **🟥 Pendiente con Vantruck, antes del corte: un precio sin completar.** La Personalizada vigente
   `tarifasPersCliente/OfZEGb1sDTAxBLDbWBtS` tiene en `null` el `aCobrar` de la sección 2, categoría 1.
   Lo tiene que completar el usuario en la app actual. **Si no, H4 bloquea.** En la copia del ensayo se
@@ -1558,8 +1588,14 @@ puede.
     medio. **Desde el corte queda fijo en cada Personalizada:** un aumento de la General ya no lo mueve.
     Con un chofer de proveedor, la app vieja usaba el acompañante de la General de proveedor; la
     Personalizada guarda uno solo, el de chofer. H4 avisa si difieren.
-  - **Categoría en 0 en una Especial.** La app vieja cobraba 0: no caía a la General. Se migra en 0, y
-    el informe lista las vigentes que las tienen.
+  - **Categoría en 0 en una Especial (RD26).** Si es relleno, no se carga. El informe trae:
+    - `especialesVigentes`: de cada una, las categorías que quedan y las quitadas;
+    - `especialesVigentesEnCero`: las que se cargan en 0, que ya son sólo las decididas por el usuario;
+    - `entidadesConEspecialParcial`: a quién la app nueva no le va a dejar cargar algunas operaciones, y
+      por qué. Es la lista para el usuario (Fase 5);
+    - `impactoRelleno`: por lado, las operaciones que usaban una categoría quitada, cuántas están abiertas
+      o sin liquidar, y cuántas tienen una tarifa base distinta de 0. La app vieja las valorizó en 0, así
+      que este último número debería dar 0; si no, hay que mirarlas antes de H5.
   - **El límite exacto de un tramo de km no da igual.** Con 50 km de base y tramos de 10, la app vieja
     cobraba un tramo de más a los 50, 60, 70 km justos. La nueva cierra el tramo ahí, y ya estaba
     corregido a propósito antes de la migración. En los demás km da lo mismo.
@@ -1606,7 +1642,9 @@ puede.
     "con ninguna", probablemente por tarifas editadas en el lugar. No cambia el cero de "sólo con la
     registrada".
 - **Verificación:** la hace H4 al terminar, releyendo la base y partiendo de cada documento viejo:
-  - cada precio, adicional de km, distancia y acompañante, en la versión nueva que dice el mapeo;
+  - cada precio, adicional de km, distancia y acompañante, en la versión nueva que dice el mapeo. Una
+    categoría de una Especial puede faltar sólo si en el documento viejo cumple la regla de RD26;
+  - ninguna Especial mezcla categorías en 0 sin adicional con otras con valor;
   - los linajes, con las funciones de vigencia de la app: una sola cabeza, sin bifurcaciones, y cada
     versión rige desde su inicio;
   - **la vigente hoy es el documento vigente viejo;**
@@ -1776,7 +1814,8 @@ puede.
   - **ninguna no eventual con `tarifaAplicadaCliente` o `tarifaAplicadaChofer` en `null`**;
   - cada referencia con motivo `registrada` apunta a la versión migrada de su `idTarifa` (en la
     General, a una de las fusionadas que lo contienen), y cada una con motivo `porFecha`, a la
-    versión cuyo intervalo contiene la `fecha` de la operación (RD24). **No se exige el intervalo a
+    versión cuyo intervalo contiene la `fecha` de la operación (RD24). Con motivo `sinCategoria`, a la
+    General de la fecha, y la Especial que le tocaba no tiene esa categoría. **No se exige el intervalo a
     las registradas anteriores al inicio:** medido con el `vigenciaDesde` de 4.7 (M5-1), en 268 referencias la
     `fecha` de la operación es anterior al comienzo de la versión que usó (130 de chofer y 138
     de cliente) y en 901 del lado cliente es posterior a su reemplazo (766 de la Personalizada,
@@ -2341,6 +2380,18 @@ Todas, en este orden. Cualquiera que falle detiene el switch.
 ---
 
 ## Fase 5 — Después del corte
+
+### Con el usuario, en los primeros días después del switch
+
+No es un paso: son dos cosas para hacer con el usuario apenas empiece a cargar en la app nueva (R21).
+
+1. **Convertir a modo `'km'` una Personalizada.** Es la que en la app vieja se armó con base 0 y sólo el
+   adicional por km (`idTarifa` 179388630490953). Migrada como está calcula lo mismo. La conversión es una
+   versión nueva, y la carga el usuario.
+2. **Avisarle qué entidades tienen una Especial parcial,** por categorías o porque vale con un solo cliente.
+   Fuera de esos casos la app nueva no deja cargar la operación hasta que habilite la General para la
+   entidad o la cargue como eventual. La vieja la cargaba igual. La lista, con el motivo de cada una, sale
+   del informe de H4 (`entidadesConEspecialParcial`).
 
 ### 5.1 Reemplazo de rama `refactor` → `main`
 

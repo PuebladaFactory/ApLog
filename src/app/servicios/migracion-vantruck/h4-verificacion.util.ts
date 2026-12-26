@@ -63,6 +63,14 @@ export function problemasDeTarifas(
   const especiales = releido.tarifasEspeciales.map(d => ({ ...d.data, idTarifa: d.id }) as unknown as TarifaEspecial);
   const porId = new Map<string, Nueva>([...tarifas, ...especiales].map(t => [t.idTarifa, t]));
 
+  // RD26: el 0 sin adicional sólo vale si toda la versión está en 0.
+  for (const e of especiales) {
+    const categorias = e.secciones.flatMap(x => x.categorias);
+    const relleno = categorias.filter(c => c.valor === 0 && !c.adicionalKm?.primerSector && !c.adicionalKm?.sectoresSiguientes);
+    if (relleno.length > 0 && categorias.some(c => c.valor !== 0)) {
+      problemas.push(`tarifasEspeciales/${e.idTarifa}: mezcla categorías en 0 sin adicional (${relleno.map(c => c.nombre).join(', ')}) con otras con valor.`);
+    }
+  }
   revisarLinajes('tarifas', tarifas, problemas);
   revisarLinajes('tarifasEspeciales', especiales, problemas);
   const generalesActivas = tarifas.filter(t => t.nivel === 'general' && t.activo).length;
@@ -156,15 +164,26 @@ function compararGeneral(familia: keyof typeof CAMPOS_GENERAL, vigente: boolean,
   }
 }
 
+/** RD26, desde el documento viejo: en 0, sin adicional y con alguna otra con valor. */
+function eraRelleno(c: Mapa, todas: Mapa[]): boolean {
+  const adicional = par(c['adicionalKm']);
+  return (c['valor'] ?? 0) === 0 && adicional.primerSector === 0 && adicional.sectoresSiguientes === 0
+    && todas.some(x => (x['valor'] ?? 0) !== 0);
+}
+
 function compararEspecial(vieja: Mapa, n: TarifaEspecial, mal: Comparar): void {
   const adicionales = mapa(vieja['adicionales']);
   mal('acompañante', adicionales['acompaniante'], n.adicionalAcompaniante);
   mal('KmDistancia', par(adicionales['KmDistancia']), n.kmDistancia);
   const viejas = lista(vieja['cargasGenerales']);
   const nuevas = n.secciones.flatMap(x => x.categorias);
-  mal('cantidad de categorías', viejas.length, nuevas.length);
+  mal('cantidad de categorías sin las de relleno', viejas.filter(c => !eraRelleno(c, viejas)).length, nuevas.length);
   for (const c of viejas) {
     const nueva = nuevas.find(x => x.orden === c['orden']);
+    if (eraRelleno(c, viejas)) {
+      mal(`categoría ${c['orden']} de relleno, cargada`, false, nueva !== undefined);
+      continue;
+    }
     mal(`valor de la categoría ${c['orden']}`, c['valor'], nueva?.valor);
     mal(`adicionalKm de la categoría ${c['orden']}`, par(c['adicionalKm']), nueva?.adicionalKm);
   }

@@ -274,11 +274,18 @@ Después del backup completo y de deployar este código en `pf-logistics`:
    escritura; `migrar<Entidad>()` y `migrarTarifasHabilitadas()` son de demo y no se usan.
    Cada entidad migra con un solo nivel (RD21 del runbook): no hay niveles para revisar a mano, y
    la multiplicidad se habilita después del corte.
-4. Tarifas: **las carga H4** (`HerramientaTarifasService`, en `/migracion`; construida, sin correr;
+4. Tarifas: **las carga H4** (`HerramientaTarifasService`, en `/migracion`; corrida sobre la copia el 2026-12-25;
    RD23 y 4.7 del runbook), después de H1 y antes de H5. Reejecutable hasta que corra H5. Funde los
    tres lados de la General en un linaje (una versión por fecha en que cambió alguno), arma un
    linaje por entidad y alcance en las Especiales y uno por cliente en las Personalizadas, y deja
-   en `_backup_mapeoTarifas` en qué versión nueva quedó cada `idTarifa` viejo. No convive con
+   en `_backup_mapeoTarifas` en qué versión nueva quedó cada `idTarifa` viejo.
+   **Una Especial es un parche (RD26):** las categorías que el alta vieja completó con 0 no se cargan,
+   salvo que toda la versión esté en 0 o que esa tenga adicional por km. Con sólo el nivel especial, un
+   vehículo de una categoría quitada queda sin tarifa, a propósito: no "arreglarlo" cambiando los niveles
+   habilitados. Una operación vieja que la usaba queda con la referencia en la General (RD24,
+   `sinCategoria`) y sus valores congelados. Lo que hay que ver con el usuario después del switch está
+   en la Fase 5 del runbook.
+   H4 no convive con
    tarifas cargadas desde la app: hasta que corra, no cargar ni editar ninguna en el destino.
    Las tarifas migradas conservan el `orden` viejo de las categorías (1 a 7), que es el `catOrden`
    de los vehículos, y "Editar" lo conserva (skill `modulo-tarifas`, "El orden es identidad").

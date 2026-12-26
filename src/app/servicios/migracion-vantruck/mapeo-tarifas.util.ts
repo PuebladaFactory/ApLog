@@ -10,11 +10,13 @@
  *   es anterior a su reemplazo: el día del reemplazo ya rige la nueva, como en
  *   vigencia-tarifa.util;
  * - si no, la que regía en la fecha dentro del linaje de ese nivel y entidad, y si la fecha es
- *   anterior a la primera, la primera.
+ *   anterior a la primera, la primera;
+ * - si esa versión es una Especial sin la categoría del vehículo de la operación (RD26 le quitó el
+ *   relleno), la General que regía en la fecha, con motivo 'sinCategoria'.
  * Una operación anterior al inicio de su registrada la conserva (carga tardía, M6). */
 
 import { FAMILIAS_TARIFA, claveReferencia } from './mapeo-ids.util';
-import { esMapa } from './valores-legados.util';
+import { esMapa, Mapa } from './valores-legados.util';
 
 export const COLECCION_MAPEO_TARIFAS = '_backup_mapeoTarifas';
 export const ID_META_TARIFAS = 'meta';
@@ -63,13 +65,35 @@ function esEntrada(id: string, v: unknown): v is EntradaMapeoTarifa {
     && typeof v['desde'] === 'string' && esTextoONulo(v['hasta']);
 }
 
-/** El mapeo leído y validado, con la `vigenciaDesde` de cada versión nueva. */
+/** Lo que hace falta saber de cada versión nueva para elegirla. */
+export interface VersionMapeada {
+  vigenciaDesde: string;
+  /** El `orden` de sus categorías, de todas sus secciones. */
+  categorias: ReadonlySet<number>;
+}
+
+/** De los documentos de `tarifas` y `tarifasEspeciales`. Uno sin inicio o sin secciones queda
+ *  afuera: `leerMapeoTarifas` lo da por inexistente. */
+export function versionesMapeadas(tarifas: readonly { id: string; data: unknown }[]): Map<string, VersionMapeada> {
+  const versiones = new Map<string, VersionMapeada>();
+  for (const { id, data } of tarifas) {
+    if (!esMapa(data) || typeof data['vigenciaDesde'] !== 'string' || !Array.isArray(data['secciones'])) continue;
+    const categorias = data['secciones'].flatMap((s): unknown[] => (esMapa(s) && Array.isArray(s['categorias']) ? s['categorias'] : []));
+    versiones.set(id, {
+      vigenciaDesde: data['vigenciaDesde'],
+      categorias: new Set(categorias.map(c => (esMapa(c) ? c['orden'] : null)).filter((o): o is number => typeof o === 'number')),
+    });
+  }
+  return versiones;
+}
+
+/** El mapeo leído y validado, con el inicio y las categorías de cada versión nueva. */
 export class MapeoTarifas {
   private readonly porId: Map<string, EntradaMapeoTarifa>;
 
   constructor(
     readonly entradas: readonly EntradaMapeoTarifa[],
-    private readonly vigencias: ReadonlyMap<string, string>,
+    private readonly versiones: ReadonlyMap<string, VersionMapeada>,
   ) {
     this.porId = new Map(entradas.map(e => [e.idTarifa, e]));
   }
@@ -82,8 +106,12 @@ export class MapeoTarifas {
   /** De las versiones nuevas que contienen a `e`, la última que ya había empezado en `fecha`;
    *  si ninguna, la primera. */
   versionNueva(e: EntradaMapeoTarifa, fecha: string): string {
-    const empezadas = e.idsNuevos.filter(id => (this.vigencias.get(id) as string) <= fecha);
+    const empezadas = e.idsNuevos.filter(id => (this.versiones.get(id) as VersionMapeada).vigenciaDesde <= fecha);
     return empezadas.length > 0 ? empezadas[empezadas.length - 1] : e.idsNuevos[0];
+  }
+
+  tieneCategoria(idNuevo: string, orden: number): boolean {
+    return this.versiones.get(idNuevo)?.categorias.has(orden) ?? false;
   }
 }
 
@@ -97,10 +125,7 @@ export function leerMapeoTarifas(
   if (!esMapa(meta) || !Number.isInteger(meta['entradas'])) {
     throw new Error(`Mapeo de tarifas: falta ${COLECCION_MAPEO_TARIFAS}/${ID_META_TARIFAS}. Ejecutá H4.`);
   }
-  const vigencias = new Map<string, string>();
-  for (const t of tarifas) {
-    if (esMapa(t.data) && typeof t.data['vigenciaDesde'] === 'string') vigencias.set(t.id, t.data['vigenciaDesde']);
-  }
+  const versiones = versionesMapeadas(tarifas);
   const entradas: EntradaMapeoTarifa[] = [];
   for (const { id, data } of docs) {
     if (id === ID_META_TARIFAS) continue;
@@ -112,13 +137,13 @@ export function leerMapeoTarifas(
   }
   const porId = new Map(entradas.map(e => [e.idTarifa, e]));
   for (const e of entradas) {
-    const falta = e.idsNuevos.find(id => !vigencias.has(id));
+    const falta = e.idsNuevos.find(id => !versiones.has(id));
     if (falta) throw new Error(`Mapeo de tarifas: ${e.idTarifa} apunta a ${falta}, que no existe.`);
     if (e.reemplazadaPor && porId.get(e.reemplazadaPor)?.descartada !== false) {
       throw new Error(`Mapeo de tarifas: ${e.idTarifa} fue reemplazada por ${e.reemplazadaPor}, que no está o también se descartó.`);
     }
   }
-  return new MapeoTarifas(entradas, vigencias);
+  return new MapeoTarifas(entradas, versiones);
 }
 
 // ── RD24 ────────────────────────────────────────────────────────────────────────────
@@ -136,6 +161,17 @@ export function nivelDelLado(tipoOperacion: unknown, tipoEntidadDelLado: unknown
   return marcado(tipoOperacion, 'eventual') ? 'eventual' : null;
 }
 
+/** El `catOrden` del vehículo de una operación vieja: el de `patenteChofer` en su propio
+ *  `chofer.vehiculo[]`, y con más de uno, el primero (como la app vieja). null si no hay. */
+export function catOrdenDeOperacion(op: Mapa): number | null {
+  const chofer = op['chofer'];
+  const vehiculos = esMapa(chofer) && Array.isArray(chofer['vehiculo']) ? chofer['vehiculo'] : [];
+  const vehiculo = vehiculos.find(v => esMapa(v) && v['dominio'] === op['patenteChofer']);
+  const categoria = esMapa(vehiculo) ? vehiculo['categoria'] : null;
+  const orden = esMapa(categoria) ? categoria['catOrden'] : null;
+  return typeof orden === 'number' ? orden : null;
+}
+
 export interface PedidoReferencia {
   /** 'proveedor' si el chofer es de proveedor. */
   lado: LadoTarifa;
@@ -149,12 +185,17 @@ export interface PedidoReferencia {
   idTarifaRegistrada: unknown;
   /** Fecha de la operación, 'YYYY-MM-DD'. */
   fecha: string;
+  /** `catOrden` del vehículo de la operación (`catOrdenDeOperacion`). No se usa en una
+   *  Personalizada, que tiene sus propias secciones y categorías. */
+  catOrden: number;
 }
 
 export type MotivoReferencia = 'registrada' | 'porFecha' | 'primera';
 
 export type ReferenciaResuelta =
   | { estado: 'resuelta'; nivel: NivelMigrado; idTarifa: string; motivo: MotivoReferencia }
+  /** `especial`: la versión que le tocaba y no tiene la categoría. */
+  | { estado: 'resuelta'; nivel: 'general'; idTarifa: string; motivo: 'sinCategoria'; especial: string }
   | { estado: 'sinVersion'; nivel: NivelMigrado; detalle: string };
 
 const FAMILIA_DE_LADO: Record<'general' | 'especial', Record<LadoTarifa, FamiliaTarifa>> = {
@@ -165,13 +206,20 @@ const FAMILIA_DE_LADO: Record<'general' | 'especial', Record<LadoTarifa, Familia
 /** La versión nueva de un lado de una operación (RD24). Nunca elige en silencio: si no hay
  *  ninguna que corresponda, lo dice y decide H5. */
 export function resolverReferencia(mapeo: MapeoTarifas, pedido: PedidoReferencia): ReferenciaResuelta {
-  const { nivel, lado, cliente, fecha } = pedido;
+  const { nivel, lado, cliente, fecha, catOrden } = pedido;
   const familia = nivel === 'personalizada' ? 'PersCliente' : FAMILIA_DE_LADO[nivel][lado];
   const entidad = nivel === 'general' ? null : nivel === 'personalizada' ? cliente : pedido.entidad;
   const deLaEntidad = (e: EntradaMapeoTarifa) => e.familia === familia && e.entidad === entidad;
   const aplica = (e: EntradaMapeoTarifa) => deLaEntidad(e) && (e.alcance === null || e.alcance === cliente);
-  const resuelta = (e: EntradaMapeoTarifa, motivo: MotivoReferencia): ReferenciaResuelta =>
-    ({ estado: 'resuelta', nivel, idTarifa: mapeo.versionNueva(e, fecha), motivo });
+  const resuelta = (e: EntradaMapeoTarifa, motivo: MotivoReferencia): ReferenciaResuelta => {
+    const idTarifa = mapeo.versionNueva(e, fecha);
+    if (nivel === 'personalizada' || mapeo.tieneCategoria(idTarifa, catOrden)) return { estado: 'resuelta', nivel, idTarifa, motivo };
+    if (nivel === 'general') return { estado: 'sinVersion', nivel, detalle: `${idTarifa} no tiene la categoría ${catOrden}` };
+    const general = resolverReferencia(mapeo, { ...pedido, nivel: 'general', idTarifaRegistrada: null });
+    return general.estado === 'resuelta'
+      ? { estado: 'resuelta', nivel: 'general', idTarifa: general.idTarifa, motivo: 'sinCategoria', especial: idTarifa }
+      : general;
+  };
 
   const registrada = mapeo.entrada(pedido.idTarifaRegistrada);
   if (registrada && aplica(registrada) && (registrada.hasta === null || fecha < registrada.hasta)) {
