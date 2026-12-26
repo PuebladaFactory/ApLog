@@ -1,7 +1,7 @@
 /* Herramientas de la migración a Vantruck — H6, los InformeOp y las liquidaciones (4.9 y 4.10): puro.
  *
- * El `total` de cada liquidación se COPIA; los subtotales salen de los InformeOp. Lo que no cierra
- * conserva su total y se lista. H6 no lee el Excel de las facturadas (RD31): todo lo emitido entra
+ * El `total` de cada liquidación se COPIA; los subtotales salen de los InformeOp. La vigente que no
+ * cierra lleva un renglón más con la diferencia (RD32). H6 no lee el Excel de las facturadas (RD31): todo lo emitido entra
  * 'emitido'. */
 
 import { ConId } from 'src/app/interfaces/conId';
@@ -12,10 +12,11 @@ import { columnasPorTipo } from 'src/app/shared/utils/columnas-liquidacion.util'
 import { estadoFinancieroDe, normalizarValoresFinancieros } from 'src/app/shared/utils/finanzas.util';
 import { Agrupador, revisarCampos } from './h5-operaciones.util';
 import { OperacionMigrada } from './h5-tableros.util';
-import { enCentavos, LADOS } from './h5-valores.util';
+import { LADOS } from './h5-valores.util';
+import { LiquidacionConDiferencia, renglonDeDiferencia } from './h6-diferencias.util';
 import { armarPar, ParInformesOp } from './h6-informes-op.util';
 import { cierra, descuentosConSigno, leerLiquidacion, LiquidacionVieja, OrigenLiq, sumaSubtotales } from './h6-lectura.util';
-import { problemasDeInformesOp, problemasDeTotales } from './h6-plata.util';
+import { problemasDeCierre, problemasDeInformesOp, problemasDeTotales } from './h6-plata.util';
 import { perdedorasDeA15, reversionDeAnulada, reversionInventada, snapshotDe } from './h6-revertidos.util';
 import { idInformeOp, PREFIJO_INFORME_LIQ, PREFIJO_INFORME_OP } from './ids-derivados.util';
 import { DocLegado } from './mapeo-ids.util';
@@ -55,7 +56,6 @@ export interface PunterosDeOperacion {
 
 /** Sólo para el informe descargable. */
 export interface InformeLiquidaciones {
-  noCierran: { liquidacion: string; total: number; diferencia: number; operaciones: number[] }[];
   descuentosSinFormula: { liquidacion: string; descuentos: number[] }[];
   cobradas: string[];
   revertidas: { liquidacion: string; motivo: string; usuario: string; fecha: string }[];
@@ -71,10 +71,14 @@ export interface ArmadoLiquidaciones {
   avisos: string[];
   bloqueos: string[];
   informe: InformeLiquidaciones;
+  /** Las que llevan el renglón de diferencia, para explicarlas en el informe. */
+  conDiferencia: LiquidacionConDiferencia[];
 }
 
-/** El tope de InformeOp por liquidación de `InformeLiqService`. */
+/** El tope de InformeOp por liquidación de `InformeLiqService`, al crearla. */
 const MAX_INFORMES_OP = 150;
+/** `revertirEmitido` escribe dos documentos por operación y tres más, y una transacción admite 500. */
+const MAX_PARA_REVERTIR = 248;
 
 const ejemplos = (ids: readonly string[]): string => ids.slice(0, 5).join(', ');
 
@@ -130,6 +134,28 @@ const CONOCIDOS: Readonly<Record<string, readonly string[]>> = {
 
 const PREFIJO_SERIE = { cliente: 'LQCL', chofer: 'LQCH', proveedor: 'LQPR' } as const;
 
+/** Un emitido o anulado sin número lleva el 0 de su serie, que empieza en 1 (RD33). Un hueco de la serie no:
+ *  sería inventar que ése era su número. */
+function numerarSinNumero(liquidaciones: readonly LiquidacionVieja[], avisos: string[], bloqueos: string[]): void {
+  for (const [tipo, prefijo] of Object.entries(PREFIJO_SERIE)) {
+    const cero = `${prefijo}-0000`;
+    const sinNumero = liquidaciones.filter(l => l.tipo === tipo && l.estado !== 'borrador' && !l.numeroInterno);
+    if (sinNumero.length === 0) continue;
+    if (sinNumero.length > 1) {
+      bloqueos.push(`Hay ${sinNumero.length} liquidaciones de ${tipo} sin numeroInterno, y sólo una puede llevar ${cero} (${ejemplos(sinNumero.map(l => l.donde))}).`);
+      continue;
+    }
+    const [liq] = sinNumero;
+    const usado = liquidaciones.find(l => l.numeroInterno === cero);
+    if (usado) {
+      bloqueos.push(`${liq.donde} no tiene numeroInterno, y ${cero} ya lo usa ${usado.donde}.`);
+      continue;
+    }
+    liq.numeroInterno = cero;
+    avisos.push(`${liq.donde} no tiene numeroInterno: lleva ${cero} (${liq.fecha}, ${nombreDe(liq)}, ${liq.valores.total.toFixed(2)}).`);
+  }
+}
+
 /** No renumera nada: avisa lo raro, y bloquea si el numerador daría un número ya usado. */
 function revisarNumeracion(
   liquidaciones: readonly LiquidacionVieja[], numeradores: readonly DocLegado[], raros: Agrupador, avisos: string[], bloqueos: string[],
@@ -141,7 +167,7 @@ function revisarNumeracion(
     porNumero.set(liq.numeroInterno, [...(porNumero.get(liq.numeroInterno) ?? []), liq]);
     const partes = /^(LQCL|LQCH|LQPR)-(\d{4,})$/.exec(liq.numeroInterno);
     if (!partes || partes[1] !== PREFIJO_SERIE[liq.tipo]) raros.agregar('Su numeroInterno no tiene la forma de su serie: queda como está', liq.donde);
-    if (partes) maximos.set(partes[1], Math.max(maximos.get(partes[1]) ?? 0, Number(partes[2])));
+    if (partes && Number(partes[2]) > 0) maximos.set(partes[1], Math.max(maximos.get(partes[1]) ?? 0, Number(partes[2])));
   }
   for (const [numero, suyas] of porNumero) {
     if (suyas.length < 2) continue;
@@ -171,15 +197,20 @@ const factory = new InformeLiqFactoryService();
 /** El documento nuevo. `informes`, los de sus operaciones, en orden de numeroOperacion. */
 function armarLiquidacion(
   liq: LiquidacionVieja, informes: readonly ConId<InformeOpNuevo>[], reversion: ReversionLiq | null,
-): { data: Omit<InformeLiqNuevo, 'idInfLiq'>; formula: 'suma' | 'resta' | 'ninguna' } {
+): { data: Omit<InformeLiqNuevo, 'idInfLiq'>; formula: 'suma' | 'resta' | 'ninguna'; diferencia: number | null } {
   const nuevos = factory.calcularValores([...informes], []);
-  const { descuentos, formula } = descuentosConSigno(liq.descuentos, liq.valores.total, sumaSubtotales(liq.valores), sumaSubtotales(nuevos));
-  const descuentoTotal = descuentos.reduce((acc, d) => acc + d.valor, 0);
   const { total } = liq.valores;
+  const { descuentos, formula } = descuentosConSigno(liq.descuentos, total, sumaSubtotales(liq.valores), sumaSubtotales(nuevos));
+  const sumar = () => descuentos.reduce((acc, d) => acc + d.valor, 0);
+  // Un revertido conserva los valores de su documento viejo, cierren o no.
+  const renglon = reversion ? null : renglonDeDiferencia(sumaSubtotales(nuevos), sumar(), total);
+  if (renglon) descuentos.push(renglon);
+  const descuentoTotal = sumar();
   const valoresFinancieros = normalizarValoresFinancieros({ total, totalCobrado: 0, totalAjustado: 0 }, total);
   const borrador = liq.estado === 'borrador';
   return {
     formula,
+    diferencia: renglon ? renglon.valor : null,
     data: {
       tipo: liq.tipo,
       entidad: informes[0].entidad,
@@ -249,13 +280,13 @@ function revisarYaMigradas(enBase: readonly DocLegado[], armadas: readonly Liqui
 /** Avisos que no cambian lo que se escribe. */
 function avisarRarezas(liq: LiquidacionVieja, columnasConocidas: ReadonlySet<string>, avisos: Agrupador): void {
   const { donde, data } = liq;
-  if (liq.estado !== 'borrador' && !liq.numeroInterno) avisos.agregar('No tiene numeroInterno: queda en null', donde);
   if (liq.valores.total < 0) avisos.agregar('Su total es negativo', donde);
   if (data['cobrado'] === true) avisos.agregar('Tiene cobrado en true, que no se copia', donde);
   if (data['factura'] || data['facturaUrl']) avisos.agregar('Tiene una factura vinculada en la app vieja, que no se copia', donde);
   if (liq.operaciones.length > MAX_INFORMES_OP) {
     avisos.agregar(`Tiene más de ${MAX_INFORMES_OP} operaciones, el tope de la app para crear una liquidación`, donde);
   }
+  if (liq.operaciones.length > MAX_PARA_REVERTIR) avisos.agregar(`Tiene más de ${MAX_PARA_REVERTIR} operaciones: la app no la puede revertir`, donde);
   for (const c of new Set(liq.columnas)) {
     if (!columnasConocidas.has(c)) avisos.agregar(`Tiene la columna "${c}", que la app nueva no ofrece para ${liq.tipo}: queda como está`, donde);
   }
@@ -273,7 +304,7 @@ export function armarLiquidaciones(f: FuentesLiquidaciones, mapeo: MapeoIds, aho
   const avisos: string[] = [];
   const bloqueos: string[] = [];
   const informe: InformeLiquidaciones = {
-    noCierran: [], descuentosSinFormula: [], cobradas: [], revertidas: [], referenciasInexistentes: [],
+    descuentosSinFormula: [], cobradas: [], revertidas: [], referenciasInexistentes: [],
   };
 
   // InformeOp.
@@ -292,6 +323,7 @@ export function armarLiquidaciones(f: FuentesLiquidaciones, mapeo: MapeoIds, aho
       mapeo, operaciones: porId, anotar: { avisos: avisosLiq, bloqueos: bloqueosLiq }, inexistentes: informe.referenciasInexistentes,
     }) ?? []);
   const viejas = [...leer('resumenLiq'), ...leer('proforma')];
+  numerarSinNumero(viejas, avisos, bloqueos);
   const perdedoras = perdedorasDeA15(viejas, bloqueosLiq, bloqueosOp);
 
   const liquidaciones: LiquidacionMigrada[] = [];
@@ -305,6 +337,7 @@ export function armarLiquidaciones(f: FuentesLiquidaciones, mapeo: MapeoIds, aho
     chofer: new Set(columnasPorTipo('chofer').map(c => c.nombre)),
     proveedor: new Set(columnasPorTipo('proveedor').map(c => c.nombre)),
   };
+  const conDiferencia: LiquidacionConDiferencia[] = [];
   let invertidas = 0;
 
   for (const liq of viejas) {
@@ -324,7 +357,7 @@ export function armarLiquidaciones(f: FuentesLiquidaciones, mapeo: MapeoIds, aho
       }
     } else if (ganadoras) reversion = reversionInventada(liq, ganadoras, f.informesLiq, ahora);
 
-    const { data, formula } = armarLiquidacion(liq, informes, reversion);
+    const { data, formula, diferencia } = armarLiquidacion(liq, informes, reversion);
     liquidaciones.push({ id: liq.id, data });
     if (formula === 'resta') invertidas++;
     if (reversion) {
@@ -339,18 +372,16 @@ export function armarLiquidaciones(f: FuentesLiquidaciones, mapeo: MapeoIds, aho
       }
     }
 
-    const { valores, descuentos } = data;
-    if (!cierra(sumaSubtotales(valores), valores.descuentoTotal, valores.total)) {
-      avisosLiq.agregar('Sus subtotales y descuentos no dan su total, que se conserva', liq.donde);
-      informe.noCierran.push({
-        liquidacion: liq.donde, total: valores.total,
-        diferencia: enCentavos(valores.total - sumaSubtotales(valores) - valores.descuentoTotal),
-        operaciones: liq.operaciones.map(op => op.data.numeroOperacion),
-      });
+    const { valores } = data;
+    if (diferencia !== null) {
+      avisosLiq.agregar('No cierra con sus operaciones: lleva un renglón más, con la diferencia (RD32)', liq.donde);
+      conDiferencia.push({ liq, informes, diferencia });
+    } else if (reversion && !cierra(sumaSubtotales(valores), valores.descuentoTotal, valores.total)) {
+      avisosLiq.agregar('Está revertida y sus valores viejos no cierran: quedan como estaban', liq.donde);
     }
-    if (formula === 'ninguna' && descuentos.length > 0) {
+    if (formula === 'ninguna' && liq.descuentos.length > 0) {
       avisosLiq.agregar('Ninguna fórmula explica su total con sus descuentos: quedan con su signo', liq.donde);
-      informe.descuentosSinFormula.push({ liquidacion: liq.donde, descuentos: descuentos.map(d => d.valor) });
+      informe.descuentosSinFormula.push({ liquidacion: liq.donde, descuentos: liq.descuentos.map(d => d.valor) });
     }
   }
 
@@ -364,6 +395,7 @@ export function armarLiquidaciones(f: FuentesLiquidaciones, mapeo: MapeoIds, aho
   revisarNumeracion(viejas, f.numeradores, avisosLiq, avisos, bloqueos);
   revisarYaMigradas(f.informesLiq, liquidaciones, avisosLiq, bloqueosLiq);
   bloqueos.push(...problemasDeInformesOp(operaciones, informesOp.map(i => ({ id: i.id, data: i }))));
+  bloqueos.push(...problemasDeCierre(liquidaciones));
   // Sin todas las liquidaciones armadas, el cruce y las sumas repetirían la misma falla con otro nombre.
   if (liquidaciones.length === f.resumenLiq.length + f.proforma.length) {
     cruzarConOperaciones(operaciones, vigentes, bloqueosOp);
@@ -387,11 +419,12 @@ export function armarLiquidaciones(f: FuentesLiquidaciones, mapeo: MapeoIds, aho
       operacionesConPunteros: pares.size,
       referenciasInexistentes: informe.referenciasInexistentes.length,
       conDescuentosInvertidos: invertidas,
-      noCierran: informe.noCierran.length,
+      conRenglonDeDiferencia: conDiferencia.length,
+      conColumnaAcompRenombrada: cuantos(viejas, l => (l.data['columnas'] as string[]).includes('Acomp')),
       cobradas: informe.cobradas.length,
     },
     avisos: [...avisos, ...avisosLiq.lineas()],
     bloqueos: [...bloqueos, ...bloqueosLiq.lineas(), ...bloqueosOp.lineas()],
-    informe,
+    informe, conDiferencia,
   };
 }

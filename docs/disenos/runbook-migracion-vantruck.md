@@ -209,9 +209,17 @@ A14 quedó resuelta (RD7).
 - RD6: revisado su pendiente. Ningún lector da por sentada la entrada en `facturasVinculadas`;
 - 2.3: los dos números que faltan al lado de los repetidos.
 
+**Pasada R27 (2026-12-26), después de la primera simulación de H6:**
+- RD32, nueva: la liquidación vigente que no cierra lleva un renglón con la diferencia. 4.10 queda sin excepciones;
+- RD33, nueva: la liquidación emitida sin número lleva el 0 de su serie (4.10);
+- 4.10: el resultado de la simulación, la lista `diferencias` y la columna "Acomp";
+- 2.3 se retira: `LQCH-670` y `LQCH-672` son dos de los pares de A15, no números mal puestos;
+- Fase 2, consulta de A15: los números del par que se pregunta;
+- 4.10: 3 liquidaciones superan los 150 InformeOp, y qué no puede hacer la app con ellas.
+
 Hasta R7, ninguna pasada cambió la estructura, el orden de los pasos ni los irreversibles. R8
 agregó un paso, 1.1b, y R9 otro, 5.1b, sin mover los demás. R13 y R14 no agregaron ni movieron
-ninguno: H9 es un sub-paso de 4.5. R15 a R26 tampoco: siguen siendo 51 pasos.
+ninguno: H9 es un sub-paso de 4.5. R15 a R26 tampoco. R27 retiró el 2.3: quedan 50 pasos.
 
 ---
 
@@ -264,7 +272,7 @@ Marcas:
 | 1.9 | `firestore.rules` — **hecho** | deploy | sin medir | redeploy |
 | 1.10 ➕ | Deploy de la app y prueba de humo — **en parte** | deploy | sin medir | sí |
 | **Fase 2** | **Limpieza previa en producción** | | | |
-| 2.1–2.4 | CUIT, tarifas, numeración | Nico, app vieja | sin medir | editar de vuelta |
+| 2.1, 2.2 y 2.4 | CUIT y tarifas (el 2.3 se retiró en R27) | Nico, app vieja | sin medir | editar de vuelta |
 | **Fase 3** | **Ensayo** (la Fase 4 sobre la copia) | | | |
 | 3.1–3.5 | Pasada completa, tiempos, diferencias, reset | Nico + herramientas | sin medir | — |
 | **Fase 4** | **El corte** | | | |
@@ -298,14 +306,14 @@ spec más el 4.8b) y 7 en Fase 5: **51 en total**. Sin contar la Fase 0 ni el 1.
 están hechos, quedan 43 por ejecutar. En la segunda pasada entró el 1.0 y salió el 2.5 (la
 operación ambigua pasó a la verificación V13 de 4.14). En R8 entró el 1.1b y en R9 el 5.1b.
 **Al 2026-12-25 (R18)** también están hechos 1.0 y 1.3 a 1.9: de esos 43 quedan 35, con 1.2 y 1.10
-hechos en parte. Los pasos de la Fase 4 que ya corrieron sobre la copia (4.3 y 4.5) siguen contando
+hechos en parte. **R27 retiró el 2.3:** quedan 3 en la Fase 2, 50 en total y 34 por ejecutar. Los pasos de la Fase 4 que ya corrieron sobre la copia (4.3 y 4.5) siguen contando
 como pendientes: se repiten en cada ensayo y en el corte.
 
 ---
 
 ## Decisiones del runbook (RD)
 
-Tomadas por Nico: RD1 a RD6 en R2, RD7 y RD8 en R3, RD9 y RD10 en R4, RD11 en R7, RD12 en R8, RD13 en R11 (sin excepciones desde R13), RD14 en R13, RD15 a RD20 en R14, RD21 en R16, RD22 en R17, RD23 a RD25 en R18, RD26 en R21, RD27 y RD28 en R22, RD29 en R23, RD30 en R24 y RD31 en R26.
+Tomadas por Nico: RD1 a RD6 en R2, RD7 y RD8 en R3, RD9 y RD10 en R4, RD11 en R7, RD12 en R8, RD13 en R11 (sin excepciones desde R13), RD14 en R13, RD15 a RD20 en R14, RD21 en R16, RD22 en R17, RD23 a RD25 en R18, RD26 en R21, RD27 y RD28 en R22, RD29 en R23, RD30 en R24, RD31 en R26, y RD32 y RD33 en R27.
 Cada una dice qué paso cambia.
 
 **Convención de nombres (R4):**
@@ -363,7 +371,7 @@ Cada una dice qué paso cambia.
   ellos. Hoy la fecha separa sin un solo cruce, pero es una aproximación de cuándo se calculó el
   total: una liquidación anterior al corte que alguien editó después habría quedado con la
   fórmula nueva y la fecha vieja. La regla por fórmula es robusta ante eso **y es su propia
-  verificación**: la que no cierra con ninguna se marca sola (la lista de excepciones de 4.10).
+  verificación**: la que no cierra con ninguna se marca sola, y desde R27 lleva el renglón de RD32 (4.10).
 - **RD8 (R3) — Las cuatro puntas del item de tablero (V2):**
   - `ref.categoria`, la normalizada (RD9 lo extiende a los tres lugares);
   - `timestamp`, la fecha de la operación;
@@ -687,6 +695,21 @@ Cada una dice qué paso cambia.
   `'emitido'`. Las facturadas las marca después una herramienta aparte, H6b, con la lista del usuario. Cambia
   quién hace lo que pide RD6, no qué. H6 se puede correr y repetir sin la lista. Si H6 se repite después de H6b,
   las vuelve a `'emitido'` y hay que repetir H6b. Cambia RD6 y 4.10.
+- **RD32 (R27) — El renglón de diferencia.** Decisión de Nico, 2026-12-26. Una liquidación vigente (emitida o
+  borrador) cuyos subtotales y renglones no dan su `total` lleva un renglón más, al final de `descuentos[]`:
+  concepto "Diferencia con el detalle del sistema anterior" y `valor` = total − subtotales − descuentos, en
+  centavos. `descuentoTotal` lo incluye. El `total` no se toca.
+  - **Por qué:** sin él, `editarInformeOp` y `editarDatos` recalculan el total desde las partes, y la primera
+    edición lo movería por la diferencia, en silencio. Además, el PDF y el Excel mostrarían un detalle que no suma.
+  - **No es un ajuste en silencio:** es un renglón visible que dice lo que es, con el razonamiento de RD7.
+  - **Los revertidos no lo llevan:** conservan los valores de su documento viejo.
+  - Nada lo rechaza en una liquidación de cliente: los gestos, el modal, el PDF y el Excel tratan los renglones
+    igual para los tres tipos. Cambia 4.10.
+- **RD33 (R27) — El número de la liquidación sin número.** Decisión de Nico, 2026-12-26. Un emitido o anulado sin
+  `numeroInterno` lleva el 0 de su serie: `LQCL-0000`, `LQCH-0000` o `LQPR-0000`. La serie empieza en 1, así que
+  no choca con ninguna y no cambia el máximo contra el que se controla el numerador.
+  - **Por qué no un hueco de la serie:** sería inventar que ése era su número.
+  - Los borradores siguen en `null`. Cambia 4.10.
 
 ---
 
@@ -706,7 +729,7 @@ pasaron a llamarse HU1 a HU3 ("Contradicciones y huecos").
 | H2 | Legajos, con los de los 6 recreados (RD16) y las URL de Storage (RD20) | 4.5 | H1, H9 | **Construida en R16 y corrida el 2026-12-25 sobre la copia** (resultado en 4.5; `h2-legajos.util.ts` y `h2-legajos.service.ts`). No reejecutable. Crea las categorías de documentación que falten. No reusa `LegajoMigrationService`: asume `fechaVto` en milisegundos y en la copia son texto (M-C2), y deja afuera, sin frenar, lo que no cruza. El cruce es por `idChofer` numérico, no por CUIT |
 | H4 | Tarifas: la General fundida, las Especiales y las Personalizadas, la correspondencia `idTarifa` viejo → versión nueva y su verificación valor por valor (RD23) | 4.7 | H1 | **Construida en R18, corrida el 2026-12-25 sobre la copia, también con RD26 (R21)** (`h4-tarifas.util.ts`, `h4-verificacion.util.ts` y `h4-tarifas.service.ts`). Reejecutable hasta que corra H5. Deja `_backup_mapeoTarifas`, que se lee con `MapeoTarifasService`, y la regla RD24. No reusa `TarifaMigrationService` |
 | H5 | Operaciones, tableros, `registrosOpEventuales` (desde las operaciones, RD19) y el numerador `OPER` | 4.8, 4.8b | H1, H4 | **Construida en R22 y corrida el 2026-12-26 sobre la copia** (resultado en 4.8; la primera ejecución falló por el tamaño del lote, R25) (`h5-operaciones.util.ts`, `h5-valores.util.ts`, `h5-proteccion.util.ts`, `h5-vehiculos.util.ts`, `h5-referencias.util.ts`, `h5-tableros.util.ts`, `h5-verificacion.util.ts` y `h5-operaciones.service.ts`). No reejecutable. Las eventuales van acá y no en H4 porque su `idOperacion` es el de la operación migrada. No reusa `OperacionMigrationService`, que sólo tiene limpiezas de demo, ni `TarifaMigrationService` |
-| H6 | InformeOp e `informesLiq`, en una sola herramienta, con el tramo y el `periodoClave` de RD18 | 4.9, 4.10 | H5 | **Construida en R26, sin correr** (`h6-informes-op.util.ts`, `h6-lectura.util.ts`, `h6-revertidos.util.ts`, `h6-liquidaciones.util.ts`, `h6-plata.util.ts`, `h6-verificacion.util.ts` y `h6-liquidaciones.service.ts`). Reejecutable, en lotes de 200. No lee el Excel (RD31). Una sola herramienta resuelve C9: los ids de los dos lados salen de la misma pasada |
+| H6 | InformeOp e `informesLiq`, en una sola herramienta, con el tramo y el `periodoClave` de RD18 | 4.9, 4.10 | H5 | **Construida en R26, simulada el 2026-12-26 sobre la copia y ajustada en R27, sin ejecutar** (`h6-informes-op.util.ts`, `h6-lectura.util.ts`, `h6-diferencias.util.ts`, `h6-revertidos.util.ts`, `h6-liquidaciones.util.ts`, `h6-plata.util.ts`, `h6-verificacion.util.ts` y `h6-liquidaciones.service.ts`). Reejecutable, en lotes de 200. No lee el Excel (RD31). Una sola herramienta resuelve C9: los ids de los dos lados salen de la misma pasada |
 | H6b | Marca `'facturado'`, sin comprobante, las liquidaciones de la lista del usuario (RD6, RD31) | 4.10 | H6, el Excel del usuario | No existe |
 | H7 | Apertura de saldos | 4.13 | H6, A2 | No existe |
 | H8 | Verificador del modelo nuevo | 4.14 | crece con cada herramienta | No existe. `herramientas/mediciones` lee campos del modelo viejo y no sirve sobre el destino migrado (V1) |
@@ -1148,13 +1171,13 @@ de 3.1, o la del corte) para ver si cambiaron.
 
 **Vuelta atrás de toda la fase:** editar de vuelta desde la app. **Toca producción:** cada cambio
 queda en el log viejo de `pf-logistics`. **Sin verificar:** que la app de `main` permita hacer
-2.2, 2.3 y 2.4 sin pasar por la consola (C12).
+2.2 y 2.4 sin pasar por la consola (C12).
 
 | Paso | Qué | Cifra medida | Verificación (sobre la copia siguiente) |
 |---|---|---|---|
 | 2.1 | Corregir los CUIT que no pasan módulo 11 | **20**: 17 choferes y 3 clientes (M2-7). Uno de los choferes no tiene 11 dígitos | M2-7: "Fallan módulo 11" en 0 |
 | 2.2 | Las dos vigentes duplicadas de `tarifasEspProveedor` | 1 colisión: misma entidad, misma `fecha`, 2 versiones (M2-2) | M2-2: colisiones de `tarifasEspProveedor` en 0 |
-| 2.3 | `numeroInterno` duplicados `LQCH-670` y `LQCH-672` | 2 repetidos, cada uno ×2 (M3-6). Faltan en la serie los números 669 y 671, los anteriores a cada uno | M3-6: repetidos de `LQCH-` en 0 |
+| ~~2.3~~ | **Retirado en R27.** `LQCH-670` y `LQCH-672` no son números mal puestos: son dos de los pares de A15 (mismo chofer, mismo día, 2026-03-02, y mismo total), emitidos dos veces | 2 repetidos, cada uno ×2 (M3-6). Los números 669 y 671, que faltan, quedan como huecos | Nada que corregir en producción: H6 deja una de cada par en `'revertido'` (4.10) |
 | 2.4 | La versión fuera de orden de `historialTarifasPersCliente` | 1 inversión (M2-2) | M2-2: inversiones en 0 |
 
 **🟥 Además, antes del corte (R20): el precio sin completar de una Personalizada vigente.** Lo tiene que
@@ -1193,7 +1216,7 @@ todos:
 - **Los 3 pares del mismo día** (uno del 2025-11-19 y dos del 2026-03-02): mismas operaciones y
   mismo total. Se leen como una emisión repetida. **Entran con la regla, sin consulta.**
 - **El par con dos semanas de diferencia** (2025-03-21 y 2025-04-04) es el único que se pregunta,
-  con sus dos `numeroInterno` (detalle de M8). Hay dos lecturas posibles:
+  con sus dos `numeroInterno`: **LQCH-0098** (2025-03-21) y **LQCH-0122** (2025-04-04). Hay dos lecturas posibles:
   - fue una reliquidación tras una corrección, y la regla acierta;
   - **las dos salieron de verdad y una se pagó.** Entonces hay un movimiento real que la app no
     va a reflejar.
@@ -1272,11 +1295,8 @@ Ya están medidas. Ninguna aborta la migración, y cada una dice qué se hace cu
 
 - **2 referencias de `resumenLiq.operaciones[]` a operaciones que no existen** (M6, M7).
   - **Qué se hace:** la liquidación se migra sin ese renglón y se anota.
-  - **Lo que puede pasar en 4.10:** una de las dos tiene fila en `infOpLiq*`. Si esas
-    liquidaciones no están entre las 16 excepciones, pueden no cerrar en la verificación, porque
-    los subtotales salen de los InformeOp reconstruidos y esas operaciones no tienen InformeOp.
-    Esa falla se explica por la operación inexistente, no por la reconstrucción: se anota y no se
-    ajusta ningún número.
+  - **Lo que pasa en 4.10:** los subtotales salen de los InformeOp, y esas operaciones no tienen. La que por eso
+    no cierra lleva el renglón de diferencia (RD32). Es el caso de LQCL-0114, por 105.000.
 - **33 operaciones en dos liquidaciones del mismo lado** (M7, M8). Regla por defecto: se queda
   la posterior y se descarta el renglón de la anterior, y cada descarte se anota acá con su
   `numeroInterno` (A15). La lista para Vantruck es el detalle de M8. La anterior de cada uno de
@@ -2194,7 +2214,7 @@ puede.
   lado, no se sortea. Volver a correr el paso reescribe en vez de duplicar, y 4.10 conoce los ids
   sin pre-generarlos (C9, con H6). Son `mig_infop_<id de la operación>_cliente` y `…_chofer`: el lado, también
   si es de proveedor.
-- **Ejecuta:** `/migracion`, con H6 (construida en R26, sin correr). Hace 4.9 y 4.10 en una sola corrida: lo que
+- **Ejecuta:** `/migracion`, con H6 (simulada el 2026-12-26, sin ejecutar). Hace 4.9 y 4.10 en una sola corrida: lo que
   bloquea y cómo se repite está en 4.10.
 - **Estado de cada uno:** `'liquidado'` o `'proforma'` con el id de su liquidación o su borrador; si no,
   `'activo'`. El del cliente lleva `bloqueadoPorContraparte` cuando el lado chofer está en un borrador, esté
@@ -2240,8 +2260,8 @@ puede.
   - `valor` **con la convención del modelo nuevo (RD7, el signo):** invertido en las
     liquidaciones cuyo `total` cierra restando (125, todas anteriores al 2025-11-19, con todos
     sus renglones positivos) y tal cual en las que cierran sumando (114). `descuentoTotal`, igual.
-    Las 2 con renglones que no cierran con ninguna están en la lista de excepciones de abajo y su
-    signo se decide al mirarlas. Hoy, crudos, son 151 positivos y 123 negativos;
+    Las 2 que no cierran con ninguna (LQCH-0140 y LQCH-0509) cierran restando con los subtotales nuevos
+    (R27): son 127 invertidas. Hoy, crudos, son 151 positivos y 123 negativos;
   - están todos en `resumenLiq` y todos en liquidaciones de chofer; `proforma` no tiene ninguno
     (M3-3).
 
@@ -2408,7 +2428,7 @@ puede.
      (`ExcelTabularService`).
 
   El PDF y la pantalla toman `valores.total` sin recalcular. Con RD7, los cuatro coinciden con el
-  guardado **siempre que el documento cierre** (verificación de abajo). **Lo que achica el
+  guardado **siempre que el documento cierre** (verificación de abajo), y desde R27 cierran todas (RD32). **Lo que achica el
   riesgo si algo se complicara:** los caminos 1 y 2, los únicos que escriben, **sólo aplican en
   `'emitido'`** (y en `'borrador'`, que no hay entre las migradas salvo las 5 de `proforma`, sin
   renglones). Las que el Excel marque como facturadas entran como `'facturado'` (RD6), así que la
@@ -2422,7 +2442,7 @@ puede.
   La fila de `infOpLiq*` no guarda a qué liquidación pertenece: no tiene `idInfLiq`, y el modelo
   viejo la encontraba por la colección del `tipo` de la liquidación más el `idOperacion`. Este
   paso ya lo asumía así; no hubo que corregirlo.
-- **Ejecuta:** `/migracion`, con H6 (construida en R26, sin correr) y después H6b (no existe). H6 no toca
+- **Ejecuta:** `/migracion`, con H6 (simulada el 2026-12-26, sin ejecutar) y después H6b (no existe). H6 no toca
   `resumenLiq` ni `proforma`, y en las operaciones escribe sólo `informeOpCliente` e `informeOpChofer`.
 - **H6 bloquea antes de armar nada si:**
   - falta el mapeo, o alguna operación está en la forma vieja;
@@ -2436,8 +2456,25 @@ puede.
   - un lado liquidado no tiene su liquidación, un lado en proforma no tiene su borrador, o al revés;
   - el tipo o la entidad de una liquidación no son los de sus operaciones;
   - el numerador de una serie es menor que su último número;
+  - una liquidación vigente no cierra, después del renglón de RD32;
+  - hay más de una sin número en la misma serie, o el 0000 que le tocaría ya está usado (RD33);
   - un total no es el viejo, o los InformeOp no suman lo cobrado y lo pagado de las operaciones;
   - una liquidación ya migrada cambió de estado en la app. `'facturado'` sólo avisa (RD31).
+- **Resultado de la primera simulación sobre la copia (2026-12-26), anterior a RD32: 0 bloqueos.**
+  - 18.438 InformeOp: 17.227 liquidados, 41 en proforma y 1.170 activos;
+  - 2.163 liquidaciones: 2.152 emitidas, 5 borradores y 6 revertidas. El cruce cerró lado por lado;
+  - 9.219 operaciones con punteros y 29.826 escrituras en total;
+  - 127 con los renglones invertidos y **17 que no cierran** ("cada documento cierra", abajo).
+- **La columna "Acomp" pasa a "Ad Acomp" (R27).** La tienen 592 liquidaciones. Es la del adicional por
+  acompañante: el commit `e1594131` de `main` (2026-02-26) le cambió el nombre en la pantalla, el Excel y el PDF,
+  y la celda siguió saliendo de `valores.acompaniante`. Las guardadas quedaron con el nombre viejo, que el modelo
+  nuevo no conoce. Conserva su lugar, y si están las dos queda una.
+- **El motivo de una revertida cuyo par lleva el mismo número** (LQCH-0670 y LQCH-0672) dice "se conserva la
+  otra, que lleva el mismo número".
+- **Límite conocido: 3 liquidaciones superan los 150 InformeOp**, el tope de la app para **crear** una. Si se
+  revierten, no se pueden volver a liquidar enteras. **Revertirlas sí se puede hasta 248:** `revertirEmitido` no
+  mira ese tope, y escribe 2 documentos por InformeOp y 3 más, contra las 500 escrituras de
+  `commitEnTransaccion`. H6 avisa por separado las que pasan de 248, que la app no puede revertir.
 - **La regla de A15 es general, no una lista:** gana la no anulada y, entre emitidas, la posterior por `fecha` y
   después por `idInfLiq`. Si la que pierde tiene sólo una parte de las operaciones de la otra, su motivo lo dice
   y no habla de "el mismo conjunto".
@@ -2451,7 +2488,8 @@ puede.
   - **5** `proforma`, todas borrador de 2026-12.
   - Numeración: prefijos `LQCH-` / `LQCL-` / `LQPR-`, uno a uno con el tipo. 23, 48 y 5 huecos;
     los huecos se conservan. `numeroInterno` vacío en las 5 `proforma` y en 1 `resumenLiq`
-    (M3-6).
+    (M3-6). Las `proforma` quedan en `null`. La otra es una liquidación válida: `resumenLiq/RpY6NRpIqOIORyjFjbQq`,
+    de chofer, del 2025-07-19, con 2 operaciones y total 160.600. Lleva `LQCH-0000` (RD33), con un aviso.
   - `periodoClave`: sale de `anio` + `mes` en 1.195 (M3-4). **Corregido en R14 (RD18):** en las
     963 que no tienen `anio` **no** sale de `fecha`, que es el día en que se generó la
     liquidación, sino del año-mes de sus operaciones. En las 141 que tienen `mes` y no `anio`:
@@ -2503,43 +2541,38 @@ puede.
   - después de H6: 2.152 `'emitido'`, 5 `'borrador'` y 6 `'revertido'`, con 6 snapshots;
   - después de H6b: la cantidad de `'facturado'` igual a la de liquidaciones facturadas en el Excel, todas
     "sin comprobante" y **0** entradas nuevas en `facturasVinculadas`;
+  - ninguna que no sea un borrador tiene `numeroInterno` en `null` (RD33);
   - `total` de cada InformeLiq igual al de su `resumenLiq`, documento por documento;
   - **cada documento cierra (RD7):** `total === totalTarifaBase + totalAcompaniante +
-    totalKmMonto + totalAdExtra + Σ descuentos[].valor`, en los 2.163, **salvo las 16 excepciones
-    documentadas**. **Es la verificación que sostiene RD7.** Los subtotales salen de los InformeOp
-    reconstruidos y el `total` sale de `resumenLiq`. **No puede esperar el 100%:** 16
-    documentos no cierran con ninguna fórmula ya en el origen (M4-2):
-    - **14 sin renglones de descuento**, cuyo `total` no coincide con la suma de sus subtotales,
-      con diferencias redondas que parecen ajustes cargados a mano: LQCL-0080, LQCH-0076,
-      LQCH-0014, LQCL-0053, LQCL-0012, LQCL-0064, LQCL-0065, LQCL-0084, LQPR-0056, LQPR-0004,
-      LQCH-0080, LQCL-0035, LQCL-0329 y LQCL-0098;
-    - **2 con un renglón**, anteriores al corte de fórmula: LQCH-0140 y LQCH-0509.
+    totalKmMonto + totalAdExtra + Σ descuentos[].valor`, en los 2.163, **menos las 6
+    revertidas. Sin excepciones desde R27 (RD32):** la vigente que no cierra lleva el renglón de diferencia, y
+    una que igual no cierre es un bloqueo al armar y un problema en la verificación. Tolerancia, un centavo: hay
+    un total con más de dos decimales (LQPR-0158, 3.180.110,014). **Es la verificación que sostiene RD7.**
 
-    **Y las 6 revertidas de A15 (R10), que son de otra naturaleza.** Las 16 son inconsistencias
-    del modelo viejo; estas 6 son un **estado legítimo que la verificación no contempla**: una
-    revertida tiene cero InformeOp, así que sus subtotales no se pueden comparar contra ningún
-    InformeOp reconstruido. Su `valores` se copia de `resumenLiq`, y lo que se verifica en
-    ellas es eso: igual a su `resumenLiq`, campo por campo, y el snapshot presente con una copia
-    por operación, con `informesOp` vacío y `cantidadOperaciones` igual a la cantidad de copias
-    (R12).
+    **Las 17 que llevan el renglón, y su diferencia** (total − detalle), en la simulación del 2026-12-26:
+    LQCL-0814 127.500; LQCH-0714 −76.000; LQCH-0252 −111.320; LQCH-0253 −89.760; LQCL-0114 105.000 (tiene la
+    operación que no existe); LQCL-0188 −148.017,12; LQPR-0160 44.100; LQCH-0531 −117.000; LQPR-0209 50.935,50;
+    LQCL-0623 −954.750; LQCL-0116 62.000; LQCL-0050 −40.000; LQPR-0158 51.933; LQCL-0249 −4.748.000;
+    LQCL-0175 −9.217,12; LQPR-0202 50.935,50; LQCH-0063 −35.000.
 
-    **Corregido en R26: la lista de 16 vale para los subtotales viejos, no para los nuevos.** Se midió con
-    los guardados en `resumenLiq`, y los migrados salen de los InformeOp, después de RD29. **Lo esperado, sin
-    confirmar hasta simular H6:** las 14 sin renglones cierran, porque sus diferencias son las de los lados
-    que H5 corrigió (LQCL-0329: 2.139.858 + 4.495.500 = 6.635.358). Quedarían LQCH-0140 y LQCH-0509, y
-    quizás las 2 que tienen una operación que no existe.
+    **Ninguna es de las 16 que M4-2 encontró sin cerrar.** Aquéllas no cerraban con sus subtotales viejos y
+    cierran con los nuevos: las 14 sin renglones por las partes que H5 corrigió (RD29), y LQCH-0140 y LQCH-0509
+    restando. Estas 17 cerraban con los suyos y no cierran contra las operaciones de hoy.
 
-    H6 no tiene la lista escrita: la que no cierra conserva su total, sale en los avisos y queda en el
-    informe descargable, con la diferencia y sus operaciones. **No ajusta ningún número ni bloquea.** Una que
-    no esté entre las esperadas se mira antes de ejecutar. Las dos de mayor monto, **LQPR-0056 y LQCL-0329**,
-    conservan su total por decisión: son de noviembre de 2025 y se toman como hecho consumado.
+    **De dónde sale cada una:** en la lista `diferencias` del informe descargable. Compara el importe de cada
+    operación con el de su fila de `infOpLiq*`, que es con el que se liquidó, y dice cuánto queda explicado. No
+    cambia lo que se escribe ni bloquea. **`infOpLiq*` no está entre las 25 colecciones que viajan (RD1):** está
+    en este ensayo porque corre sobre la copia completa. Desde `base-ensayos` y en el corte no va a estar; H6 lo
+    avisa y la lista queda sin explicar.
 
-    **Las que no cierran no son una diferencia con el Excel.** Son una inconsistencia interna del documento
-    (el `total` no se descompone en sus partes). El ajuste de partida del corte (4.13)
-    reconcilia **saldos** contra el Excel y no las toca ni necesita tocarlas: el `total` se
-    copia como se facturó;
+    **Las 6 revertidas de A15 (R10)** tienen cero InformeOp, así que sus subtotales no se comparan contra
+    ninguno. Su `valores` se copia de `resumenLiq`, y lo que se verifica en ellas es eso, el snapshot con una
+    copia por operación, `informesOp` vacío y `cantidadOperaciones` igual a la cantidad de copias (R12).
+
+    **El renglón no es una diferencia con el Excel.** Es una inconsistencia interna de la app vieja. El ajuste
+    de partida del corte (4.13) reconcilia **saldos** y no lo toca: el `total` se copia como se facturó;
   - **274** renglones en **241** liquidaciones, con el mismo `concepto` que en `resumenLiq` y
-    el mismo `valor`, invertido en las que cerraban restando;
+    el mismo `valor`, invertido en las que cerraban restando. Aparte, los 17 renglones de RD32;
   - los numeradores en **LQCH 1069, LQCL 919 y LQPR 243** (M2-8);
   - Σ `total` por tipo igual a la de `resumenLiq`, calculada sobre la misma copia. **Medida
     (M10-F, R14):** **3.254.212.400,31** sobre los 2.158: cliente 1.962.697.644,75 en 871,
@@ -2967,12 +3000,12 @@ Ninguno está resuelto acá. Cada uno dice qué choca y qué paso afecta.
 
 - **C12 — "Desde la app" no está verificado para toda la Fase 2.** La spec dice que la limpieza
   la hace Nico desde la app, como usuario. Nadie verificó que la app de `main` permita:
-  - editar el `numeroInterno` de una liquidación emitida (2.3);
+  - ~~editar el `numeroInterno` de una liquidación emitida (2.3)~~ (retirado en R27);
   - reordenar o borrar una versión del historial de tarifas (2.4). Ese historial lo escribe la
     propia app al reemplazar una tarifa;
   - quitar una vigente duplicada de una Especial de proveedor (2.2).
 
-  Si no se puede, esos tres pasan a ser consola en producción (otra decisión) o tratamiento en la
+  Si no se puede, los dos que quedan pasan a ser consola en producción (otra decisión) o tratamiento en la
   herramienta de 4.7 / 4.10, que no toca producción.
 
 - **C13 — Las deudas de `pf-logistics` cambian de forma con el proyecto nuevo.** La skill
@@ -3200,7 +3233,7 @@ No se decide acá. Cada uno dice qué paso bloquea.
   - **Qué falta decidir:** si cada caso es una doble liquidación real (pagada o cobrada dos
     veces) o una reliquidación, y a cuál de las dos liquidaciones va el InformeOp. El detalle de
     M7 lista las 33 con su `numeroInterno`.
-  - **Bloquea:** el número de excepciones de la verificación de 4.10.
+  - ~~**Bloquea:** el número de excepciones de la verificación de 4.10.~~ Ya no: 4.10 no tiene excepciones (RD32).
   - **Medido en R8 (M8).** Las 33 están en **6 pares de liquidaciones**, siempre de la misma
     entidad.
     - **El valor "en cada liquidación" no existe en el modelo viejo.** `resumenLiq` guarda ids
@@ -3252,7 +3285,7 @@ No se decide acá. Cada uno dice qué paso bloquea.
     - en los 4 duplicados, `reversion` inventada, con `usuario` `sistema:migracion-vantruck` y
       la fecha de la migración.
 
-    Todo está en 4.10, "Los 6 revertidos de A15". Las 6 son excepciones propias de "cada
+    Todo está en 4.10, "Los 6 revertidos de A15". Las 6 quedan afuera de "cada
     documento cierra" (4.10), y V5 verificó el estado contra el código (4.10).
 - ~~**A16 — Con qué rol se hacen los pasos manuales de la migración (R12).**~~ **Ya no está
   abierta (R13): con `dev`.** 4.4, 4.6 y 4.12 no dejan entrada en `registroLog`, y RD13 queda sin

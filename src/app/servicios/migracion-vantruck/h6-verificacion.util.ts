@@ -12,7 +12,7 @@ import { LADOS } from './h5-valores.util';
 import { compararColeccion, MAX_PROBLEMAS } from './h5-verificacion.util';
 import { informeOpAGuardar } from './h6-informes-op.util';
 import { ArmadoLiquidaciones, FuentesLiquidaciones } from './h6-liquidaciones.util';
-import { problemasDeInformesOp, problemasDeTotales } from './h6-plata.util';
+import { problemasDeCierre, problemasDeInformesOp, problemasDeTotales } from './h6-plata.util';
 import { DocLegado } from './mapeo-ids.util';
 
 type InformeOp = Omit<InformeOpNuevo, 'idInfOp'>;
@@ -37,6 +37,7 @@ export function problemasDeLiquidaciones(
   revisarLiquidaciones(releido, informes, problemas);
   problemas.push(...problemasDeInformesOp(operaciones, releido.informesOp));
   problemas.push(...problemasDeTotales(releido.resumenLiq, releido.proforma, releido.informesLiq));
+  problemas.push(...problemasDeCierre(releido.informesLiq));
 
   if (problemas.length <= MAX_PROBLEMAS) return problemas;
   return [`${problemas.length} problemas en total; se listan los primeros ${MAX_PROBLEMAS}.`, ...problemas.slice(0, MAX_PROBLEMAS)];
@@ -86,6 +87,7 @@ function revisarLiquidaciones(releido: FuentesLiquidaciones, informes: ReadonlyM
     for (const inf of liq.informesOp) suyas.set(inf, [...(suyas.get(inf) ?? []), id]);
     const mal = (que: string) => problemas.push(`informesLiq/${id}: ${que}.`);
     if (liq.estado === 'emitido' && liq.estadoFinanciero !== estadoFinancieroDe(liq.valoresFinancieros)) mal('su estadoFinanciero no es el que sale de sus importes');
+    if (liq.estado !== 'borrador' && !liq.numeroInterno) mal('no es un borrador y no tiene numeroInterno');
     const snapshot = snapshots.get(id);
     snapshots.delete(id);
     if (liq.estado === 'revertido') {

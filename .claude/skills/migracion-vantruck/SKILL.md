@@ -353,7 +353,8 @@ Después del backup completo y de deployar este código en `pf-logistics`:
    referencia.
    **Después de H5 va H6** (runbook, 4.9 y 4.10), y recién entonces los Recálculos. H6 crea los InformeOp y las
    liquidaciones desde las operaciones migradas, y completa sus punteros. No lee el Excel de las facturadas
-   (RD31): las marca H6b, que todavía no existe.
+   (RD31): las marca H6b, que todavía no existe. La liquidación vigente que no cierra con sus operaciones lleva un
+   renglón más, "Diferencia con el detalle del sistema anterior" (RD32): sin él, la primera edición movería el total.
 7. Entidades: borrar `idTarifa` y `tarifaAsignada` (`deleteField`).
 8. Al terminar, con backup: borrar las colecciones viejas de tarifas (7 vigentes, 7
    historiales y `tarifasEventuales`), sus mapeos en `firestore.rules`,

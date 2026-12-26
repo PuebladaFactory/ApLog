@@ -1,7 +1,9 @@
 import { TestBed } from '@angular/core/testing';
 import { Firestore } from '@angular/fire/firestore';
 import { InformeLiqNuevo, InformeLiqSnapshot } from 'src/app/interfaces/informe-liq-nuevo';
+import { ResultadoEdicionInformeOp } from 'src/app/interfaces/edicion-informe-op';
 import { InformeOpNuevo } from 'src/app/interfaces/informe-op-nuevo';
+import { Operacion } from 'src/app/interfaces/operacion';
 import { DbFirestoreService } from 'src/app/servicios/database/db-firestore.service';
 import { crearDobleDb } from 'src/app/servicios/informes-liq/doble-db.fixtures';
 import { InformeLiqService } from 'src/app/servicios/informes-liq/informe-liq.service';
@@ -10,11 +12,11 @@ import { ProveedorService } from 'src/app/servicios/proveedores/proveedor.servic
 import { StorageArchivosService } from 'src/app/servicios/storage-archivos/storage-archivos.service';
 import { UsuarioSesionService } from 'src/app/servicios/usuario-sesion/usuario-sesion.service';
 import { MAX_PROBLEMAS } from './h5-verificacion.util';
-import { descuentosConSigno, periodoDe } from './h6-lectura.util';
+import { CONCEPTO_DIFERENCIA } from './h6-diferencias.util';
+import { columnasConNombreNuevo, descuentosConSigno, periodoDe } from './h6-lectura.util';
 import { AHORA, escenario, Escenario, liqVieja } from './h6-liquidaciones.fixtures';
-import { prepararLiquidaciones } from './h6-liquidaciones.service';
-import { InformeLiquidaciones } from './h6-liquidaciones.util';
-import { problemasDeInformesOp, problemasDeTotales } from './h6-plata.util';
+import { InformeConDiferencias, prepararLiquidaciones } from './h6-liquidaciones.service';
+import { problemasDeCierre, problemasDeInformesOp, problemasDeTotales } from './h6-plata.util';
 import { USUARIO_MIGRACION } from './h6-revertidos.util';
 import { aplicar, Doc, lector } from './h9-h2-legajos.fixtures';
 import { problemasDelPlan } from './validacion-plan.util';
@@ -37,7 +39,7 @@ async function correr(cambiar: Cambio = () => {}) {
   aplicar(e.b, p.escrituras);
   expect(await p.verificar()).toEqual([]);
   return {
-    e, p, informe: p.informe as InformeLiquidaciones,
+    e, p, informe: p.informe as InformeConDiferencias,
     inf: (id: string, lado: 'cliente' | 'chofer') => e.b['informesOp'][`mig_infop_${id}_${lado}`] as unknown as InformeOpNuevo,
     liq: (id: string) => e.b['informesLiq'][`mig_infliq_${id}`] as unknown as InformeLiqNuevo,
     snapshot: (id: string) => e.b['informesLiqSnapshots'][`mig_infliq_${id}`] as unknown as InformeLiqSnapshot,
@@ -56,7 +58,7 @@ describe('H6 — InformeOp y liquidaciones', () => {
       expect(p.conteos).toEqual({
         informesOp: 20, informesOpActivos: 5, informesOpEnProforma: 2, informesOpLiquidados: 13, informesOpBloqueados: 2,
         liquidaciones: 7, emitidas: 6, borradores: 1, revertidas: 0, operacionesConPunteros: 10, referenciasInexistentes: 0,
-        conDescuentosInvertidos: 1, noCierran: 0, cobradas: 1, eliminadosDeUnaCorridaAnterior: 0,
+        conDescuentosInvertidos: 1, conRenglonDeDiferencia: 0, conColumnaAcompRenombrada: 0, cobradas: 1, eliminadosDeUnaCorridaAnterior: 0,
       });
       expect(e.b['operaciones']['o7']['informeOpCliente']).toBe('');
       expect(e.b['operaciones']['o1']['informeOpChofer']).toBe('mig_infop_o1_chofer');
@@ -143,19 +145,119 @@ describe('H6 — InformeOp y liquidaciones', () => {
       expect(descuentosConSigno(d, 90, 500, 600)).toEqual({ descuentos: d, formula: 'ninguna' });
     });
 
-    it('la que no cierra conserva su total y va al informe, con y sin descuentos', async () => {
-      const { p, liq, informe } = await correr(e => {
-        for (const id of ['cl1', 'ch2']) valoresDe(e, id)['total'] += 1000;
+    describe('el renglón de diferencia (RD32)', () => {
+      it('la que no cierra conserva su total y lleva el renglón al final, a favor y en contra', async () => {
+        const { p, liq, informe } = await correr(e => {
+          valoresDe(e, 'cl1')['total'] += 1000;
+          valoresDe(e, 'ch2')['total'] -= 700.5;
+        });
+        expect(liq('cl1').descuentos).toEqual([{ concepto: CONCEPTO_DIFERENCIA, valor: 1000 }]);
+        expect([liq('cl1').valores.total, liq('cl1').valores.descuentoTotal, liq('cl1').valoresFinancieros.saldo]).toEqual([3351, 1000, 3351]);
+        expect(liq('ch2').descuentos).toEqual([{ concepto: 'gasoil', valor: -100 }, { concepto: CONCEPTO_DIFERENCIA, valor: -700.5 }]);
+        expect(liq('ch2').valores.descuentoTotal).toBe(-800.5);
+        expect(p.conteos['conRenglonDeDiferencia']).toBe(2);
+        expect(p.avisos.join('\n')).toContain('lleva un renglón más, con la diferencia (RD32): 2 liquidación(es)');
+        // Los renglones que ya tenía, sin el nuevo.
+        expect(informe.descuentosSinFormula).toEqual([{ liquidacion: 'LQCH-0002 (ch2)', descuentos: [-100] }]);
       });
-      expect(liq('cl1').valores.total).toBe(3351);
-      expect(informe.noCierran.map(x => [x.liquidacion, x.diferencia, x.operaciones.length])).toEqual([['LQCL-0001 (cl1)', 1000, 2], ['LQCH-0002 (ch2)', 1000, 3]]);
-      expect(informe.descuentosSinFormula).toEqual([{ liquidacion: 'LQCH-0002 (ch2)', descuentos: [-100] }]);
-      expect(p.avisos.join('\n')).toContain('Sus subtotales y descuentos no dan su total, que se conserva: 2 liquidación(es)');
+
+      it('un borrador también; la que cierra, o difiere en menos de un centavo, no', async () => {
+        const { liq } = await correr(e => {
+          (e.b['proforma']['pf1']['valores'] as Record<string, number>)['total'] += 10;
+          valoresDe(e, 'cl1')['total'] += 0.004;
+        });
+        expect(liq('pf1').descuentos).toEqual([{ concepto: CONCEPTO_DIFERENCIA, valor: 10 }]);
+        expect(liq('cl1').descuentos).toEqual([]);
+        expect(liq('cl2').descuentos).toEqual([]);
+      });
+
+      it('una revertida que no cierra no lo lleva', async () => {
+        const { p, liq } = await correr(e => {
+          e.b['resumenLiq']['vieja'] = { ...structuredClone(e.b['resumenLiq']['ch2']), numeroInterno: 'LQCH-0008', idInfLiq: 5, fecha: '2025-07-01' };
+          valoresDe(e, 'vieja')['total'] += 50;
+        });
+        expect(liq('vieja').estado).toBe('revertido');
+        expect(liq('vieja').descuentos).toEqual([{ concepto: 'gasoil', valor: -100 }]);
+        expect(p.avisos.join('\n')).toContain('Está revertida y sus valores viejos no cierran');
+      });
+
+      it('el control de cierre: vigentes sí, revertidas no', () => {
+        const doc = (estado: string, total: number, descuentoTotal = -10) => ({
+          id: 'x', data: { estado, descuentos: [{ concepto: 'a', valor: -10 }], valores: { totalTarifaBase: 100, totalAcompaniante: 0, totalKmMonto: 0, totalAdExtra: 0, descuentoTotal, total } },
+        });
+        expect(problemasDeCierre([doc('emitido', 90.01)])).toEqual([]);
+        expect(problemasDeCierre([doc('emitido', 90.02)]).join()).toContain('no dan su total');
+        expect(problemasDeCierre([doc('borrador', 90, 0)]).join()).toContain('Su descuentoTotal no es');
+        expect(problemasDeCierre([doc('revertido', 5)])).toEqual([]);
+      });
+    });
+
+    describe('de dónde sale la diferencia', () => {
+      const fila = (idOperacion: unknown, total: unknown): Doc => ({ idOperacion, fecha: '2025-03-04', valores: { total } });
+
+      it('compara con la fila de su tipo: la que difiere, la que no tiene fila y la que no existe', async () => {
+        const { informe, inf } = await correr(e => {
+          const { b, legados } = e;
+          (b['resumenLiq']['cl1']['operaciones'] as number[]).push(77);
+          valoresDe(e, 'cl1')['total'] += 1500;
+          // 'cl1' es de o3 y o2. La fila guarda el id como texto en una y como número en otra.
+          b['infOpLiqClientes'] = { a: fila(String(legados['o3']), 2175.5), b: fila(77, 400), otra: fila(legados['o1'], 1) };
+          b['infOpLiqChoferes'] = { a: fila(legados['o2'], 9) };
+        });
+        const [d] = informe.diferencias;
+        expect(informe.diferencias.length).toBe(1);
+        expect([d.liquidacion, d.diferencia, d.operacionesComparadas]).toEqual(['LQCL-0001 (cl1)', 1500, 3]);
+        const migrado = inf('o3', 'cliente').valores.total;
+        expect(d.operaciones.map(o => [o.id, o.importeAlLiquidar, o.importeMigrado, o.diferencia, o.nota])).toEqual([
+          ['o3', 2175.5, migrado, 2175.5 - migrado, null],
+          ['o2', null, inf('o2', 'cliente').valores.total, null, 'no tiene fila en infOpLiqClientes'],
+          ['77', 400, null, 400, 'la operación no existe'],
+        ]);
+        expect([d.operaciones[2].numeroOperacion, d.operaciones[2].fecha]).toEqual([null, '2025-03-04']);
+        expect([d.explicado, d.sinExplicar]).toEqual([2175.5 - migrado + 400, 1500 - (2175.5 - migrado + 400)]);
+      });
+
+      it('la que coincide no se lista, y se ve la base que puso H5', async () => {
+        const { informe, inf } = await correr(e => {
+          valoresDe(e, 'cl2')['total'] += 5;
+          e.b['infOpLiqClientes'] = Object.fromEntries(['o1', 'o8', 'o10', 'o11', 'o12'].map(id => {
+            const v = (e.b['operaciones'][id]['valoresNuevos'] as Record<string, Record<string, number>>)['cliente'];
+            return [id, fila(e.legados[id], v['aCobrar'] + (id === 'o11' ? 5 : 0))];
+          }));
+        });
+        const [d] = informe.diferencias;
+        expect(d.operaciones.map(o => [o.id, o.diferencia, o.tarifaBaseManual])).toEqual([['o11', 5, inf('o11', 'cliente').valores.tarifaBaseManual ?? null]]);
+        expect(d.operaciones[0].tarifaBaseManual).toBe(5000);
+        expect(d.sinExplicar).toBe(0);
+      });
+
+      it('sin las colecciones viejas no bloquea: avisa. Si todas cierran, ni las lee', async () => {
+        const sin = await correr(e => { valoresDe(e, 'cl1')['total'] += 5; });
+        expect(sin.p.avisos.join('\n')).toContain('no están en esta base');
+        expect([sin.informe.diferencias[0].explicado, sin.informe.diferencias[0].sinExplicar]).toEqual([0, 5]);
+        const e = await escenario();
+        const leidas: string[] = [];
+        const leer = lector(e.b);
+        await prepararLiquidaciones(c => { leidas.push(c); return leer(c); }, async () => e.mapeo, AHORA);
+        expect(leidas.filter(c => c.startsWith('infOpLiq'))).toEqual([]);
+      });
+    });
+
+    it('"Acomp" pasa a "Ad Acomp" en su lugar, sin duplicar', async () => {
+      expect(columnasConNombreNuevo(['Km', 'Acomp', 'Extra'])).toEqual(['Km', 'Ad Acomp', 'Extra']);
+      expect(columnasConNombreNuevo(['Acomp', 'Km', 'Ad Acomp'])).toEqual(['Ad Acomp', 'Km']);
+      expect(columnasConNombreNuevo(['Ad Acomp', 'Km', 'Acomp'])).toEqual(['Ad Acomp', 'Km']);
+      expect(columnasConNombreNuevo(['Km', 'Extra'])).toEqual(['Km', 'Extra']);
+      const { p, liq } = await correr(enLiq('cl1', { columnas: ['Fecha', 'Acomp', 'A Cobrar'] }));
+      expect(liq('cl1').columnas).toEqual(['Fecha', 'Ad Acomp', 'A Cobrar']);
+      expect(p.conteos['conColumnaAcompRenombrada']).toBe(1);
+      expect(p.avisos.join('\n')).not.toContain('Tiene la columna');
     });
 
     it('la que no cerraba con sus subtotales viejos cierra con los de los InformeOp', async () => {
       const { informe, liq } = await correr(e => { valoresDe(e, 'cl1')['totalTarifaBase'] -= 700; });
-      expect(informe.noCierran).toEqual([]);
+      expect(informe.diferencias).toEqual([]);
+      expect(liq('cl1').descuentos).toEqual([]);
       expect(liq('cl1').valores.totalTarifaBase).toBe(2200);
     });
 
@@ -262,6 +364,13 @@ describe('H6 — InformeOp y liquidaciones', () => {
       expect([p.conteos['revertidas'], p.conteos['liquidaciones']]).toEqual([1, 8]);
     });
 
+    it('con el mismo número en las dos, el motivo no lo repite', async () => {
+      const { liq } = await correr(repetir('ch2', { numeroInterno: 'LQCH-0002' }));
+      expect(liq('vieja').reversion?.motivo).toBe(
+        'Migración: liquidación emitida dos veces con el mismo conjunto de operaciones; se conserva la otra, que lleva el mismo número.',
+      );
+    });
+
     it('con la misma fecha, decide el idInfLiq', async () => {
       const { liq } = await correr(repetir('ch2', { fecha: '2025-07-02', idInfLiq: 1800000000002 + 1 }));
       expect([liq('vieja').estado, liq('ch2').estado]).toEqual(['emitido', 'revertido']);
@@ -306,13 +415,33 @@ describe('H6 — InformeOp y liquidaciones', () => {
   });
 
   describe('numeración', () => {
-    it('sin número, va null y se avisa; repetido, se avisa con lo suyo y con el que falta', async () => {
+    it('sin número, lleva el 0 de su serie y se avisa (RD33); un borrador sigue en null', async () => {
+      const { p, liq } = await correr(e => { for (const id of ['cl1', 'ch1', 'pr1']) enLiq(id, { numeroInterno: '' })(e); });
+      expect(['cl1', 'ch1', 'pr1', 'pf1'].map(id => liq(id).numeroInterno)).toEqual(['LQCL-0000', 'LQCH-0000', 'LQPR-0000', null]);
+      expect(p.avisos).toContain('resumenLiq/cl1 no tiene numeroInterno: lleva LQCL-0000 (2025-07-02, Entidad c3, 2351.00).');
+    });
+
+    it('una anulada sin número también lo lleva', async () => {
+      const { liq } = await correr(e => {
+        e.b['resumenLiq']['sola'] = liqVieja(e, 'cliente', 7, 'c2', ['o4'], {
+          estado: 'anulado', anuladoMotivo: 'm', anuladoPor: 'u', fechaAnulacion: '2025-07-03', numeroInterno: '',
+        });
+      });
+      expect([liq('sola').estado, liq('sola').numeroInterno]).toEqual(['revertido', 'LQCL-0000']);
+    });
+
+    it('dos sin número en la misma serie, o el 0000 ya usado, bloquea', async () => {
+      const sinNumero = (id: string, numeroInterno = '') => enLiq(id, { numeroInterno });
+      expect(await bloqueos(e => { sinNumero('ch1')(e); sinNumero('ch3')(e); })).toContain('Hay 2 liquidaciones de chofer sin numeroInterno');
+      expect(await bloqueos(e => { sinNumero('ch1')(e); sinNumero('ch3', 'LQCH-0000')(e); }))
+        .toContain('resumenLiq/ch1 no tiene numeroInterno, y LQCH-0000 ya lo usa LQCH-0000 (ch3)');
+    });
+
+    it('repetido, se avisa con lo suyo y con el que falta', async () => {
       const texto = await avisos(e => {
-        enLiq('pr1', { numeroInterno: '' })(e);
         enLiq('ch1', { numeroInterno: 'LQCH-0009' })(e);
         enLiq('ch3', { numeroInterno: 'LQCH-0009' })(e);
       });
-      expect(texto).toContain('No tiene numeroInterno: queda en null');
       expect(texto).toContain('El número LQCH-0009 está 2 veces: 2025-07-02, Entidad ch1, ');
       expect(texto).toContain('Falta la LQCH-0008.');
     });
@@ -402,7 +531,9 @@ describe('H6 — InformeOp y liquidaciones', () => {
     it('sobre su propia salida da lo mismo, también el instante de una reversión inventada', async () => {
       const { e } = await correr(({ b }) => {
         b['resumenLiq']['vieja'] = { ...structuredClone(b['resumenLiq']['ch2']), numeroInterno: 'LQCH-0008', idInfLiq: 5, fecha: '2025-07-01' };
+        (b['resumenLiq']['cl1']['valores'] as Record<string, number>)['total'] += 1000;
       });
+      expect(e.b['informesLiq']['mig_infliq_cl1']['descuentos']).toEqual([{ concepto: CONCEPTO_DIFERENCIA, valor: 1000 }]);
       const antes = structuredClone(e.b);
       const otra = await preparar(e, '2026-12-30T10:00:00.000Z');
       expect(otra.bloqueos).toEqual([]);
@@ -450,6 +581,10 @@ describe('H6 — InformeOp y liquidaciones', () => {
       expect(await tras(({ b }) => { b['operaciones']['o1']['km'] = 1; })).toBe('operaciones/o1: distinto de lo armado en km.');
     });
 
+    it('una que no es borrador y quedó sin número', async () => {
+      expect(await tras(({ b }) => { b['informesLiq']['mig_infliq_cl1']['numeroInterno'] = null; })).toContain('no es un borrador y no tiene numeroInterno');
+    });
+
     it('un total alterado, y dos que se compensan', async () => {
       expect(await tras(e => totalEn(e, 'cl1', 1))).toContain('Suma de total, resumenLiq de cliente');
       const compensados = await tras(e => { totalEn(e, 'cl1', 1); totalEn(e, 'cl2', -1); });
@@ -469,8 +604,8 @@ describe('H6 — InformeOp y liquidaciones', () => {
   });
 
   describe('con los servicios de la app sobre lo migrado', () => {
-    async function app() {
-      const { e } = await correr();
+    async function app(cambiar: Cambio = () => {}) {
+      const { e } = await correr(cambiar);
       const doble = crearDobleDb();
       for (const coleccion of ['operaciones', 'informesOp', 'informesLiq']) {
         for (const [id, data] of Object.entries(e.b[coleccion])) doble.base[`${coleccion}/${id}`] = structuredClone(data);
@@ -502,6 +637,39 @@ describe('H6 — InformeOp y liquidaciones', () => {
       expect(base['informesOp/mig_infop_o11_cliente']['bloqueadoPorContraparte']).toBeFalse();
       expect(base['operaciones/o11']['estado']['ciclo']).toBe('liquidada');
       expect(base['operaciones/o5']['estado']['ciclo']).toBe('cerrada');
+    });
+
+    /** Editar sólo la observación del InformeOp de o2 del lado cliente, que está en cl1. */
+    async function editarObservacion({ base, servicio }: Awaited<ReturnType<typeof app>>) {
+      const leer = <T>(coleccion: string, id: string) => structuredClone(base[`${coleccion}/${id}`]) as T;
+      const [id, idContra] = ['mig_infop_o2_cliente', 'mig_infop_o2_chofer'];
+      const operacion = { ...leer<Operacion>('operaciones', 'o2'), id: 'o2', idOperacion: 'o2' };
+      const contra = leer<InformeOpNuevo>('informesOp', idContra);
+      const resultado: ResultadoEdicionInformeOp = {
+        operacionVieja: operacion, operacion: structuredClone(operacion),
+        informeEditado: { ...leer<InformeOpNuevo>('informesOp', id), id, idInfOp: id, observacionInforme: 'nota nueva' },
+        contraparte: {
+          idInfOp: idContra, sync: 'soloMonto', informe: { contraParte: { monto: contra.contraParte.monto } },
+          idInfLiq: contra.idInfLiq, montoPrevio: contra.contraParte.monto,
+        },
+      };
+      expect(await servicio.editarInformeOp(resultado)).toEqual(jasmine.objectContaining({ exito: true }));
+      expect(base[`informesOp/${id}`]['observacionInforme']).toBe('nota nueva');
+      return base['informesLiq/mig_infliq_cl1'] as unknown as InformeLiqNuevo;
+    }
+    const conDiferencia: Cambio = e => { valoresDe(e, 'cl1')['total'] += 1000; };
+
+    it('editar la observación de un InformeOp de una que no cerraba no mueve su total', async () => {
+      const liq = await editarObservacion(await app(conDiferencia));
+      expect([liq.valores.total, liq.valoresFinancieros.saldo]).toEqual([3351, 3351]);
+    });
+
+    it('sin el renglón, esa misma edición lo movería: es lo que evita RD32', async () => {
+      const a = await app(conDiferencia);
+      const l = a.base['informesLiq/mig_infliq_cl1'] as unknown as InformeLiqNuevo;
+      l.descuentos = [];
+      l.valores.descuentoTotal = 0;
+      expect((await editarObservacion(a)).valores.total).toBe(2351);
     });
 
     it('revertir un emitido no encuentra inconsistencias', async () => {

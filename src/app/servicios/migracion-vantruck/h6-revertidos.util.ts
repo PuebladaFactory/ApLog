@@ -77,10 +77,14 @@ export function reversionInventada(
   liq: LiquidacionVieja, ganadoras: readonly LiquidacionVieja[], enBase: readonly DocLegado[], ahora: string,
 ): ReversionLiq {
   const nombre = (l: LiquidacionVieja) => l.numeroInterno ?? l.donde;
+  // Dos de los pares se emitieron con el mismo número: nombrarlo no diría cuál se conserva.
+  const mismoNumero = ganadoras.length === 1 && liq.numeroInterno !== null && ganadoras[0].numeroInterno === liq.numeroInterno;
   const mismoConjunto = ganadoras.length === 1 && ganadoras[0].operaciones.length === liq.operaciones.length;
   const motivo = mismoConjunto
-    ? `Migración: liquidación emitida dos veces con el mismo conjunto de operaciones; se conserva la posterior, ${nombre(ganadoras[0])}.`
-    : `Migración: todas sus operaciones están también en otra liquidación posterior, que se conserva: ${ganadoras.map(nombre).join(', ')}.`;
+    ? `Migración: liquidación emitida dos veces con el mismo conjunto de operaciones; ` +
+      (mismoNumero ? 'se conserva la otra, que lleva el mismo número.' : `se conserva la posterior, ${nombre(ganadoras[0])}.`)
+    : `Migración: todas sus operaciones están también en otra liquidación posterior, que se conserva` +
+      (mismoNumero ? ' y lleva el mismo número.' : `: ${ganadoras.map(nombre).join(', ')}.`);
   return { motivo, usuario: USUARIO_MIGRACION, fecha: instanteAnterior(liq.id, enBase) ?? ahora };
 }
 

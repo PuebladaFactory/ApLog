@@ -31,6 +31,8 @@ export interface LiquidacionVieja {
   idEntidad: string;
   /** Las que existen, en orden de numeroOperacion. */
   operaciones: OperacionMigrada[];
+  /** Todas, en el orden en que venían. */
+  referencias: ReferenciaOperacion[];
   periodo: PeriodoLiq;
   /** Tal cual, con `totalAdExtra` en 0 si no lo trae. */
   valores: ValoresLiq;
@@ -38,6 +40,12 @@ export interface LiquidacionVieja {
   columnas: string[];
   observaciones: string;
   data: Mapa;
+}
+
+export interface ReferenciaOperacion {
+  legado: string;
+  /** null si la operación no existe. */
+  op: OperacionMigrada | null;
 }
 
 /** Dónde se anota lo que se encuentra: por liquidación o por operación. */
@@ -139,6 +147,19 @@ export function descuentosConSigno(
   return { descuentos: viejos.map(d => ({ ...d })), formula: 'ninguna' };
 }
 
+// ── Columnas ────────────────────────────────────────────────────────────────────────
+
+const COLUMNA_ACOMPANIANTE = { vieja: 'Acomp', nueva: 'Ad Acomp' } as const;
+
+/** "Acomp" es la del adicional por acompañante: la app vieja la renombró "Ad Acomp" el 2026-02-26 y no
+ *  tocó las guardadas. Conserva su lugar, y si estaban las dos queda una. */
+export function columnasConNombreNuevo(columnas: readonly string[]): string[] {
+  const { vieja, nueva } = COLUMNA_ACOMPANIANTE;
+  if (!columnas.includes(vieja)) return [...columnas];
+  const conNombre = columnas.map(c => (c === vieja ? nueva : c));
+  return conNombre.filter((c, i) => c !== nueva || conNombre.indexOf(nueva) === i);
+}
+
 // ── Lectura ─────────────────────────────────────────────────────────────────────────
 
 const esNumero = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
@@ -174,35 +195,41 @@ const ESTADOS: Readonly<Record<OrigenLiq, readonly string[]>> = { resumenLiq: ['
 function leerOperaciones(
   data: Mapa, donde: string, mapeo: MapeoIds, operaciones: ReadonlyMap<string, OperacionMigrada>,
   { avisos, bloqueos }: Anotadores, inexistentes: string[],
-): OperacionMigrada[] | null {
-  const referencias = data['operaciones'];
-  if (!Array.isArray(referencias)) {
+): { operaciones: OperacionMigrada[]; referencias: ReferenciaOperacion[] } | null {
+  const guardadas = data['operaciones'];
+  if (!Array.isArray(guardadas)) {
     bloqueos.agregar('operaciones no es una lista', donde);
     return null;
   }
   const encontradas = new Map<string, OperacionMigrada>();
+  const referencias: ReferenciaOperacion[] = [];
   let sigue = true;
   const frenar = (mensaje: string) => {
     bloqueos.agregar(mensaje, donde);
     sigue = false;
   };
-  for (const legado of referencias as unknown[]) {
+  for (const legado of guardadas as unknown[]) {
     const r = mapeo.resolver('operacion', legado);
     if (r.estado === 'idInvalido') frenar('Tiene una referencia a una operación con un id inválido');
     else if (r.estado === 'noEncontrado') {
       avisos.agregar('Tiene una referencia a una operación que no existe: se saca', donde);
       inexistentes.push(`${donde}: ${r.legado}`);
+      referencias.push({ legado: r.legado, op: null });
     } else {
       const op = operaciones.get(r.id);
       if (r.entrada.descartada) frenar('Tiene una operación que H0 descartó');
       else if (!op) frenar('Tiene una operación que está en el mapeo y no en la base');
       else if (op.data.estado.ciclo === 'abierta') frenar('Tiene una operación abierta');
       else if (encontradas.has(r.id)) frenar('Tiene una operación repetida');
-      else encontradas.set(r.id, op);
+      else {
+        encontradas.set(r.id, op);
+        referencias.push({ legado: r.entrada.legado, op });
+      }
     }
   }
   if (sigue && encontradas.size === 0) frenar('No le queda ninguna operación');
-  return sigue ? [...encontradas.values()].sort((a, b) => a.data.numeroOperacion - b.data.numeroOperacion) : null;
+  if (!sigue) return null;
+  return { operaciones: [...encontradas.values()].sort((a, b) => a.data.numeroOperacion - b.data.numeroOperacion), referencias };
 }
 
 export interface FuentesLectura {
@@ -248,8 +275,9 @@ export function leerLiquidacion(origen: OrigenLiq, { id, data }: DocLegado, f: F
     if (r.estado === 'resuelto') idEntidad = r.id;
     else frenar(`Su entidad no está en el mapeo como ${tipo}`);
   }
-  const operaciones = leerOperaciones(data, donde, f.mapeo, f.operaciones, f.anotar, f.inexistentes);
-  if (!operaciones) return null;
+  const leidas = leerOperaciones(data, donde, f.mapeo, f.operaciones, f.anotar, f.inexistentes);
+  if (!leidas) return null;
+  const { operaciones, referencias } = leidas;
   const periodo = periodoDe({ mes: data['mes'], anio: data['anio'], periodo: data['periodo'] }, operaciones.map(o => o.data.fecha));
   if ('problema' in periodo) frenar(`${periodo.problema[0].toUpperCase()}${periodo.problema.slice(1)}`);
   if (!sigue || !tipo || !fecha || !valores || !descuentos || !idEntidad || 'problema' in periodo) return null;
@@ -261,8 +289,8 @@ export function leerLiquidacion(origen: OrigenLiq, { id, data }: DocLegado, f: F
   }
   return {
     origen, id: idInformeLiq(id), donde, tipo, lado: ladoDe(tipo), estado: estado as LiquidacionVieja['estado'],
-    fecha, idInfLiq: idInfLiq as number, numeroInterno: origen === 'proforma' ? null : numero, idEntidad, operaciones,
-    periodo: periodo.periodo, valores, descuentos, columnas: [...(columnas as string[])],
+    fecha, idInfLiq: idInfLiq as number, numeroInterno: origen === 'proforma' ? null : numero, idEntidad, operaciones, referencias,
+    periodo: periodo.periodo, valores, descuentos, columnas: columnasConNombreNuevo(columnas as string[]),
     observaciones: typeof observaciones === 'string' ? observaciones : '', data,
   };
 }
