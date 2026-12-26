@@ -105,11 +105,14 @@ comillas tipográficas, "…" ni emojis).
 
 ### Recálculo (`servicios/desarrollo/recalculo-comisiones.service.ts`, `componentes/recalculo-comisiones/`, en `/migracion`)
 Por rango de fechas: simular y ejecutar (rol dev + id del proyecto escrito;
-sirve en cualquier proyecto, también para la migración de Vantruck).
+sirve en cualquier proyecto).
 Completa `cliente.comisiones` de las ops sin snapshot con la asignación
 vigente del cliente; conserva `montoLiquidado` / `idsLiquidacion`; nunca
 borra (las que sobran quedan con monto 0 y `anulada`); escribe solo lo
-distinto. `LimpiezaDemoService` vacía `comisionesVenta` y
+distinto. La cuenta, sin lecturas ni escrituras, está en `recalcularComisiones`
+(`recalculo-comisiones.util.ts`): la usa también la verificación de H10. En la
+migración de Vantruck se simula pero **no se ejecuta** (RD34).
+`LimpiezaDemoService` vacía `comisionesVenta` y
 `liquidacionesVenta` (no `vendedores`).
 
 ### Retiro del camino viejo
@@ -135,13 +138,14 @@ colecciones `informesVenta` / `resumenVenta` en Vantruck y sus mapeos en
      numérico viejo del cliente → armar el mapa idCliente viejo → id de
      documento ANTES de que `ClienteMigration` descarte `idCliente`, y pasar
      las asignaciones a `Cliente.comisionesVenta`.
-  3. Recálculo de comisiones sobre el histórico (completa el snapshot de las
-     ops con la asignación vigente; revisar en la simulación las ops cuyo
-     cliente cambió de vendedor).
-  4. Lo ya pagado con `resumenVenta`: decidir si se marca como liquidado
-     (`montoLiquidado = monto`) o si se cargan liquidaciones de legado; y si
-     `resumenVenta` se pasa a `liquidacionesVenta` o queda como vista de solo
-     lectura.
+  3. **Las comisiones se migran desde lo registrado, con H10; el Recálculo no se ejecuta** (RD34 y
+     4.11 del runbook, decisión de Nico, 2026-12-26). Cada `informesVenta` es una comisión, con su
+     importe registrado. Las operaciones cerradas que nunca la tuvieron, de un cliente que hoy tiene
+     vendedor, quedan con `cliente.comisiones: []` para que el Recálculo no la invente. **Las de un
+     cliente que hoy no tiene vendedor quedan sin el campo:** después de asignarle uno, correr el
+     Recálculo completaría toda su historia.
+  4. ~~Lo ya pagado con `resumenVenta`~~ — resuelto (RD34): cada resumen entra como una liquidación
+     `'pagada'` (`mig_liqventa_<id>`, `LVEN-0001` y `LVEN-0002`) y sus comisiones, liquidadas.
   5. Después: borrar `informesVenta` / `resumenVenta`, sus mapeos en
      `firestore.rules`, `'informesVenta'` de `LimpiezaDemoService`,
      `Cliente.vendedor` / `RefCliente.vendedor` y `vendedor: []` de

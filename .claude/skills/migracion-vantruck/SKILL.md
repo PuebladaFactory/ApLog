@@ -337,7 +337,7 @@ Después del backup completo y de deployar este código en `pf-logistics`:
    tarifas nuevos ya cargados: cada op vieja → `tarifaAplicada*` /
    `datosTarifaEventual` / `valoresNuevos` / `adExtra`, sin `valores`, `tarifaTipo`,
    `datosTarifaPersonalizada` ni `adExtraConcepto`. Recién después, Recálculo de
-   `resumenesOp` y de comisiones (sin `valoresNuevos`, la op es un error y bloquea).
+   `resumenesOp` (sin `valoresNuevos`, la op es un error y bloquea) y las comisiones, que las trae H10.
    **La `tarifaBase` no se copia, se convierte (RD28):** la app vieja la guardaba multiplicada al cerrar y
    los lectores del modelo nuevo la multiplican siempre.
    **Manda el importe que figura (RD29):** `aCobrar` y `aPagar` no se tocan; si las partes no los explican,
@@ -351,7 +351,9 @@ Después del backup completo y de deployar este código en `pf-logistics`:
    escrita una sola vez, en `resolverReferencia` (`mapeo-tarifas.util.ts`), y H5 la usa. Las cifras de
    cobertura están en el runbook, 4.8, punto 6. Las eventuales van por `datosTarifaEventual`, sin
    referencia.
-   **Después de H5 va H6** (runbook, 4.9 y 4.10), y recién entonces los Recálculos. H6 crea los InformeOp y las
+   **Después de H5 va H6** (runbook, 4.9 y 4.10), y recién entonces el Recálculo de resúmenes y H10 (4.11).
+   **H10 migra las comisiones de venta desde `informesVenta` y `resumenVenta`; el Recálculo de comisiones no se
+   ejecuta (RD34).** Necesita la correspondencia de los vendedores que deja H0 en `_backup_mapeoIds/vendedores`. H6 crea los InformeOp y las
    liquidaciones desde las operaciones migradas, y completa sus punteros. No lee el Excel de las facturadas
    (RD31): las marca H6b, que todavía no existe. La liquidación vigente que no cierra con sus operaciones lleva un
    renglón más, "Diferencia con el detalle del sistema anterior" (RD32): sin él, la primera edición movería el total.

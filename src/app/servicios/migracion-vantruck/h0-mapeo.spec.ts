@@ -2,6 +2,7 @@ import { EscrituraBatch } from 'src/app/servicios/database/db-firestore.service'
 import { prepararMapeo } from './h0-mapeo.service';
 import { COLECCIONES_VERSIONES_TARIFA } from './mapeo-ids.util';
 import { COLECCION_MAPEO, ID_META, leerMapeo } from './mapeo-ids-persistencia.util';
+import { ID_MAPEO_VENDEDORES, leerMapeoVendedores } from './mapeo-vendedores.util';
 import { problemasDelPlan } from './validacion-plan.util';
 
 /* La base del modelo viejo, sintética y en memoria. */
@@ -68,7 +69,26 @@ describe('prepararMapeo — el plan de H0', () => {
     expect(problemasDelPlan(plan.escrituras)).toEqual([]);
     aplicar(b, plan.escrituras);
     expect(await plan.verificar()).toEqual([]);
-    expect([...b.get(COLECCION_MAPEO)!.keys()].every(id => id === ID_META || /^trozo_00[0-3]$/.test(id))).toBeTrue();
+    expect([...b.get(COLECCION_MAPEO)!.keys()].every(id => id === ID_META || id === ID_MAPEO_VENDEDORES || /^trozo_00[0-3]$/.test(id))).toBeTrue();
+  });
+
+  it('guarda los vendedores, que H1 deja sin su id legado; sin id o repetido, bloquea', async () => {
+    const b = baseVieja(20);
+    b.get('vendedores')!.set('v1', { idVendedor: 5001 }).set('v2', { idVendedor: 5002 });
+    const plan = await prepararMapeo(lector(b), '2026-12-23', '2026-12-23T12:00:00.000Z');
+    expect(plan.bloqueos).toEqual([]);
+    expect(plan.conteos['vendedores']).toBe(2);
+    aplicar(b, plan.escrituras);
+    expect(await plan.verificar()).toEqual([]);
+    expect([...leerMapeoVendedores(await lector(b)(COLECCION_MAPEO))]).toEqual([['5001', 'v1'], ['5002', 'v2']]);
+
+    aplicar(b, plan.escrituras.map(e => (e.id === ID_MAPEO_VENDEDORES ? { ...e, data: { entradas: {} } } : e)));
+    expect(await plan.verificar()).toEqual([jasmine.stringContaining('vendedores releídos')]);
+
+    b.get('vendedores')!.set('v3', { idVendedor: 5002 }).set('v4', {});
+    const malo = (await prepararMapeo(lector(b), '2026-12-23', '2026-12-23T12:00:00.000Z')).bloqueos.join('\n');
+    expect(malo).toContain('vendedores/v3: su idVendedor (5002) está repetido');
+    expect(malo).toContain('vendedores/v4: su idVendedor (ausente) no es válido');
   });
 
   it('la verificación detecta un trozo que no quedó escrito', async () => {

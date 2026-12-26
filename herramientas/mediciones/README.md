@@ -51,8 +51,8 @@ vaciada. El `role` de cada `/users` no lo mira: se revisa en la consola.
 Las mediciones leen **campos del modelo viejo**. Sobre el destino ya migrado no sirven como
 verificación (runbook, 4.14, V1): para eso hace falta un verificador del modelo nuevo.
 
-Sobre una base importada **con el filtro del corte** (las 25 colecciones de RD1, como la base de
-los ensayos), las que leen colecciones que no viajan (`informesOp*`, `infOpLiq*`, `factura*`,
+Sobre una base importada **con el filtro del corte** (las 27 colecciones de RD1; la base de
+los ensayos tiene 25, runbook, 3.1), las que leen colecciones que no viajan (`informesOp*`, `infOpLiq*`, `factura*`,
 `logs`…) dan otra cosa que sobre la copia completa. M10 lee sólo colecciones que viajan.
 
 **M11 (`m11-personalizadas`) es la excepción a "sobre el destino ya migrado no sirven":** lee sólo

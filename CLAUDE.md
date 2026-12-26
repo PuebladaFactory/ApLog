@@ -430,7 +430,7 @@ Por eso `Proforma CH` tiene mayor prioridad visual que `Proforma CL` en el badge
 | `validar/` | Validación de reglas de negocio |
 | `formato-numerico/` | Formateo de números/moneda estilo Argentina |
 | `fechas/` | `DateRangeService` (rango del tablero) y `toISODateString` (delega en `fechaNegocioDe`). El util único de fechas es `shared/utils/fecha.util.ts` — ver la skill `lazy-loading-y-fechas` |
-| `desarrollo/` | Herramientas de `/migracion`. SOLO demo (guarda projectId `demoapplog` + rol dev): `LimpiezaDemoService`, `GeneradorOperacionesService` — ver la skill `herramientas-demo`; `GeneradorCircuitoService`, `GeneradorCobrosService` — ver la skill `modulo-finanzas`. En cualquier proyecto (rol dev + confirmación escrita del id de proyecto; se usa en la migración de Vantruck): `RecalculoResumenesService` — ver la skill `modulo-reportes`; `RecalculoComisionesService` — ver la skill `modulo-vendedores`; `NormalizacionFechaNacService` — ver la skill `ficha-entidad` |
+| `desarrollo/` | Herramientas de `/migracion`. SOLO demo (guarda projectId `demoapplog` + rol dev): `LimpiezaDemoService`, `GeneradorOperacionesService` — ver la skill `herramientas-demo`; `GeneradorCircuitoService`, `GeneradorCobrosService` — ver la skill `modulo-finanzas`. En cualquier proyecto (rol dev + confirmación escrita del id de proyecto; se usa en la migración de Vantruck): `RecalculoResumenesService` — ver la skill `modulo-reportes`; `RecalculoComisionesService` (en la migración sólo se simula, RD34) — ver la skill `modulo-vendedores`; `NormalizacionFechaNacService` — ver la skill `ficha-entidad` |
 
 ### Entornos de build
 
@@ -625,7 +625,8 @@ un invariante.)
   `PermisosService.matrizBase` por fidelidad. Verificado con
   `functions/test-vendedores-rules.mjs` contra el emulador (17/17).
   Desplegado SOLO en demo. `informesVenta` → 'operaciones' se conserva hasta
-  la migración (la colección vieja existe en Vantruck).
+  la migración (la colección vieja existe en Vantruck), y `resumenVenta` →
+  'vendedores' se sumó para ella: las lee H10. Se sacan en 5.5 del runbook.
 - `movimientosFin` → 'finanzas' (frente Finanzas): `dev`/`admin` todo;
   `demo` leer. `configuracion` → módulo propio 'configuracion' (doc
   `configuracion/empresa`): `dev` todo; `admin` leer + crear + editar;

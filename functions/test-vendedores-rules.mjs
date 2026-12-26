@@ -5,6 +5,8 @@
  *    con increment), sin leer ni eliminar; demo leer; admin todo.
  *  - 'liquidacionesVenta' (módulo 'vendedores'): dev/admin todo; demo leer;
  *    user nada.
+ *  - 'resumenVenta' (módulo 'vendedores'): la lee H10 en la migración; dev la
+ *    lee y user no. Sin su entrada en moduloDe() queda denegada para todos.
  *  - 'vendedores': user no lee (control, sin cambios).
  *
  * Cómo correrlo (con el emulador ya levantado en otra terminal):
@@ -103,9 +105,11 @@ async function main() {
   const userCred = await crearUsuarioConRol(adminAuth, "user");
   const demoCred = await crearUsuarioConRol(adminAuth, "demo");
   const adminCred = await crearUsuarioConRol(adminAuth, "admin");
+  const devCred = await crearUsuarioConRol(adminAuth, "dev");
 
   const com = doc(db, "Vantruck/datos/comisionesVenta/opTest_venTest");
   const liq = doc(db, "Vantruck/datos/liquidacionesVenta/liqTest");
+  const res = doc(db, "Vantruck/datos/resumenVenta/resTest");
   const ven = doc(db, "Vantruck/datos/vendedores/venTest");
 
   // ---------- 'user' ----------
@@ -119,7 +123,13 @@ async function main() {
   await debeDenegar("'user' NO puede ELIMINAR comisiones", () => deleteDoc(com));
   await debeDenegar("'user' NO puede CREAR liquidaciones", () => setDoc(liq, liquidacion()));
   await debeDenegar("'user' NO puede LEER liquidaciones", () => getDoc(liq));
+  await debeDenegar("'user' NO puede LEER resumenVenta", () => getDoc(res));
   await debeDenegar("'user' NO puede LEER vendedores (control)", () => getDoc(ven));
+
+  // ---------- 'dev' (H10) ----------
+  console.log("\n=== Rol 'dev' ===");
+  await loguearComo(clientAuth, devCred.email, devCred.password);
+  await debePermitir("'dev' puede LEER resumenVenta", () => getDoc(res));
 
   // ---------- 'admin' ----------
   console.log("\n=== Rol 'admin' ===");

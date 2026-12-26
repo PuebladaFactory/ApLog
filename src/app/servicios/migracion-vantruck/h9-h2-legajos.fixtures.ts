@@ -52,11 +52,20 @@ export async function cargarMapeo(): Promise<MapeoIds> {
 export const lector = (b: Base) => async (c: string) =>
   Object.entries(b[c] ?? {}).map(([id, data]) => ({ id, data: structuredClone(data) }));
 
+/** Una clave con punto escribe sobre su camino, como `update` de Firestore. */
+function actualizar(doc: Doc, data: Doc): void {
+  for (const [clave, valor] of Object.entries(data)) {
+    const partes = clave.split('.');
+    const ultima = partes.pop() as string;
+    partes.reduce((nodo, p) => (nodo[p] ??= {}) as Doc, doc)[ultima] = valor;
+  }
+}
+
 export function aplicar(b: Base, escrituras: EscrituraBatch[]): void {
   for (const e of escrituras) {
     b[e.coleccion] ??= {};
     if (e.modo === 'eliminar') delete b[e.coleccion][e.id];
-    else if (e.modo === 'actualizar') Object.assign(b[e.coleccion][e.id], structuredClone(e.data));
+    else if (e.modo === 'actualizar') actualizar(b[e.coleccion][e.id], structuredClone(e.data) as Doc);
     else b[e.coleccion][e.id] = structuredClone(e.data) as Doc;
   }
 }

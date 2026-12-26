@@ -16,7 +16,8 @@
  *   las demás, por la familia vieja y el idTarifa legado.
  * - Item del tablero y registro de eventual (H5): el id de documento de su operación.
  * - InformeOp (H6): el id de documento de su operación y el LADO ('chofer' también si es de proveedor).
- * - InformeLiq (H6): el id de documento de su `resumenLiq` o `proforma`. */
+ * - InformeLiq (H6): el id de documento de su `resumenLiq` o `proforma`.
+ * - Liquidación de comisiones (H10): el id de documento de su `resumenVenta`. */
 
 import { motivoIdInvalido } from './validacion-plan.util';
 
@@ -28,6 +29,7 @@ export const PREFIJO_ITEM_TABLERO = 'mig_item_';
 export const PREFIJO_REGISTRO_EVENTUAL = 'mig_eventual_';
 export const PREFIJO_INFORME_OP = 'mig_infop_';
 export const PREFIJO_INFORME_LIQ = 'mig_infliq_';
+export const PREFIJO_LIQUIDACION_VENTA = 'mig_liqventa_';
 
 /** El id legado como texto, si es un número entero distinto de 0; si no, null. */
 export function textoIdLegado(v: unknown): string | null {
@@ -105,4 +107,10 @@ export function idInformeLiq(idDocLegado: string): string {
   const motivo = motivoIdInvalido(idDocLegado);
   if (motivo) throw new Error(`idInformeLiq: id de liquidación ${motivo}.`);
   return `${PREFIJO_INFORME_LIQ}${idDocLegado}`;
+}
+
+export function idLiquidacionVenta(idDocLegado: string): string {
+  const motivo = motivoIdInvalido(idDocLegado);
+  if (motivo) throw new Error(`idLiquidacionVenta: id de resumen ${motivo}.`);
+  return `${PREFIJO_LIQUIDACION_VENTA}${idDocLegado}`;
 }

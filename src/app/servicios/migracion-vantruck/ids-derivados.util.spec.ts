@@ -1,5 +1,5 @@
 import {
-  idArchivo, idCategoria, idChoferRecreado, idInformeLiq, idInformeOp, idItemTablero, idRegistroEventual, idTarifaGeneral, idTarifaMigrada,
+  idArchivo, idCategoria, idChoferRecreado, idInformeLiq, idInformeOp, idItemTablero, idLiquidacionVenta, idRegistroEventual, idTarifaGeneral, idTarifaMigrada,
   idVehiculo, textoIdLegado,
 } from './ids-derivados.util';
 import { motivoIdInvalido } from './validacion-plan.util';
@@ -66,6 +66,11 @@ describe('ids derivados de la migración (H0, para H1 y H5)', () => {
       expect(() => idInformeOp(v, 'cliente')).withContext(v).toThrow();
       expect(() => idInformeLiq(v)).withContext(v).toThrow();
     }
+  });
+
+  it('liquidación de comisiones: del id de documento de su resumen', () => {
+    expect(idLiquidacionVenta('r1')).toBe('mig_liqventa_r1');
+    expect(() => idLiquidacionVenta('a/b')).toThrow();
   });
 
   it('los ids derivados son ids válidos de Firestore', () => {

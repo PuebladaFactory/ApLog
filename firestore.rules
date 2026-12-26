@@ -24,8 +24,12 @@ service cloud.firestore {
         'vencimientos': 'vencimientos',
         'vendedores': 'vendedores',
         // Frente Vendedores: liquidaciones de comisiones (sucesora de
-        // resumenVenta, que nunca estuvo mapeada). Mismo perfil que vendedores.
+        // resumenVenta). Mismo perfil que vendedores.
         'liquidacionesVenta': 'vendedores',
+        // Modelo viejo, sólo en el destino de la migración: la lee H10. Sin
+        // esta entrada queda denegada también para dev. Se saca con la
+        // colección (runbook de la migración, 5.5).
+        'resumenVenta': 'vendedores',
 
         'operaciones': 'operaciones',
         'informesVenta': 'operaciones',
