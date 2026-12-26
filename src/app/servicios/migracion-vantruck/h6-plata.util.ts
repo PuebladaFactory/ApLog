@@ -46,18 +46,25 @@ export function problemasDeTotales(resumenLiq: readonly DocLegado[], proforma: r
   return problemas;
 }
 
+/** Por qué una liquidación no cierra. Vacío: cierra. */
+export function fallasDeCierre(data: object): string[] {
+  const valor = (k: string) => importe(campo(data, 'valores', k));
+  const descuentos = campo(data, 'descuentos');
+  const renglones = Array.isArray(descuentos) ? (descuentos as unknown[]).reduce<number>((acc, d) => acc + importe(esMapa(d) ? d['valor'] : undefined), 0) : NaN;
+  const subtotales = valor('totalTarifaBase') + valor('totalAcompaniante') + valor('totalKmMonto') + valor('totalAdExtra');
+  const fallas: string[] = [];
+  if (!(Math.abs(subtotales + renglones - valor('total')) <= TOLERANCIA)) fallas.push('Sus subtotales y sus renglones no dan su total');
+  if (!(Math.abs(renglones - valor('descuentoTotal')) <= TOLERANCIA)) fallas.push('Su descuentoTotal no es la suma de sus renglones');
+  return fallas;
+}
+
 /** Cada liquidación vigente cierra: sus subtotales más sus renglones dan su total, y su descuentoTotal es la
  *  suma de los renglones (RD7, RD32). Las revertidas conservan los valores de su documento viejo. */
 export function problemasDeCierre(informesLiq: readonly Doc[]): string[] {
   const noCierran = new Agrupador('liquidación(es)');
   for (const { id, data } of informesLiq) {
     if (campo(data, 'estado') === 'revertido') continue;
-    const valor = (k: string) => importe(campo(data, 'valores', k));
-    const descuentos = campo(data, 'descuentos');
-    const renglones = Array.isArray(descuentos) ? (descuentos as unknown[]).reduce<number>((acc, d) => acc + importe(esMapa(d) ? d['valor'] : undefined), 0) : NaN;
-    const subtotales = valor('totalTarifaBase') + valor('totalAcompaniante') + valor('totalKmMonto') + valor('totalAdExtra');
-    if (!(Math.abs(subtotales + renglones - valor('total')) <= TOLERANCIA)) noCierran.agregar('Sus subtotales y sus renglones no dan su total', id);
-    if (!(Math.abs(renglones - valor('descuentoTotal')) <= TOLERANCIA)) noCierran.agregar('Su descuentoTotal no es la suma de sus renglones', id);
+    for (const falla of fallasDeCierre(data)) noCierran.agregar(falla, id);
   }
   return noCierran.lineas();
 }

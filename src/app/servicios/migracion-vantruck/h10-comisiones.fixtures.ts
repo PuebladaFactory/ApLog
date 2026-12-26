@@ -35,7 +35,12 @@ export async function escenario(): Promise<Escenario> {
   const plan = await prepararOperaciones(lector(b), async () => mapeo);
   if (plan.bloqueos.length > 0) throw new Error(plan.bloqueos.join('\n'));
   aplicar(b, plan.escrituras);
+  agregarVentas(b, legados);
+  return { b, mapeo };
+}
 
+/** Los vendedores, los informes y los resúmenes de venta viejos, sobre las operaciones ya migradas. */
+export function agregarVentas(b: Base, legados: Record<string, number>): void {
   const fecha = (id: string) => b['operaciones'][id]['fecha'];
   const informe = (idInfVenta: number, idOp: string, idVendedor: number, idCliente: number, pago: boolean): Doc => ({
     idInfVenta, idOperacion: legados[idOp], idVendedor, idCliente, fecha: fecha(idOp), pago,
@@ -69,5 +74,4 @@ export async function escenario(): Promise<Escenario> {
     },
     comisionesVenta: {}, liquidacionesVenta: {},
   });
-  return { b, mapeo };
 }

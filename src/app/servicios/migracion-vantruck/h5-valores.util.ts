@@ -20,6 +20,9 @@ export function enCentavos(n: number): number {
 /** Un centavo. */
 export const TOLERANCIA = 0.01 + 1e-9;
 
+/** Con un centavo de tolerancia. Si uno no es un número, no. */
+export const mismoImporte = (a: number, b: number): boolean => Math.abs(a - b) <= TOLERANCIA;
+
 /** Con qué cuenta cierra el total. El modelo nuevo guarda la tarifa base sin multiplicar; el viejo la
  *  guardaba ya multiplicada al cerrar, y sin multiplicar en una abierta o editada. */
 export function formaDelTotal(base: number, multiplicador: number, resto: number, total: number): FormaTotal {

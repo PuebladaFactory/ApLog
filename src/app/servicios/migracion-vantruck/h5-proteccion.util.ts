@@ -96,17 +96,27 @@ export function baseDelMotor(op: DatosOperacion, lado: Lado, precios: PreciosTar
   return ref && precios.precio(ref, lado, contratacion.esDeProveedor(op));
 }
 
+/** Si tiene una tarifa base manual cargada, también en una eventual. */
+export function tieneBaseManual(op: DatosOperacion, lado: Lado): boolean {
+  const manual = baseManualDe(op, lado);
+  return manual !== undefined && manual !== null;
+}
+
+/** Si un recálculo dejaría la tarifa base de ese lado como está. Sin valores o en multiplicador 0 no hay nada que proteger. */
+export function estaProtegida(op: DatosOperacion, lado: Lado, precios: PreciosTarifa, contratacion: ContratacionActual): boolean {
+  if (multiplicadorDe(op, lado) === 0 || !op.valoresNuevos?.[lado]) return true;
+  const base = baseDelMotor(op, lado, precios, contratacion);
+  return base !== null && !difieren(base, op.valoresNuevos[lado].tarifaBase);
+}
+
 /** Lo que haría que un recálculo cambie la tarifa base de un lado. */
 export function problemasDeProteccion(op: DatosOperacion, precios: PreciosTarifa, contratacion: ContratacionActual): string[] {
   const problemas: string[] = [];
   for (const lado of ['cliente', 'chofer'] as const) {
-    const manual = baseManualDe(op, lado);
-    if (op.datosTarifaEventual && manual !== undefined && manual !== null) {
+    if (op.datosTarifaEventual && tieneBaseManual(op, lado)) {
       problemas.push(`lado ${lado}: es eventual y tiene tarifa base manual, que el motor no mira`);
     }
-    if (multiplicadorDe(op, lado) === 0 || !op.valoresNuevos?.[lado]) continue;
-    const base = baseDelMotor(op, lado, precios, contratacion);
-    if (base === null || difieren(base, op.valoresNuevos[lado].tarifaBase)) {
+    if (!estaProtegida(op, lado, precios, contratacion)) {
       problemas.push(`lado ${lado}: su tarifa base no está protegida, un recálculo la cambiaría`);
     }
   }

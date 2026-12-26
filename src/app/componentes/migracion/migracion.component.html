@@ -5,6 +5,7 @@
   @for (h of herramientas; track h.id) {
     <app-panel-herramienta-migracion [herramienta]="h"></app-panel-herramienta-migracion>
   }
+  <app-panel-verificador-migracion [herramientas]="herramientas"></app-panel-verificador-migracion>
 
   @if (!esDestino) {
   <app-limpieza-demo></app-limpieza-demo>

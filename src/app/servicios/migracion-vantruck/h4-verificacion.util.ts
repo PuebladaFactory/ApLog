@@ -123,27 +123,38 @@ function revisarContenido(coleccion: string, planeados: { id: string; data: obje
 }
 
 function revisarLinajes(coleccion: string, versiones: Nueva[], problemas: string[]): void {
+  problemas.push(...problemasDeLinajes(versiones).map(p => `${coleccion}/${p.id}: ${p.texto}`));
+}
+
+/** De qué regla es el problema de un linaje. H4 las junta; H8 las reparte en sus controles. */
+export type ReglaDeLinaje = 'anterior' | 'bifurcacion' | 'cabeza' | 'inicio' | 'sinRaiz';
+export interface ProblemaDeLinaje { regla: ReglaDeLinaje; id: string; texto: string }
+
+export function problemasDeLinajes(versiones: Nueva[]): ProblemaDeLinaje[] {
+  const problemas: ProblemaDeLinaje[] = [];
+  const mal = (regla: ReglaDeLinaje, id: string, texto: string) => problemas.push({ regla, id, texto });
   const ids = new Set(versiones.map(v => v.idTarifa));
   for (const v of versiones) {
-    if (v.versionAnteriorId && !ids.has(v.versionAnteriorId)) problemas.push(`${coleccion}/${v.idTarifa}: su versión anterior no existe.`);
+    if (v.versionAnteriorId && !ids.has(v.versionAnteriorId)) mal('anterior', v.idTarifa, 'su versión anterior no existe.');
   }
   for (const raiz of versiones.filter(v => !v.versionAnteriorId)) {
     const linaje = linajeDe(versiones, raiz.idTarifa);
     for (const v of linaje) ids.delete(v.idTarifa);
     const anteriores = linaje.map(v => v.versionAnteriorId).filter(a => a);
-    if (new Set(anteriores).size !== anteriores.length) problemas.push(`${coleccion}/${raiz.idTarifa}: su linaje se bifurca.`);
+    if (new Set(anteriores).size !== anteriores.length) mal('bifurcacion', raiz.idTarifa, 'su linaje se bifurca.');
     const activas = linaje.filter(v => v.activo);
     if (activas.length > 1 || (activas.length === 1 && cabezaDelLinaje(linaje) !== activas[0])) {
-      problemas.push(`${coleccion}/${raiz.idTarifa}: su linaje no tiene una sola cabeza.`);
+      mal('cabeza', raiz.idTarifa, 'su linaje no tiene una sola cabeza.');
     }
     for (const v of linaje) {
       const rige = versionDelLinajeEnFecha(linaje, v.vigenciaDesde);
       if (rige.tipo !== 'una' || rige.version !== v) {
-        problemas.push(`${coleccion}/${v.idTarifa}: no es la que rige en su propio inicio (${v.vigenciaDesde}).`);
+        mal('inicio', v.idTarifa, `no es la que rige en su propio inicio (${v.vigenciaDesde}).`);
       }
     }
   }
-  for (const id of ids) problemas.push(`${coleccion}/${id}: no pertenece a ningún linaje con raíz.`);
+  for (const id of ids) mal('sinRaiz', id, 'no pertenece a ningún linaje con raíz.');
+  return problemas;
 }
 
 type Comparar = (que: string, viejo: unknown, nuevo: unknown) => void;

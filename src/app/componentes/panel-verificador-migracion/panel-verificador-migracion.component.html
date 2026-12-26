@@ -1,0 +1,94 @@
+<div class="border border-danger rounded-3 p-3 mb-4">
+  <h4 class="text-danger mb-1">H8 — Verificador del modelo nuevo</h4>
+  <p class="text-muted mb-2">
+    Paso del runbook: 4.14 · Proyecto: <b>{{ proyecto }}</b> · Sólo lee: se puede correr cuantas veces haga falta
+  </p>
+
+  <ul class="small mb-3">
+    <li>Revisa la base entera contra las reglas del modelo nuevo. Se corre al final, con todas las herramientas terminadas.</li>
+    <li>Con un control con error no se hace el switch. Un aviso hay que mirarlo, y no lo detiene.</li>
+  </ul>
+
+  <div class="d-flex flex-wrap gap-2 align-items-center mb-2">
+    <button type="button" class="btn btn-outline-danger btn-sm" [disabled]="ocupado" (click)="verificar()">
+      Verificar
+    </button>
+    @if (progreso) {
+      <span class="text-muted">{{ progreso }}</span>
+    }
+  </div>
+
+  @if (error) {
+    <div class="alert alert-danger mt-2 mb-2">{{ error }}</div>
+  }
+
+  @if (informe) {
+    <div class="alert mt-3" [class.alert-success]="informe.conError === 0" [class.alert-danger]="informe.conError > 0">
+      <b>
+        @if (informe.conError === 0) {
+          Sin errores.
+        } @else {
+          {{ informe.conError }} {{ informe.conError === 1 ? 'control' : 'controles' }} con error: no hacer el switch.
+        }
+      </b>
+      {{ informe.conAviso }} con avisos, de {{ informe.controles.length }} controles.
+      Tardó {{ informe.duracionMs / 1000 | number: '1.0-1' }} segundos.
+    </div>
+
+    @for (g of grupos; track g.grupo) {
+      <h5 class="mt-3 mb-2">{{ g.grupo }}</h5>
+      <table class="table table-sm mb-2">
+        <thead><tr><th>Control</th><th>Cubre</th><th class="text-end">Revisados</th><th>Estado</th></tr></thead>
+        <tbody>
+          @for (c of g.controles; track c.id) {
+            <tr>
+              <td>
+                {{ c.titulo }} <span class="text-muted small">({{ c.id }})</span>
+                @if (c.problemas.length > 0) {
+                  <ul class="mb-0 small">
+                    @for (p of c.problemas.slice(0, MAX_PROBLEMAS); track $index) {
+                      <li>{{ p }}</li>
+                    }
+                  </ul>
+                  @if (c.problemas.length > MAX_PROBLEMAS) {
+                    <div class="small text-muted">
+                      Se muestran {{ MAX_PROBLEMAS }} de {{ c.problemas.length | number }}. El informe los lleva todos.
+                    </div>
+                  }
+                }
+              </td>
+              <td>{{ c.verificaciones.join(', ') }}</td>
+              <td class="text-end">{{ c.revisados | number }}</td>
+              <td>
+                <span class="badge" [class.text-bg-success]="c.estado === 'ok'" [class.text-bg-warning]="c.estado === 'aviso'"
+                  [class.text-bg-danger]="c.estado === 'error'">{{ c.estado }}</span>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    }
+
+    <h5 class="mt-3 mb-2">Conteos</h5>
+    <table class="table table-sm mb-3" style="max-width: 32rem;">
+      <thead><tr><th>Colección</th><th>Estado</th><th class="text-end">Documentos</th></tr></thead>
+      <tbody>
+        @for (f of informe.conteos; track $index) {
+          <tr>
+            <td>{{ f.coleccion }}</td>
+            <td>{{ f.estado ?? '' }}</td>
+            <td class="text-end">{{ f.cantidad === null ? 'no se pudo leer' : (f.cantidad | number) }}</td>
+          </tr>
+        }
+      </tbody>
+    </table>
+
+    <button type="button" class="btn btn-outline-secondary btn-sm" (click)="descargarInforme()">
+      Descargar el informe
+    </button>
+    <div class="form-text text-danger">
+      El informe tiene datos del cliente (ids, números, referencias). Guardalo fuera del repositorio:
+      no va a docs/ ni a herramientas/.
+    </div>
+  }
+</div>

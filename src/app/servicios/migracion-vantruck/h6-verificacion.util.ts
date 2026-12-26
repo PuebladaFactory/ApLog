@@ -43,39 +43,61 @@ export function problemasDeLiquidaciones(
   return [`${problemas.length} problemas en total; se listan los primeros ${MAX_PROBLEMAS}.`, ...problemas.slice(0, MAX_PROBLEMAS)];
 }
 
-/** Cada operación no abierta con sus dos InformeOp, y ellos entre sí. */
-function revisarPares(operaciones: readonly OperacionMigrada[], informes: ReadonlyMap<string, InformeOp>, problemas: string[]): void {
-  const apuntados = new Set<string>();
-  for (const { id, data: op } of operaciones) {
-    const mal = (que: string) => problemas.push(`operaciones/${id}: ${que}.`);
-    const ids = { cliente: op.informeOpCliente, chofer: op.informeOpChofer };
-    if (op.estado.ciclo === 'abierta') {
-      if (ids.cliente || ids.chofer) mal('está abierta y apunta a un InformeOp');
+/** De qué regla es el problema de un par. H6 las junta; H8 las reparte en sus controles. */
+export type ReglaDePar = 'abierta' | 'puntero' | 'contraparte' | 'estado' | 'bloqueo' | 'tarifa';
+export interface ProblemaDePar { regla: ReglaDePar; texto: string }
+
+/** Una operación no abierta con sus dos InformeOp, y ellos entre sí. */
+export function problemasDelPar(id: string, op: OperacionMigrada['data'], informes: ReadonlyMap<string, InformeOp>): ProblemaDePar[] {
+  const problemas: ProblemaDePar[] = [];
+  const mal = (regla: ReglaDePar, que: string) => problemas.push({ regla, texto: `operaciones/${id}: ${que}.` });
+  const ids = { cliente: op.informeOpCliente, chofer: op.informeOpChofer };
+  if (op.estado.ciclo === 'abierta') {
+    if (ids.cliente || ids.chofer) mal('abierta', 'está abierta y apunta a un InformeOp');
+    return problemas;
+  }
+  for (const lado of LADOS) {
+    const inf = informes.get(ids[lado]);
+    if (!inf) {
+      mal('puntero', `su puntero del lado ${lado} no lleva a un InformeOp`);
       continue;
     }
-    for (const lado of LADOS) {
-      const inf = informes.get(ids[lado]);
-      if (!inf) {
-        mal(`su puntero del lado ${lado} no lleva a un InformeOp`);
-        continue;
-      }
-      apuntados.add(ids[lado]);
-      const tipo = lado === 'cliente' ? 'cliente' : op.proveedor ? 'proveedor' : 'chofer';
-      if (inf.idOperacion !== id || inf.tipo !== tipo) mal(`su puntero del lado ${lado} lleva al InformeOp de otra operación o de otro lado`);
+    const tipo = lado === 'cliente' ? 'cliente' : op.proveedor ? 'proveedor' : 'chofer';
+    if (inf.idOperacion !== id || inf.tipo !== tipo) mal('puntero', `su puntero del lado ${lado} lleva al InformeOp de otra operación o de otro lado`);
 
-      const otro = informes.get(ids[lado === 'cliente' ? 'chofer' : 'cliente']);
-      const contra = inf.contraParte;
-      if (otro && (otro.contraParte.idInfOp !== ids[lado] || contra.monto !== otro.valores.total || !igualesPorContenido(contra.entidad, otro.entidad))) {
-        mal(`la contraparte del InformeOp del lado ${lado} no es la del otro`);
-      }
-      const estado = op.estado.liquidacion[lado] ? 'liquidado' : op.estado.proforma[lado] ? 'proforma' : 'activo';
-      if (inf.estado !== estado) mal(`su lado ${lado} está en '${estado}' y su InformeOp en '${inf.estado}'`);
-      if (inf.bloqueadoPorContraparte !== (lado === 'cliente' && op.estado.proforma.chofer)) mal(`el bloqueo por contraparte del lado ${lado} no corresponde`);
-      const tarifa = lado === 'cliente' ? op.tarifaAplicadaCliente : op.tarifaAplicadaChofer;
-      if (!igualesPorContenido(inf.datosOperacion.tarifaAplicada, tarifa)) mal(`la tarifa aplicada del InformeOp del lado ${lado} no es la suya`);
+    const otro = informes.get(ids[lado === 'cliente' ? 'chofer' : 'cliente']);
+    const contra = inf.contraParte;
+    if (otro && (otro.contraParte.idInfOp !== ids[lado] || contra.monto !== otro.valores.total || !igualesPorContenido(contra.entidad, otro.entidad))) {
+      mal('contraparte', `la contraparte del InformeOp del lado ${lado} no es la del otro`);
     }
+    const estado = op.estado.liquidacion[lado] ? 'liquidado' : op.estado.proforma[lado] ? 'proforma' : 'activo';
+    if (inf.estado !== estado) mal('estado', `su lado ${lado} está en '${estado}' y su InformeOp en '${inf.estado}'`);
+    if (inf.bloqueadoPorContraparte !== (lado === 'cliente' && op.estado.proforma.chofer)) mal('bloqueo', `el bloqueo por contraparte del lado ${lado} no corresponde`);
+    const tarifa = lado === 'cliente' ? op.tarifaAplicadaCliente : op.tarifaAplicadaChofer;
+    if (!igualesPorContenido(inf.datosOperacion.tarifaAplicada, tarifa)) mal('tarifa', `la tarifa aplicada del InformeOp del lado ${lado} no es la suya`);
   }
-  for (const id of informes.keys()) if (!apuntados.has(id)) problemas.push(`informesOp/${id}: ninguna operación apunta a él.`);
+  return problemas;
+}
+
+/** Los InformeOp a los que no apunta ninguna operación no abierta. */
+export function informesHuerfanos(operaciones: readonly OperacionMigrada[], informes: ReadonlyMap<string, InformeOp>): string[] {
+  const apuntados = new Set(operaciones.filter(({ data: op }) => op.estado.ciclo !== 'abierta')
+    .flatMap(({ data: op }) => [op.informeOpCliente, op.informeOpChofer]));
+  return [...informes.keys()].filter(id => !apuntados.has(id));
+}
+
+/** Cada operación no abierta con sus dos InformeOp, y ellos entre sí. */
+function revisarPares(operaciones: readonly OperacionMigrada[], informes: ReadonlyMap<string, InformeOp>, problemas: string[]): void {
+  for (const { id, data } of operaciones) problemas.push(...problemasDelPar(id, data, informes).map(p => p.texto));
+  for (const id of informesHuerfanos(operaciones, informes)) problemas.push(`informesOp/${id}: ninguna operación apunta a él.`);
+}
+
+/** Un InformeOp liquidado o en proforma está en una sola liquidación, la suya; los demás, en ninguna.
+ *  `en`: las que lo llevan. */
+export function problemaDeComposicion(id: string, inf: Pick<InformeOp, 'estado' | 'idInfLiq'>, en: readonly string[]): string | null {
+  const ocupado = inf.estado === 'liquidado' || inf.estado === 'proforma';
+  if (ocupado ? en.length === 1 && en[0] === inf.idInfLiq : en.length === 0 && inf.idInfLiq === null) return null;
+  return `informesOp/${id}: está en '${inf.estado}' con idInfLiq ${String(inf.idInfLiq)}, y lo llevan ${en.length} liquidación(es) (${en.join(', ')}).`;
 }
 
 /** Quién compone cada liquidación, y los revertidos con su snapshot. */
@@ -104,10 +126,8 @@ function revisarLiquidaciones(releido: FuentesLiquidaciones, informes: ReadonlyM
   for (const [id, inf] of informes) {
     const en = suyas.get(id) ?? [];
     suyas.delete(id);
-    const ocupado = inf.estado === 'liquidado' || inf.estado === 'proforma';
-    if (ocupado ? en.length !== 1 || en[0] !== inf.idInfLiq : en.length > 0 || inf.idInfLiq !== null) {
-      problemas.push(`informesOp/${id}: está en '${inf.estado}' con idInfLiq ${String(inf.idInfLiq)}, y lo llevan ${en.length} liquidación(es) (${en.join(', ')}).`);
-    }
+    const problema = problemaDeComposicion(id, inf, en);
+    if (problema) problemas.push(problema);
   }
   for (const id of suyas.keys()) problemas.push(`informesLiq: ${suyas.get(id)?.join(', ')} lleva el InformeOp ${id}, que no existe.`);
 }

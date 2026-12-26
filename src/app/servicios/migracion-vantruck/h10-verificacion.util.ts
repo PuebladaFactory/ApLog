@@ -65,7 +65,7 @@ function revisarSaldos(releido: FuentesComisiones, problemas: string[]): void {
 
 /** El Recálculo sobre lo releído, sin escribir. Una comisión cuya base registrada no es el aCobrar de su
  *  operación da 'distinta' a propósito: queda lo registrado (RD34). Cualquier otra diferencia es un problema. */
-export function problemasDelRecalculo(releido: FuentesComisiones): string[] {
+export function problemasDelRecalculo(releido: Pick<FuentesComisiones, 'operaciones' | 'comisionesVenta' | 'clientes'>): string[] {
   const operaciones = new Map(releido.operaciones.map(d =>
     [d.id, { ...d.data, id: d.id, idOperacion: d.id } as unknown as ConId<Operacion>]));
   const guardadas = releido.comisionesVenta.map(d => ({ ...d.data, id: d.id }) as unknown as ConId<ComisionVenta>);

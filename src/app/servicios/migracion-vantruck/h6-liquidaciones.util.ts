@@ -132,7 +132,7 @@ const CONOCIDOS: Readonly<Record<string, readonly string[]>> = {
 
 // ── Numeración ──────────────────────────────────────────────────────────────────────
 
-const PREFIJO_SERIE = { cliente: 'LQCL', chofer: 'LQCH', proveedor: 'LQPR' } as const;
+export const PREFIJO_SERIE = { cliente: 'LQCL', chofer: 'LQCH', proveedor: 'LQPR' } as const;
 
 /** Un emitido o anulado sin número lleva el 0 de su serie, que empieza en 1 (RD33). Un hueco de la serie no:
  *  sería inventar que ése era su número. */

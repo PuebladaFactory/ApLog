@@ -10,15 +10,9 @@ import {
   ResumenOpFactoryService,
 } from 'src/app/servicios/reportes/resumenes-op/resumen-op-factory.service';
 import { periodoDeFecha } from 'src/app/shared/utils/periodo.util';
+import { compararResumenes, sinAbiertas, DiferenciaResumen } from './recalculo-resumenes.util';
 
-export type EstadoDiferencia = 'nuevo' | 'distinto' | 'sobra';
-
-export interface DiferenciaResumen {
-  id: string;
-  estado: EstadoDiferencia;
-  /** Solo en 'distinto': "campo: guardado → recalculado". */
-  campos: string[];
-}
+export type { DiferenciaResumen, EstadoDiferencia } from './recalculo-resumenes.util';
 
 export interface ResumenMesRecalculo {
   periodo: number;
@@ -66,7 +60,6 @@ export class RecalculoResumenesService {
   private usuarioSesion = inject(UsuarioSesionService);
 
   static readonly PROYECTO_DEMO = 'demoapplog';
-  private static readonly TOLERANCIA = 0.005;
 
   get proyecto(): string {
     return environment.firebase.projectId;
@@ -134,7 +127,7 @@ export class RecalculoResumenesService {
       'operaciones', 'fecha', `${desde}-01`, `${hasta}-31`,
     );
     const ops = leidas.map(o => ({ ...o, idOperacion: o.id })) as ConId<Operacion>[];
-    const cerradas = ops.filter(op => op.estado?.ciclo !== 'abierta');
+    const cerradas = sinAbiertas(ops);
 
     alAvanzar?.(`Recalculando ${cerradas.length} operaciones…`);
     const { resumenes, errores } = this.factory.agregados(cerradas, Date.now());
@@ -143,24 +136,7 @@ export class RecalculoResumenesService {
     const guardados = await this.db.consultarPorRango<ResumenOpNuevo>(
       ResumenOpFactoryService.COLECCION, 'periodo', rango.periodoDesde, rango.periodoHasta,
     );
-    const guardadosPorId = new Map<string, ConId<ResumenOpNuevo>>();
-    for (const g of guardados) guardadosPorId.set(g.id, g);
-
-    const diferencias: DiferenciaResumen[] = [];
-    let iguales = 0;
-    for (const [id, recalculado] of resumenes) {
-      const guardado = guardadosPorId.get(id);
-      if (!guardado) {
-        diferencias.push({ id, estado: 'nuevo', campos: [] });
-        continue;
-      }
-      const campos = this.compararMetricas(guardado, recalculado);
-      if (campos.length === 0) iguales++;
-      else diferencias.push({ id, estado: 'distinto', campos });
-    }
-    for (const g of guardados) {
-      if (!resumenes.has(g.id)) diferencias.push({ id: g.id, estado: 'sobra', campos: [] });
-    }
+    const { iguales, diferencias } = compararResumenes(resumenes, guardados);
 
     const meses: ResumenMesRecalculo[] = [...resumenes.values()]
       .filter(r => r.tipo === 'general')
@@ -202,35 +178,6 @@ export class RecalculoResumenesService {
       throw new Error('Rango inválido: "desde" es posterior a "hasta".');
     }
     return { periodoDesde, periodoHasta };
-  }
-
-  /** Campos métricos con diferencia mayor a la tolerancia (redondeo). */
-  private compararMetricas(guardado: any, recalculado: any): string[] {
-    const a = this.metricasPlanas(guardado);
-    const b = this.metricasPlanas(recalculado);
-    const campos: string[] = [];
-    for (const k of Object.keys(b)) {
-      if (Math.abs(a[k] - b[k]) > RecalculoResumenesService.TOLERANCIA) {
-        campos.push(`${k}: ${a[k]} → ${b[k]}`);
-      }
-    }
-    return campos;
-  }
-
-  private metricasPlanas(r: any): Record<string, number> {
-    const out: Record<string, number> = {};
-    for (const k of ['cantidadOps', 'kmRecorridos', 'acompanianteOps', 'acompanianteCantidadTotal', 'ganancia']) {
-      out[k] = Number(r?.[k] ?? 0);
-    }
-    for (const lado of ['cliente', 'chofer']) {
-      for (const k of ['tarifaBase', 'kmAdicional', 'acompValor', 'adExtraValor', 'total']) {
-        out[`${lado}.${k}`] = Number(r?.[lado]?.[k] ?? 0);
-      }
-      for (const n of ['general', 'especial', 'personalizada', 'eventual']) {
-        out[`${lado}.niveles.${n}`] = Number(r?.[lado]?.niveles?.[n] ?? 0);
-      }
-    }
-    return out;
   }
 
   private verificarAcceso(): void {

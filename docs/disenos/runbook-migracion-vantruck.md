@@ -242,9 +242,14 @@ A14 quedó resuelta (RD7).
   y el punto de control nuevo, `punto-control-comisiones`;
 - RD34: sin los nombres de los vendedores.
 
+**Pasada R31 (2026-12-26), el verificador del modelo nuevo:**
+- H8, construida y sin correr: "Herramientas por construir";
+- 4.14: cómo se corre (V1), y cada V con el control que la cubre, o si es manual;
+- 4.11 y V6: la re-simulación del Recálculo de resúmenes se corrió después de H10, con 0 diferencias.
+
 Hasta R7, ninguna pasada cambió la estructura, el orden de los pasos ni los irreversibles. R8
 agregó un paso, 1.1b, y R9 otro, 5.1b, sin mover los demás. R13 y R14 no agregaron ni movieron
-ninguno: H9 es un sub-paso de 4.5. R15 a R26 tampoco. R27 retiró el 2.3: quedan 50 pasos. R28 a R30
+ninguno: H9 es un sub-paso de 4.5. R15 a R26 tampoco. R27 retiró el 2.3: quedan 50 pasos. R28 a R31
 no movieron ninguno.
 
 ---
@@ -773,7 +778,7 @@ pasaron a llamarse HU1 a HU3 ("Contradicciones y huecos").
 | H6b | Marca `'facturado'`, sin comprobante, las liquidaciones de la lista del usuario (RD6, RD31) | 4.10 | H6, el Excel del usuario | No existe |
 | H10 | Comisiones de venta y sus liquidaciones, desde lo registrado (RD34) | 4.11 | H5 | **Construida en R29 y corrida el 2026-12-26 sobre la copia** (resultado en 4.11) (`h10-comisiones.util.ts`, `h10-verificacion.util.ts`, `h10-comisiones.service.ts` y `mapeo-vendedores.util.ts`). Reejecutable, en lotes de 200. Verifica con la misma lógica del Recálculo de comisiones, que salió de `RecalculoComisionesService` a `recalculo-comisiones.util.ts` |
 | H7 | Apertura de saldos | 4.13 | H6, A2 | No existe |
-| H8 | Verificador del modelo nuevo | 4.14 | crece con cada herramienta | No existe. `herramientas/mediciones` lee campos del modelo viejo y no sirve sobre el destino migrado (V1) |
+| H8 | Verificador del modelo nuevo | 4.14 | todas; crece con H6b y H7 | **Construida en R31, sin correr** (`h8-verificador.util.ts`, `h8-control.util.ts`, `h8-lectura.util.ts`, un `h8-…util.ts` por grupo de controles y `h8-verificador.service.ts`; panel propio en `/migracion`). Sólo lee: no escribe datos, ni la bitácora, ni el registro de actividad. Revisa la base entera contra las reglas del modelo, sin comparar con lo que armó ninguna herramienta. No reusa `herramientas/mediciones`, que lee campos del modelo viejo (V1) |
 | H9 | Archivos de legajos: de Cloudinary a Storage (RD20) | 4.5, antes de H2 | H0, 1.4 | **Construida en R16 y corrida el 2026-12-25 sobre la copia** (resultado en 4.5; `h9-archivos.util.ts`, `h9-archivos.service.ts` y `archivos-migracion.service.ts`). Reejecutable: saltea lo que ya está en Storage |
 
 **Lo que ya sirve:** el Recálculo de resúmenes (4.11), en cualquier proyecto
@@ -2768,7 +2773,8 @@ puede.
   `punto-control-liquidaciones` (4.10). **Repetir H10 pisa lo que se haya hecho en la app** con las comisiones
   migradas: un pago revertido, una liquidación anulada o el importe editado de una operación con comisión.
 - **Verificación:**
-  - la re-simulación de los resúmenes da **0 diferencias**;
+  - la re-simulación de los resúmenes da **0 diferencias**. Corrida el 2026-12-26, después de H10: 9.222 operaciones
+    leídas, 3 abiertas excluidas, 9.219 sumadas, 1.270 resúmenes iguales y 0 diferencias. H8 la repite (4.14, V6);
   - en cada resumen, las partes de cada lado (tarifa base, km, acompañante y adicional extra) suman su
     total (RD28, RD29). La re-simulación no
     lo ve, porque compara el resumen contra la misma cuenta;
@@ -2838,22 +2844,40 @@ puede.
 
 Todas, en este orden. Cualquiera que falle detiene el switch.
 
-| # | Verificación | Número esperado | Fuente |
-|---|---|---|---|
-| V1 | Correr el verificador del modelo nuevo (H8) sobre el destino. **No `herramientas/mediciones`** (corregido en R13): lee campos del modelo viejo, y sobre el destino migrado no mide lo que importa | cada conteo del destino contra lo esperado de 4.3 a 4.13 | este runbook, H8 |
-| V2 | Choferes: `contratacion` igual que en la copia | 118 de 118 | "Chequeo del día del corte", 1 |
-| V3 | Abiertas: `op.chofer.id` resuelve | 3 de 3 (derivado) | "Chequeo del día del corte", 2 |
-| V4 | Validación del lote sobre las abiertas | 0 `valoresDesfasados` | "Chequeo del día del corte", 3; "Restricción — operaciones abiertas…" |
-| V5 | InformeOp: `tarifaAplicada` igual a la de la operación | todos los no anulados | checklist de vigencia, 2 |
-| V6 | Re-simulación de resúmenes y de comisiones. Las dos se simulan; la de comisiones no se ejecuta nunca (RD34) | 0 diferencias. En comisiones, salvo las de `conOtraBase` de H10, que dan distinto en base, monto y saldo a propósito (0 sobre la copia del 2026-12-21) | 4.11 |
-| V7 | `informesLiq` con `estadoFinanciero` consistente | 0 inconsistentes | checklist editarInformeOp, 3 |
-| V8 | AJ de apertura sobre informes en `'facturado'` | 0 fuera de `'facturado'` | "Restricción — saldos de apertura" |
-| V9 | Saldos por entidad contra el Excel | 0 diferencias | 4.13 |
-| V10 | Tableros: toda operación con su item | 0 sin item | 4.8b |
-| V11 | Cada rol entra y ve lo suyo; un legajo sube y baja | 5 de 5 | 1.10 |
-| V12 | Editar, dar de baja y restaurar una operación migrada de prueba, y volver a dejarla como estaba | sin error | 4.8b |
-| V13 | La operación ambigua de las dos AAA111: revisar en el destino que el vehículo resuelto por primera coincidencia sea el correcto, y corregir esa única operación si no lo es | 1 operación revisada | RD5, C11 |
-| V14 | Ninguna operación no eventual con `tarifaAplicada*` en `null` | 0 | RD4 |
+| # | Verificación | Número esperado | Fuente | La cubre |
+|---|---|---|---|---|
+| V1 | Correr el verificador del modelo nuevo (H8) sobre el destino. **No `herramientas/mediciones`** (corregido en R13): lee campos del modelo viejo, y sobre el destino migrado no mide lo que importa | ningún control con error; los avisos, mirados | este runbook, H8 | H8, todos los grupos |
+| V2 | Choferes: `contratacion` igual que en la copia | 118 de 118 | "Chequeo del día del corte", 1 | No H8: la contratación original no está en el destino. La verificó H1 al terminar (4.3) |
+| V3 | Abiertas: `op.chofer.id` resuelve | 3 de 3 (derivado) | "Chequeo del día del corte", 2 | H8, `referencias.operaciones`: todas las operaciones, no sólo las abiertas |
+| V4 | Validación del lote sobre las abiertas | 0 `valoresDesfasados` | "Chequeo del día del corte", 3; "Restricción — operaciones abiertas…" | H8, `operaciones.abiertas` |
+| V5 | InformeOp: `tarifaAplicada` igual a la de la operación | todos los no anulados | checklist de vigencia, 2 | H8, `informesOp.estado`: también el estado y el bloqueo |
+| V6 | Re-simulación de resúmenes y de comisiones. Las dos se simulan; la de comisiones no se ejecuta nunca (RD34) | 0 diferencias. En comisiones, salvo las de `conOtraBase` de H10, que dan distinto en base, monto y saldo a propósito (0 sobre la copia del 2026-12-21). La de resúmenes, corrida el 2026-12-26: 0 diferencias (4.11) | 4.11 | H8, `reportes.recalculo`, `comisiones.recalculo` y `comisiones.saldos` |
+| V7 | `informesLiq` con `estadoFinanciero` consistente | 0 inconsistentes | checklist editarInformeOp, 3 | H8, `liquidaciones.financiero` |
+| V8 | AJ de apertura sobre informes en `'facturado'` | 0 fuera de `'facturado'` | "Restricción — saldos de apertura" | H8, `finanzas.ajustes` |
+| V9 | Saldos por entidad contra el Excel | 0 diferencias | 4.13 | No H8: necesita el Excel |
+| V10 | Tableros: toda operación con su item | 0 sin item | 4.8b | H8, `operaciones.tableros` |
+| V11 | Cada rol entra y ve lo suyo; un legajo sube y baja | 5 de 5 | 1.10 | Manual |
+| V12 | Editar, dar de baja y restaurar una operación migrada de prueba, y volver a dejarla como estaba | sin error | 4.8b | Manual |
+| V13 | La operación ambigua de las dos AAA111: revisar en el destino que el vehículo resuelto por primera coincidencia sea el correcto, y corregir esa única operación si no lo es | 1 operación revisada | RD5, C11 | Manual |
+| V14 | Ninguna operación no eventual con `tarifaAplicada*` en `null` | 0 | RD4 | H8, `operaciones.eventuales` |
+
+- **Cómo se corre H8 (V1):** `/migracion`, debajo de las herramientas, "H8 — Verificador del modelo nuevo" → Verificar.
+  Pide el rol `dev`. En `pf-logistics` no corre.
+  - **Se corre al final,** con las herramientas de la Fase 4 terminadas y sin nadie usando la app: lee cada colección
+    una vez, y un cambio en el medio puede aparecer como una diferencia. También en cada ensayo.
+  - **"N controles con error": no hay switch.** Un aviso hay que mirarlo, y no lo detiene.
+  - **Un control que no pudo mirar da error, no verde:** si no se pudo leer una colección, si está vacía y no tendría
+    que estarlo, o si el control falló. Pueden estar vacías `movimientosFin`, `papeleraEventos`, `objetosEliminados`,
+    `registroLog` e `informesLiqSnapshots`.
+  - La pantalla muestra 10 problemas por control, y el informe descargable los lleva todos. **Tiene datos del cliente:
+    no va al repositorio.**
+- **Avisos que se esperan sobre la copia del 2026-12-21:**
+  - `liquidaciones.numerosRepetidos`: los pares que heredó de la app vieja (A15);
+  - `tarifas.vigencia`: las operaciones que conservan una versión que no regía en su fecha (RD24), una por lado;
+  - los que dejen las pruebas hechas en la app. Lo que se dio de baja está en la papelera y da aviso. **Un vehículo
+    quitado al editar la ficha de un chofer o de un proveedor no pasa por la papelera:** da aviso si su baja está en el
+    registro de actividad, y error si la hizo el rol `dev`, que el registro no anota.
+- **H8 crece con H6b y con H7:** los controles de las facturas y los de la apertura de saldos se agregan con ellas.
 
 - **Ejecuta:** Nico y el verificador del modelo nuevo (H8).
 - **Dura:** sin medir.

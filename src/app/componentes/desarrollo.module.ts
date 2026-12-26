@@ -13,6 +13,7 @@ import { RecalculoResumenesComponent } from './recalculo-resumenes/recalculo-res
 import { RecalculoComisionesComponent } from './recalculo-comisiones/recalculo-comisiones.component';
 import { NormalizacionFechaNacComponent } from './normalizacion-fecha-nac/normalizacion-fecha-nac.component';
 import { PanelHerramientaMigracionComponent } from './panel-herramienta-migracion/panel-herramienta-migracion.component';
+import { PanelVerificadorMigracionComponent } from './panel-verificador-migracion/panel-verificador-migracion.component';
 
 // Frente lazy-fechas (LZ6): herramientas de desarrollo (/migracion, solo
 // rol dev). Módulo lazy propio para que su código no viaje en el chunk de
@@ -29,6 +30,7 @@ import { PanelHerramientaMigracionComponent } from './panel-herramienta-migracio
     RecalculoComisionesComponent,
     NormalizacionFechaNacComponent,
     PanelHerramientaMigracionComponent,
+    PanelVerificadorMigracionComponent,
   ],
   imports: [
     CommonModule,

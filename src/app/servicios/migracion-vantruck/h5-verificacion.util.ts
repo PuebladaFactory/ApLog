@@ -113,15 +113,21 @@ function revisarPlata(operaciones: readonly Leida[], controles: readonly Control
   }
 }
 
+/** "tarifa/sección/categoría" de cada versión. */
+export function celdasDeTarifas(versiones: readonly DocLegado[]): Set<string> {
+  return new Set(versiones.flatMap(t =>
+    mapas(t.data['secciones']).flatMap(s => mapas(s['categorias']).map(c => `${t.id}/${s['orden']}/${c['orden']}`))));
+}
+
+export const celdaDe = (r: RefTarifaAplicada): string => `${r.idTarifa}/${r.seccion}/${r.categoria}`;
+
 function revisarReferencias(operaciones: readonly Leida[], releido: Releido, problemas: string[]): void {
   const ids = (docs: readonly DocLegado[]) => new Set(docs.map(d => d.id));
   const enBase = {
     cliente: ids(releido.clientes), chofer: ids(releido.choferes), proveedor: ids(releido.proveedores), vehiculo: ids(releido.vehiculos),
   };
-  /** "tarifa/sección/categoría" de cada versión de las dos colecciones. */
-  const celdas = new Set([...releido.tarifas, ...releido.tarifasEspeciales].flatMap(t =>
-    mapas(t.data['secciones']).flatMap(s => mapas(s['categorias']).map(c => `${t.id}/${s['orden']}/${c['orden']}`))));
-  const existe = (r: RefTarifaAplicada) => celdas.has(`${r.idTarifa}/${r.seccion}/${r.categoria}`);
+  const celdas = celdasDeTarifas([...releido.tarifas, ...releido.tarifasEspeciales]);
+  const existe = (r: RefTarifaAplicada) => celdas.has(celdaDe(r));
 
   for (const { id, op } of operaciones) {
     for (const tipo of ['cliente', 'chofer', 'proveedor', 'vehiculo'] as const) {
