@@ -41,6 +41,17 @@ export class ArmadorReferencias {
       : { problema: `ni ${r.idTarifa} ni la registrada tienen la sección ${celda.seccion}, categoría ${celda.categoria}` };
   }
 
+  /** El precio de la categoría de `ref` en la columna del lado, como lo elige
+   *  `ValoresTarifaService.calcularLado`. H4 carga todas las tarifas por categoría, ninguna por km. */
+  precio(ref: RefTarifaAplicada, lado: 'cliente' | 'chofer', deProveedor: boolean): number | null {
+    const seccion = mapas(this.tarifas.get(ref.idTarifa)?.['secciones']).find(s => s['orden'] === ref.seccion);
+    const categoria = mapas(seccion?.['categorias']).find(c => c['orden'] === ref.categoria);
+    const valor = ref.nivel === 'especial' ? categoria?.['valor']
+      : lado === 'cliente' ? categoria?.['aCobrar']
+      : (deProveedor ? categoria?.['aPagarProveedor'] : undefined) ?? categoria?.['aPagar'];
+    return typeof valor === 'number' && Number.isFinite(valor) ? valor : null;
+  }
+
   /** La versión nueva de la Personalizada que registró la operación, si es de su cliente. */
   private registrada(pedido: PedidoReferencia): string | null {
     const e = this.mapeo.entrada(pedido.idTarifaRegistrada);

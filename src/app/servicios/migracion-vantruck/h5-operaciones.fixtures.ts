@@ -35,6 +35,12 @@ export const choferViejo = (idChofer: number, idProveedor = 0, extra: Doc = {}):
   tarifaTipo: nivel('general'), idTarifa: 0, vehiculo: [unidad('AAA111')], ...extra,
 });
 
+/** Los importes viejos con estas tarifas base: 75,50 de adicionales del cliente y 30 del chofer. */
+export const valoresViejos = (cliente: number, chofer: number): Doc => ({
+  cliente: { tarifaBase: cliente, kmAdicional: 50, acompValor: 0, adExtraValor: 25.5, aCobrar: cliente + 75.5 },
+  chofer: { tarifaBase: chofer, kmAdicional: 30, acompValor: 0, adExtraValor: 0, aPagar: chofer + 30 },
+});
+
 /** Una operación vieja general, liquidada, del chofer directo ch1 y el cliente c3. */
 export function opVieja(idOperacion: number, extra: Doc = {}): Doc {
   return {
@@ -44,10 +50,7 @@ export function opVieja(idOperacion: number, extra: Doc = {}): Doc {
     tarifaTipo: nivel('general'), tarifaPersonalizada: { seccion: 0, categoria: 0, nombre: '', aCobrar: 0, aPagar: 0 },
     tarifaEventual: { cliente: { concepto: '', valor: 0 }, chofer: { concepto: '', valor: 0 } },
     multiplicadorCliente: 1, multiplicadorChofer: 1, estado: estadoViejo('facturada'),
-    valores: {
-      cliente: { tarifaBase: 1100, kmAdicional: 50, acompValor: 0, adExtraValor: 25.5, aCobrar: 1175.5 },
-      chofer: { tarifaBase: 900, kmAdicional: 30, acompValor: 0, adExtraValor: 0, aPagar: 930 },
-    },
+    valores: valoresViejos(1100, 900),
     adExtraConcepto: 'peaje', id: 'x', type: 'added', ...extra,
   };
 }
@@ -55,12 +58,14 @@ export function opVieja(idOperacion: number, extra: Doc = {}): Doc {
 const eventual = (cliente: number, chofer: number): Doc => ({
   tarifaTipo: nivel('eventual'),
   tarifaEventual: { cliente: { concepto: 'flete', valor: cliente }, chofer: { concepto: 'viaje', valor: chofer } },
+  valores: valoresViejos(cliente, chofer),
 });
 
 /**
  * o1 general; o2 y o3 el mismo día, con ids de 13 y 16 dígitos; o4 especial del lado cliente y
  * General del otro; o5 personalizada; o6 eventual cerrada, de proveedor; o7 eventual abierta;
- * o8 de un chofer recreado; o9 descartada.
+ * o8 de un chofer recreado; o9 descartada. Las que siguen vivas tienen la tarifa base igual al precio
+ * de su tarifa.
  */
 export async function base(): Promise<Base> {
   const tarifas = baseTarifas();
@@ -80,14 +85,15 @@ export async function base(): Promise<Base> {
     operaciones: {
       o1: opVieja(1700000000001),
       o2: opVieja(1700000000000123, { fecha: '10/03/2025' }),
-      o3: opVieja(1700000000009, { fecha: '2025-03-10', estado: estadoViejo('facCliente') }),
+      o3: opVieja(1700000000009, { fecha: '2025-03-10', estado: estadoViejo('facCliente'), valores: valoresViejos(1100, 850) }),
       o4: opVieja(1700000000004, {
         cliente: clienteViejo(1002, { tarifaTipo: nivel('especial'), idTarifa: ESP_CLIENTE }), tarifaTipo: nivel('especial'),
-        estado: estadoViejo('facChofer'),
+        estado: estadoViejo('facChofer'), valores: valoresViejos(1050, 900),
       }),
       o5: opVieja(1700000000005, {
         cliente: clienteViejo(1001, { tarifaTipo: nivel('personalizada'), idTarifa: PERS_V2 }), tarifaTipo: nivel('personalizada'),
         tarifaPersonalizada: { seccion: 1, categoria: 2, nombre: 'Larga', aCobrar: 900, aPagar: 700 }, estado: estadoViejo('proformaCh'),
+        valores: valoresViejos(900, 700),
       }),
       o6: opVieja(1700000000006, {
         chofer: choferViejo(2002, 3001, { vehiculo: [unidad('BBB222')] }), patenteChofer: 'BBB222',

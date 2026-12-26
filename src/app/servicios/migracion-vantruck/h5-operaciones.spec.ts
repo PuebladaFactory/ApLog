@@ -1,8 +1,15 @@
+import { ConIdType } from 'src/app/interfaces/conId';
 import { Operacion } from 'src/app/interfaces/operacion';
+import { Tarifa } from 'src/app/interfaces/tarifa';
+import { TarifaEspecial } from 'src/app/interfaces/tarifa-especial';
+import { ChoferService } from 'src/app/servicios/choferes/chofer.service';
 import { ResumenOpFactoryService } from 'src/app/servicios/reportes/resumenes-op/resumen-op-factory.service';
+import { TarifarioService } from 'src/app/servicios/tarifario/tarifario.service';
+import { ValoresTarifaService } from 'src/app/servicios/tarifario/valores-tarifa.service';
 import { ValoresOpChoferService } from 'src/app/servicios/valores-op/valores-op-chofer/valores-op-chofer.service';
 import { ValoresOpClienteService } from 'src/app/servicios/valores-op/valores-op-cliente/valores-op-cliente.service';
-import { idDe, PERS_V1 } from './h4-tarifas.fixtures';
+import { vigentesEnFecha } from 'src/app/shared/utils/vigencia-tarifa.util';
+import { ESP_CLIENTE, idDe, PERS_V1 } from './h4-tarifas.fixtures';
 import { prepararMapeo } from './h0-mapeo.service';
 import { prepararEntidades } from './h1-entidades.service';
 import { prepararTarifas } from './h4-tarifas.service';
@@ -10,8 +17,9 @@ import {
   base, choferViejo, clienteViejo, deChofer, deProveedor, estadoViejo, mapeoDe, nivel, opVieja, unidad, vehiculo,
 } from './h5-operaciones.fixtures';
 import { prepararOperaciones } from './h5-operaciones.service';
-import { convertirBase, ESTADOS, formaDelTotal, InformeOperaciones, problemasDePlata } from './h5-operaciones.util';
+import { ESTADOS, InformeOperaciones, problemasDePlata } from './h5-operaciones.util';
 import { medianocheArgentina } from './h5-tableros.util';
+import { formaDelTotal, importeDeTexto, sinMultiplicar } from './h5-valores.util';
 import { MAX_PROBLEMAS } from './h5-verificacion.util';
 import { aplicar, Base, Doc, lector } from './h9-h2-legajos.fixtures';
 import { problemasDelPlan } from './validacion-plan.util';
@@ -315,7 +323,7 @@ describe('H5 — tarifa aplicada (RD24, RD26)', () => {
     };
     const { ops, p, informe } = await correr(b => {
       cambiar(b);
-      (b['tarifas'][v1]['secciones'] as Doc[]).push({ orden: 3, nombre: 'Vieja', categorias: [{ orden: 1, nombre: 'Unica' }] });
+      (b['tarifas'][v1]['secciones'] as Doc[]).push({ orden: 3, nombre: 'Vieja', categorias: [{ orden: 1, nombre: 'Unica', aCobrar: 900, aPagar: 700 }] });
     });
     expect(ops['o5'].tarifaAplicadaCliente?.idTarifa).toBe(v1);
     expect(p.avisos.join()).toContain('va la registrada: 1 operación(es) (o5)');
@@ -375,12 +383,12 @@ describe('H5 — plata', () => {
   it('las sumas de antes y de después, en centavos, sin las descartadas', async () => {
     const { p } = await correr(b => {
       b[OP]['o9']['valores'] = { cliente: { aCobrar: 999 }, chofer: { aPagar: 999 } };
-      valoresDe(b, 'o1', 'cliente')['aCobrar'] = 0.1;
-      valoresDe(b, 'o2', 'cliente')['aCobrar'] = 0.2;
+      valoresDe(b, 'o1', 'cliente')['aCobrar'] = 1175.6;
+      valoresDe(b, 'o2', 'cliente')['aCobrar'] = 1175.7;
     });
-    expect(p.conteos['suma_aCobrar_antes']).toBe(7053.3);
-    expect(p.conteos['suma_aCobrar_despues']).toBe(7053.3);
-    expect([p.conteos['suma_aPagar_antes'], p.conteos['suma_aPagar_despues']]).toEqual([7440, 7440]);
+    expect(p.conteos['suma_aCobrar_antes']).toBe(12254.3);
+    expect(p.conteos['suma_aCobrar_despues']).toBe(12254.3);
+    expect([p.conteos['suma_aPagar_antes'], p.conteos['suma_aPagar_despues']]).toEqual([9590, 9590]);
   });
 
   it('bloquea si lo armado no suma lo mismo que lo viejo', async () => {
@@ -411,15 +419,37 @@ describe('H5 — plata', () => {
   });
 });
 
+/** Los importes viejos de un lado, con el total que se diga. */
+const lado = (tarifaBase: number, total: number, kmAdicional = 0, adExtraValor = 0): Doc =>
+  ({ tarifaBase, kmAdicional, acompValor: 0, adExtraValor, aCobrar: total, aPagar: total });
+const valores = (cliente: Doc, chofer: Doc): Doc => {
+  const { aPagar: _p, ...c } = cliente;
+  const { aCobrar: _c, ...h } = chofer;
+  return { valores: { cliente: c, chofer: h } };
+};
+
+/** Los lectores del modelo nuevo, sobre cada operación migrada, dan los totales viejos. */
+async function idaYVuelta(cambiar: (b: Base) => void) {
+  const viejas = await base();
+  cambiar(viejas);
+  const corrida = await correr(cambiar);
+  const [cliente, chofer, resumen] = [new ValoresOpClienteService(), new ValoresOpChoferService(), new ResumenOpFactoryService()];
+  expect(Object.keys(corrida.ops).length).toBe(8);
+  for (const [id, op] of Object.entries(corrida.ops)) {
+    const aCobrar = valoresDe(viejas, id, 'cliente')['aCobrar'] as number;
+    const aPagar = valoresDe(viejas, id, 'chofer')['aPagar'] as number;
+    expect(cliente.calcularValoresCliente(op).total).withContext(`${id} cliente`).toBeCloseTo(aCobrar, 2);
+    expect(chofer.calcularValoresChofer(op).total).withContext(`${id} chofer`).toBeCloseTo(aPagar, 2);
+    const aporte = resumen.aporteDeOperacion(op);
+    for (const [l, total] of [[aporte.cliente, aCobrar], [aporte.chofer, aPagar]] as const) {
+      expect(l.total).withContext(id).toBe(total);
+      expect(l.tarifaBase + l.kmAdicional + l.acompValor + l.adExtraValor).withContext(id).toBeCloseTo(total, 2);
+    }
+  }
+  return corrida;
+}
+
 describe('H5 — la tarifa base se guarda sin multiplicar (RD28)', () => {
-  /** Los valores viejos de un lado, con el total que se diga. */
-  const lado = (tarifaBase: number, total: number, resto = 0): Doc =>
-    ({ tarifaBase, kmAdicional: resto, acompValor: 0, adExtraValor: 0, aCobrar: total, aPagar: total });
-  const valores = (cliente: Doc, chofer: Doc): Doc => {
-    const { aPagar: _p, ...c } = cliente;
-    const { aCobrar: _c, ...h } = chofer;
-    return { valores: { cliente: c, chofer: h } };
-  };
   const base1 = (ops: Record<string, Operacion>) => ops['o1'].valoresNuevos?.cliente.tarifaBase;
   const conCliente = (multiplicadorCliente: number, cliente: Doc) =>
     correr(enO1({ multiplicadorCliente, ...valores(cliente, lado(900, 900)) }));
@@ -432,20 +462,18 @@ describe('H5 — la tarifa base se guarda sin multiplicar (RD28)', () => {
     expect(uno.p.conteos['base_cliente_convertidas']).toBe(0);
   });
 
-  it('multiplicador 0: con base 0 se copia; con una base que está en el total, bloquea', async () => {
+  it('multiplicador 0 con todo en 0: no cambia', async () => {
     const { ops, p } = await conCliente(0, lado(0, 0));
-    expect(base1(ops)).toBe(0);
-    expect(p.conteos['base_cliente_convertidas']).toBe(0);
-    expect(await bloqueos(enO1({ multiplicadorCliente: 0, ...valores(lado(500, 500), lado(900, 900)) })))
-      .toBe('lado cliente: el multiplicador es 0 y el total incluye la tarifa base, que no se puede dividir: 1 operación(es) (o1).');
+    expect([base1(ops), ops['o1'].multiplicadorCliente]).toEqual([0, 0]);
+    expect(p.avisos).toEqual([]);
   });
 
   it('redondea a centavos sólo si vuelve a dar la vieja; si no, guarda el cociente', () => {
-    expect(convertirBase(100, 0.7, 'soloSinMultiplicar')).toBe(142.86);
+    expect(sinMultiplicar(100, 0.7)).toBe(142.86);
     // 66,67 × 1,5 = 100,005: medio centavo justo.
-    expect(convertirBase(100, 1.5, 'soloSinMultiplicar')).toBe(100 / 1.5);
-    expect(convertirBase(100, 1.9, 'soloSinMultiplicar')).toBe(52.63);
-    expect(convertirBase(100.01, 1.9, 'soloSinMultiplicar')).toBe(100.01 / 1.9);
+    expect(sinMultiplicar(100, 1.5)).toBe(100 / 1.5);
+    expect(sinMultiplicar(100, 1.9)).toBe(52.63);
+    expect(sinMultiplicar(100.01, 1.9)).toBe(100.01 / 1.9);
   });
 
   it('una con el cociente inexacto conserva su total', async () => {
@@ -464,33 +492,22 @@ describe('H5 — la tarifa base se guarda sin multiplicar (RD28)', () => {
   it('cada lado con su multiplicador y su forma; lo demás queda idéntico, y va al informe', async () => {
     const { ops, p, informe } = await correr(b => {
       Object.assign(b[OP]['o1'], { multiplicadorCliente: 1.5, multiplicadorChofer: 0.5 }, valores(lado(1500, 1550, 50), lado(400, 420, 20)));
-      Object.assign(b[OP]['o3'], { multiplicadorCliente: 2, multiplicadorChofer: 1.5 }, valores(lado(1000, 2000), lado(900, 900)));
+      Object.assign(b[OP]['o3'], { multiplicadorCliente: 2, multiplicadorChofer: 1.5 }, valores(lado(1000, 2000), lado(1275, 1275)));
     });
     expect(ops['o1'].valoresNuevos).toEqual({
       cliente: { tarifaBase: 1000, kmAdicional: 50, acompValor: 0, adExtraValor: 0, aCobrar: 1550 },
       chofer: { tarifaBase: 800, kmAdicional: 20, acompValor: 0, adExtraValor: 0, aPagar: 420 },
     });
-    expect([ops['o3'].valoresNuevos?.cliente.tarifaBase, ops['o3'].valoresNuevos?.chofer.tarifaBase]).toEqual([1000, 600]);
+    expect([ops['o3'].valoresNuevos?.cliente.tarifaBase, ops['o3'].valoresNuevos?.chofer.tarifaBase]).toEqual([1000, 850]);
     const c = p.conteos;
     expect([c['base_cliente_convertidas'], c['base_cliente_convertidas_vivas']]).toEqual([1, 0]);
     expect([c['base_chofer_convertidas'], c['base_chofer_convertidas_vivas']]).toEqual([2, 1]);
     expect([c['total_chofer_soloSinMultiplicar'], c['total_chofer_soloSinMultiplicar_vivas']]).toEqual([2, 1]);
     expect(informe.basesConvertidas.map(x => [x.id, x.lado, x.viva, x.baseVieja, x.multiplicador, x.baseNueva])).toEqual([
-      ['o3', 'chofer', true, 900, 1.5, 600], ['o1', 'cliente', false, 1500, 1.5, 1000], ['o1', 'chofer', false, 400, 0.5, 800],
+      ['o3', 'chofer', true, 1275, 1.5, 850], ['o1', 'cliente', false, 1500, 1.5, 1000], ['o1', 'chofer', false, 400, 0.5, 800],
     ]);
-    expect(informe.valoresQueNoCierran).toEqual([]);
+    expect(informe.corregidas).toEqual([]);
     expect(p.avisos).toEqual([jasmine.stringContaining('Lado cliente: 1 (0 vivas) traían'), jasmine.stringContaining('Lado chofer: 2 (1 vivas) traían')]);
-  });
-
-  it('la que no cierra con ninguna cuenta se copia, avisa y va aparte en el informe', async () => {
-    const { ops, p, informe } = await correr(b => {
-      Object.assign(b[OP]['o3'], { multiplicadorCliente: 1.5 }, valores(lado(1000, 7), lado(900, 900)));
-    });
-    expect(ops['o3'].valoresNuevos?.cliente).toEqual({ tarifaBase: 1000, kmAdicional: 0, acompValor: 0, adExtraValor: 0, aCobrar: 7 });
-    expect([p.conteos['total_cliente_ninguna'], p.conteos['total_cliente_ninguna_vivas']]).toEqual([1, 1]);
-    expect(p.avisos).toEqual([jasmine.stringContaining('Lado cliente: 1 (1 vivas) no cierran')]);
-    expect(informe.valoresQueNoCierran.map(x => [x.id, x.lado, x.viva, x.multiplicador, x.valores.tarifaBase])).toEqual([['o3', 'cliente', true, 1.5, 1000]]);
-    expect(informe.basesConvertidas).toEqual([]);
   });
 
   it('una eventual: la base queda en el valor eventual, que ya venía sin multiplicar', async () => {
@@ -505,33 +522,257 @@ describe('H5 — la tarifa base se guarda sin multiplicar (RD28)', () => {
   it('bloquea si con la base convertida no da el total viejo', async () => {
     // Traía un centavo de diferencia, y el redondeo de la base suma otro poco.
     expect(await bloqueos(enO1({ multiplicadorCliente: 0.7, ...valores(lado(100, 99.99), lado(900, 900)) })))
-      .toBe('lado cliente: con la tarifa base convertida no da su total viejo: 1 operación(es) (o1).');
+      .toBe('lado cliente: las partes nuevas no dan su total viejo: 1 operación(es) (o1).');
   });
 
   it('ida y vuelta: los lectores del modelo nuevo dan los totales viejos', async () => {
-    const viejas = await base();
-    const cambiar = (b: Base) => {
+    const { informe } = await idaYVuelta(b => {
       Object.assign(b[OP]['o1'], { multiplicadorCliente: 1.5, multiplicadorChofer: 0.7 }, valores(lado(100, 150, 50), lado(100, 120, 20)));
       Object.assign(b[OP]['o3'], { multiplicadorCliente: 0, multiplicadorChofer: 1.5 }, valores(lado(0, 0), lado(1500, 1500)));
       Object.assign(b[OP]['o5'], { multiplicadorCliente: 2, multiplicadorChofer: 2 }, valores(lado(1800, 1800), lado(1400, 1400)));
       Object.assign(b[OP]['o6'], { multiplicadorCliente: 1.5, multiplicadorChofer: 0.5 }, valores(lado(7500, 7600, 100), lado(2000, 2000)));
       Object.assign(b[OP]['o7'], { multiplicadorCliente: 1.5, multiplicadorChofer: 1.5 }, valores(lado(300, 450), lado(200, 300)));
+    });
+    expect(informe.corregidas).toEqual([]);
+  });
+});
+
+describe('H5 — manda el importe que figura (RD29)', () => {
+  /** o1 con estos importes; multiplicador 1 salvo que se diga otro. */
+  const o1 = async (cliente: Doc, chofer: Doc = lado(900, 900), extra: Doc = {}) => {
+    const r = await idaYVuelta(enO1({ ...valores(cliente, chofer), ...extra }));
+    const op = r.ops['o1'];
+    const deCliente = r.informe.corregidas.filter(x => x.id === 'o1' && x.lado === 'cliente');
+    return { ...r, op, cliente: op.valoresNuevos?.cliente, chofer: op.valoresNuevos?.chofer, reglas: deCliente.flatMap(x => x.reglas) };
+  };
+  const EN_CERO = { tarifaBase: 0, kmAdicional: 0, acompValor: 0, adExtraValor: 0 };
+
+  it('1) total 0 con partes: 87.000 + 14.000 de km', async () => {
+    const { op, cliente, reglas, p } = await o1(lado(87000, 0, 14000));
+    expect(cliente).toEqual({ ...EN_CERO, aCobrar: 0 });
+    expect([op.multiplicadorCliente, reglas]).toEqual([0, ['totalCero']]);
+    expect([p.conteos['rd29_cliente_totalCero'], p.conteos['rd29_cliente_totalCero_vivas']]).toEqual([1, 0]);
+    expect(p.avisos).toEqual([jasmine.stringContaining('Lado cliente: 1 (0 vivas) tenían el total en 0')]);
+  });
+
+  it('1) total 0 con 90.000 × 0,5; y con multiplicador 0 y km sueltos', async () => {
+    const medio = await o1(lado(90000, 0), undefined, { multiplicadorCliente: 0.5 });
+    expect([medio.op.multiplicadorCliente, medio.cliente, medio.reglas]).toEqual([0, { ...EN_CERO, aCobrar: 0 }, ['totalCero']]);
+    const cero = await o1(lado(90000, 0, 14000), undefined, { multiplicadorCliente: 0 });
+    expect([cero.op.multiplicadorCliente, cero.cliente, cero.reglas]).toEqual([0, { ...EN_CERO, aCobrar: 0 }, ['totalCero']]);
+  });
+
+  it('1) total 0 con las partes en 0: lo decide el precio de su tarifa', async () => {
+    const conPrecio = await o1(lado(0, 0));
+    expect([conPrecio.op.multiplicadorCliente, conPrecio.reglas]).toEqual([0, ['totalCero']]);
+    // La General de su fecha, con la categoría en 0: el viaje valía 0.
+    const { ops, informe } = await correr(b => {
+      Object.assign(b[OP]['o1'], valores(lado(0, 0), lado(900, 900)));
+      const categorias = (b['tarifas'][general('2025-06-01')]['secciones'] as Doc[])[0]['categorias'] as Doc[];
+      Object.assign(categorias.find(c => c['orden'] === 1) ?? {}, { aCobrar: 0 });
+    });
+    expect(ops['o1'].multiplicadorCliente).toBe(1);
+    expect(informe.corregidas).toEqual([]);
+  });
+
+  it('1) el precio es el de la columna del lado: chofer, proveedor, especial y eventual', async () => {
+    const enCero = (id: string, l: 'Cliente' | 'Chofer', tocar: (b: Base) => void) => correr(b => {
+      const v = valoresDe(b, id, l.toLowerCase());
+      Object.assign(v, lado(0, 0));
+      delete v[l === 'Cliente' ? 'aPagar' : 'aCobrar'];
+      tocar(b);
+    }).then(({ ops }) => ops[id][`multiplicador${l}`]);
+    const precio = (coleccion: string, id: string, campo: string) => (b: Base) => {
+      (((b[coleccion][id]['secciones'] as Doc[])[0]['categorias'] as Doc[]).find(c => c['orden'] === 1) as Doc)[campo] = 0;
     };
-    cambiar(viejas);
-    const { ops } = await correr(cambiar);
-    const [cliente, chofer, resumen] = [new ValoresOpClienteService(), new ValoresOpChoferService(), new ResumenOpFactoryService()];
-    expect(Object.keys(ops).length).toBe(8);
-    for (const [id, op] of Object.entries(ops)) {
-      const aCobrar = valoresDe(viejas, id, 'cliente')['aCobrar'] as number;
-      const aPagar = valoresDe(viejas, id, 'chofer')['aPagar'] as number;
-      expect(cliente.calcularValoresCliente(op).total).withContext(`${id} cliente`).toBeCloseTo(aCobrar, 2);
-      expect(chofer.calcularValoresChofer(op).total).withContext(`${id} chofer`).toBeCloseTo(aPagar, 2);
-      const aporte = resumen.aporteDeOperacion(op);
-      for (const [l, total] of [[aporte.cliente, aCobrar], [aporte.chofer, aPagar]] as const) {
-        expect(l.total).withContext(id).toBe(total);
-        expect(l.tarifaBase + l.kmAdicional + l.acompValor + l.adExtraValor).withContext(id).toBeCloseTo(total, 2);
-      }
+    const nada = () => {};
+    const vigente = general('2025-06-01');
+    expect(await enCero('o1', 'Chofer', nada)).toBe(0);
+    expect(await enCero('o1', 'Chofer', precio('tarifas', vigente, 'aPagar'))).toBe(1);
+    expect(await enCero('o1', 'Chofer', precio('tarifas', vigente, 'aPagarProveedor'))).toBe(0);
+    const deProveedor = (b: Base) => { b[OP]['o1'] = { ...b[OP]['o1'], chofer: b[OP]['o6']['chofer'], patenteChofer: 'BBB222' }; };
+    expect(await enCero('o1', 'Chofer', b => { deProveedor(b); precio('tarifas', vigente, 'aPagarProveedor')(b); })).toBe(1);
+    expect(await enCero('o1', 'Chofer', b => { deProveedor(b); precio('tarifas', vigente, 'aPagar')(b); })).toBe(0);
+    const especial = `mig_tarifa_EspCliente_${ESP_CLIENTE}`;
+    expect(await enCero('o4', 'Cliente', nada)).toBe(0);
+    expect(await enCero('o4', 'Cliente', precio('tarifasEspeciales', especial, 'valor'))).toBe(1);
+    expect(await enCero('o6', 'Cliente', nada)).toBe(0);
+    expect(await enCero('o6', 'Cliente', b => { ((b[OP]['o6']['tarifaEventual'] as Doc)['cliente'] as Doc)['valor'] = 0; })).toBe(1);
+  });
+
+  it('con multiplicador 0 se conserva el adicional que se había cargado, como hace la app', async () => {
+    const { op, cliente } = await o1(lado(0, 0, 0, 500));
+    expect([op.multiplicadorCliente, cliente?.adExtraValor]).toEqual([0, 0]);
+    expect(op.adExtra).toEqual({ concepto: 'peaje', valorCliente: 500, valorChofer: 0 });
+  });
+
+  it('1 y 2) la especial de los dos lados', async () => {
+    const { ops, informe } = await idaYVuelta(b => Object.assign(b[OP]['o4'], {
+      estado: estadoViejo('facCliente'), multiplicadorCliente: 0, multiplicadorChofer: 0.5, ...valores(lado(340000, 340000), lado(0, 0)),
+    }));
+    expect([ops['o4'].multiplicadorCliente, ops['o4'].multiplicadorChofer]).toEqual([1, 0]);
+    expect(ops['o4'].valoresNuevos?.cliente).toEqual({ ...EN_CERO, tarifaBase: 340000, aCobrar: 340000 });
+    expect('tarifaBaseManualCliente' in ops['o4']).toBeFalse();
+    expect(informe.corregidas).toEqual([
+      {
+        id: 'o4', numeroOperacion: 4, fecha: '2025-06-10', lado: 'cliente', viva: true, reglas: ['multiplicadorCero'], total: 340000,
+        antes: { multiplicador: 0, ...EN_CERO, tarifaBase: 340000 },
+        despues: { multiplicador: 1, ...EN_CERO, tarifaBase: 340000, tarifaBaseManual: null },
+      },
+      {
+        id: 'o4', numeroOperacion: 4, fecha: '2025-06-10', lado: 'chofer', viva: true, reglas: ['totalCero'], total: 0,
+        antes: { multiplicador: 0.5, ...EN_CERO }, despues: { multiplicador: 0, ...EN_CERO, tarifaBaseManual: null },
+      },
+    ]);
+  });
+
+  it('2) multiplicador 0 y con 1 tampoco cierra: sigue por la base manual', async () => {
+    const { op, cliente, reglas, p } = await o1(lado(500, 1000, 100), undefined, { multiplicadorCliente: 0 });
+    expect([op.multiplicadorCliente, cliente?.tarifaBase, op.tarifaBaseManualCliente]).toEqual([1, 900, 900]);
+    expect(reglas).toEqual(['multiplicadorCero', 'baseManual']);
+    expect([p.conteos['rd29_cliente_multiplicadorCero'], p.conteos['rd29_cliente_baseManual']]).toEqual([1, 1]);
+    // Cerraba sólo porque el multiplicador anulaba la base, con el total en los km.
+    const enKm = await o1(lado(0, 100, 100), undefined, { multiplicadorCliente: 0 });
+    expect([enKm.op.multiplicadorCliente, enKm.reglas]).toEqual([1, ['multiplicadorCero']]);
+  });
+
+  describe('3) Personalizada por km', () => {
+    const conPrecio = (aCobrar: number, aPagar: number) => (b: Base) => {
+      const secciones = Object.entries(b['tarifas']).filter(([id]) => id.includes('PersCliente')).flatMap(([, t]) => t['secciones'] as Doc[]);
+      for (const c of secciones.flatMap(x => x['categorias'] as Doc[])) if (c['orden'] === 2) Object.assign(c, { aCobrar, aPagar });
+    };
+    const todoEnElTotal = (b: Base) => Object.assign(b[OP]['o5'], valores(lado(0, 152000, 0, 2000), lado(0, 98000)));
+
+    it('con precio 0, los dos lados: el importe va a los km', async () => {
+      const { ops, p } = await idaYVuelta(b => { conPrecio(0, 0)(b); todoEnElTotal(b); });
+      expect(ops['o5'].valoresNuevos).toEqual({
+        cliente: { ...EN_CERO, kmAdicional: 150000, adExtraValor: 2000, aCobrar: 152000 },
+        chofer: { ...EN_CERO, kmAdicional: 98000, aPagar: 98000 },
+      });
+      expect('tarifaBaseManualCliente' in ops['o5'] || 'tarifaBaseManualChofer' in ops['o5']).toBeFalse();
+      expect([p.conteos['rd29_cliente_kmPersonalizada'], p.conteos['rd29_chofer_kmPersonalizada_vivas']]).toEqual([1, 1]);
+    });
+
+    it('con un precio distinto de 0 va por la base manual', async () => {
+      const { ops } = await idaYVuelta(todoEnElTotal);
+      expect(ops['o5'].valoresNuevos?.cliente).toEqual({ ...EN_CERO, tarifaBase: 150000, adExtraValor: 2000, aCobrar: 152000 });
+      expect([ops['o5'].tarifaBaseManualCliente, ops['o5'].tarifaBaseManualChofer]).toEqual([150000, 98000]);
+    });
+
+    it('si los km dieran negativos, bloquea', async () => {
+      expect(await bloqueos(b => { conPrecio(0, 0)(b); Object.assign(b[OP]['o5'], valores(lado(0, 100, 0, 500), lado(0, 98000))); }))
+        .toContain('lado cliente: los adicionales superan el total: los km darían negativos: 1 operación(es) (o5).');
+    });
+  });
+
+  it('4) base manual: los casos de la copia', async () => {
+    const caso = async (multiplicadorCliente: number, cliente: Doc) => {
+      const r = await o1(cliente, undefined, { multiplicadorCliente });
+      expect(r.reglas).toEqual(['baseManual']);
+      expect(r.op.multiplicadorCliente).toBe(multiplicadorCliente);
+      expect(r.op.tarifaBaseManualCliente).toBe(r.cliente?.tarifaBase);
+      expect('tarifaBaseManualChofer' in r.op).toBeFalse();
+      return r.cliente;
+    };
+    expect(await caso(0.5, lado(0, 33000))).toEqual({ ...EN_CERO, tarifaBase: 66000, aCobrar: 33000 });
+    expect(await caso(1, lado(66000, 48500, 14000))).toEqual({ ...EN_CERO, tarifaBase: 34500, kmAdicional: 14000, aCobrar: 48500 });
+    expect(await caso(1, lado(2142, 2142000))).toEqual({ ...EN_CERO, tarifaBase: 2142000, aCobrar: 2142000 });
+    expect(await caso(1, lado(310000, 310000, 0, 50000))).toEqual({ ...EN_CERO, tarifaBase: 260000, adExtraValor: 50000, aCobrar: 310000 });
+  });
+
+  it('4) una base que daría negativa bloquea', async () => {
+    expect(await bloqueos(enO1(valores(lado(66000, 10000, 14000), lado(900, 900)))))
+      .toBe('lado cliente: los adicionales superan el total: la tarifa base daría negativa: 1 operación(es) (o1).');
+  });
+
+  describe('recalcular con el motor real no cambia el total', () => {
+    function motor(b: Base): ValoresTarifaService {
+      const conId = <T>(c: string) => Object.entries(b[c]).map(([id, d]) => ({ ...d, id, idTarifa: id, type: 'added' }) as unknown as ConIdType<T>);
+      const [t, e] = [conId<Tarifa>('tarifas'), conId<TarifaEspecial>('tarifasEspeciales')];
+      return new ValoresTarifaService({
+        getTarifaPorId: (id: string) => t.find(x => x.idTarifa === id),
+        getTarifaEspecialPorId: (id: string) => e.find(x => x.idTarifa === id),
+        getTarifaGeneralVigente: (f: string) => vigentesEnFecha(t.filter(x => x.nivel === 'general'), f)[0],
+      } as unknown as TarifarioService, { getChoferPorId: () => undefined } as unknown as ChoferService);
     }
+    const recalcular = ({ b, op }: { b: Base; op: Operacion }) => motor(b).calcularCierre(structuredClone(op)).op.valoresNuevos;
+
+    it('con tarifa base manual, y con multiplicador 0', async () => {
+      const manual = await o1(lado(2142, 2142000), lado(87000, 0, 14000));
+      expect(recalcular(manual)).toEqual(manual.op.valoresNuevos);
+      const mitad = await o1(lado(0, 33000), lado(0, 0), { multiplicadorCliente: 0.5 });
+      expect(recalcular(mitad)).toEqual(mitad.op.valoresNuevos);
+    });
+
+    it('en una eventual el motor no mira la base manual: se avisa', async () => {
+      const { b, ops, p } = await idaYVuelta(x => Object.assign(x[OP]['o6'], valores(lado(5000, 7000), lado(4000, 4000))));
+      expect(ops['o6'].tarifaBaseManualCliente).toBe(7000);
+      expect(recalcular({ b, op: ops['o6'] })?.cliente.aCobrar).toBe(5000);
+      expect(p.conteos['eventual_cliente_conBaseManual_vivas']).toBe(1);
+      expect(p.avisos.join()).toContain('En una eventual el motor no mira la base manual');
+    });
+  });
+});
+
+describe('H5 — eventuales con el valor como texto', () => {
+  it('lee los que no son ambiguos', () => {
+    const casos: [string, number | null][] = [
+      ['140.000,00', 140000], ['190.000,00', 190000], ['242000', 242000], ['1.500', 1500], ['1.234.567,5', 1234567.5], ['0', 0], ['10,25', 10.25],
+      ['140000.50', null], ['1.50', null], ['', null], [' ', null], ['abc', null], ['$ 100', null], ['1.500.00', null], ['0.500', null],
+      ['1,500', null], ['1,', null], ['-5', null], ['1500.000', null], ['1e5', null],
+    ];
+    for (const [texto, valor] of casos) expect(importeDeTexto(texto)).withContext(`"${texto}"`).toBe(valor);
+  });
+
+  const conTexto = (cliente: unknown, chofer: unknown) => (b: Base) => {
+    b[OP]['o6']['estado'] = estadoViejo('facturada');
+    b[OP]['o6']['tarifaEventual'] = { cliente: { concepto: 'flete', valor: cliente }, chofer: { concepto: 'viaje', valor: chofer } };
+    Object.assign(b[OP]['o6'], valores(lado(190000, 190000), lado(140000, 140000)));
+  };
+
+  it('convierte, avisa y conserva el valor aunque no sea lo liquidado', async () => {
+    const { b, ops, p, informe } = await idaYVuelta(conTexto('242000', '140.000,00'));
+    expect(ops['o6'].datosTarifaEventual).toEqual({ cliente: { concepto: 'flete', valor: 242000 }, chofer: { concepto: 'viaje', valor: 140000 } });
+    expect(ops['o6'].valoresNuevos?.cliente.tarifaBase).toBe(190000);
+    expect(b['registrosOpEventuales']['mig_eventual_o6']['cliente']).toEqual({ concepto: 'flete', valor: 242000 });
+    expect([p.conteos['eventual_cliente_textoConvertido'], p.conteos['eventual_chofer_textoConvertido']]).toEqual([1, 1]);
+    expect(informe.textosConvertidos.map(x => [x.id, x.lado, x.texto, x.valor])).toEqual([
+      ['o6', 'chofer', '140.000,00', 140000], ['o6', 'cliente', '242000', 242000],
+    ]);
+    expect(p.avisos.join()).toContain('tarifaEventual.cliente.valor venía como texto y se convirtió a número: 1 operación(es) (o6)');
+  });
+
+  it('un texto ambiguo bloquea, y en valores cualquier texto', async () => {
+    expect(await bloqueos(conTexto('140000.50', 1))).toContain('tarifaEventual.cliente.valor es un texto que no se puede leer sin ambigüedad');
+    expect(await bloqueos(conTexto(1, ''))).toContain('tarifaEventual.chofer.valor es un texto que no se puede leer sin ambigüedad');
+    expect(await bloqueos(b => { valoresDe(b, 'o1', 'cliente')['aCobrar'] = '1175'; })).toContain('valores.cliente.aCobrar no es un número finito');
+  });
+});
+
+describe('H5 — vivas con un importe distinto al de su tarifa', () => {
+  it('las cuenta y no las cambia: sólo los lados libres, sin base manual y con multiplicador', async () => {
+    const { ops, p, informe } = await correr(b => {
+      // o3 (facCliente): el cliente está liquidado; el chofer, a 850, sube 50 × 2.
+      Object.assign(b[OP]['o3'], { multiplicadorChofer: 2 }, valores(lado(1, 1), lado(800, 1600)));
+      // o4 (facChofer): el cliente, a 1050, baja 200.
+      Object.assign(b[OP]['o4'], valores(lado(1250, 1250), lado(1, 1)));
+      // o5 (proformaCh): el cliente está bien; el chofer está en proforma.
+      Object.assign(b[OP]['o5'], valores(lado(900, 900), lado(1, 1)));
+      // o6, eventual a 5.000 y 4.000: el cliente sube 1.000; el chofer tiene la base a mano.
+      Object.assign(b[OP]['o6'], valores(lado(4000, 4000), lado(4000, 9000)));
+      // o7, abierta: con multiplicador 0 no se recalcula nada.
+      Object.assign(b[OP]['o7'], { multiplicadorCliente: 0, multiplicadorChofer: 1 }, valores(lado(0, 0), lado(200, 200)));
+    });
+    expect(ops['o4'].valoresNuevos?.cliente.tarifaBase).toBe(1250);
+    expect(informe.vivasConOtroImporte.map(x => [x.id, x.lado, x.eventual, x.tarifaBase, x.precio, x.diferencia])).toEqual([
+      ['o3', 'chofer', false, 800, 850, 100], ['o4', 'cliente', false, 1250, 1050, -200], ['o6', 'cliente', true, 4000, 5000, 1000],
+    ]);
+    const de = (l: string) => ['noEventual', 'eventual', 'sube', 'baja'].map(x => p.conteos[`otroImporte_${l}_${x}`]);
+    expect([de('cliente'), de('chofer')]).toEqual([[1, 1, 1000, 200], [1, 0, 100, 0]]);
+    const avisos = p.avisos.join('\n');
+    expect(avisos).toContain('Lado cliente: 2 sin liquidar ni en proforma');
+    expect(avisos).toContain('1000 a favor de la empresa y 200 en contra');
+    expect(avisos).toContain('0 a favor de la empresa y 100 en contra');
   });
 });
 
@@ -621,7 +862,7 @@ describe('H5 — verificación', () => {
     expect(texto).toContain('operaciones/o2: su aCobrar era 1175.5 y quedó 1165.5.');
   });
 
-  it('una tarifa base que no da su total, salvo en las que ya no cerraban', async () => {
+  it('una tarifa base que no da su total', async () => {
     const texto = await conCambio(b => { ((b[OP]['o1']['valoresNuevos'] as Doc)['chofer'] as Doc)['tarifaBase'] = 450; });
     expect(texto).toContain('operaciones/o1: del lado chofer, tarifa base × multiplicador más los adicionales no da su total.');
     expect(texto).not.toContain('su aPagar');

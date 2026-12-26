@@ -9,9 +9,8 @@ import { Operacion } from 'src/app/interfaces/operacion';
 import { RefTarifaAplicada } from 'src/app/interfaces/ref-tarifa-aplicada';
 import { fechaNegocioDe } from 'src/app/shared/utils/fecha.util';
 import { igualesPorContenido } from 'src/app/shared/utils/igualdad.util';
-import {
-  ArmadoOperaciones, cierraEnElModeloNuevo, ControlDeLado, FuentesOperaciones, ID_NUMERADOR, problemasDePlata, sumasNuevas, totalDe,
-} from './h5-operaciones.util';
+import { ArmadoOperaciones, ControlDeLado, FuentesOperaciones, ID_NUMERADOR, problemasDePlata, sumasNuevas } from './h5-operaciones.util';
+import { cierraEnElModeloNuevo, totalDe } from './h5-valores.util';
 import { idItemTablero, idRegistroEventual } from './ids-derivados.util';
 import { DocLegado } from './mapeo-ids.util';
 import { esMapa, Mapa } from './valores-legados.util';
@@ -90,7 +89,7 @@ function revisarNumeracion(operaciones: readonly Leida[], numeradores: readonly 
 /** Cada operación por separado: dos errores que se compensan pasan el control por suma. */
 function revisarPlata(operaciones: readonly Leida[], controles: readonly ControlDeLado[], problemas: string[]): void {
   const porId = new Map(operaciones.map(({ id, op }) => [id, op]));
-  for (const { id, lado, totalViejo, cierra } of controles) {
+  for (const { id, lado, totalViejo } of controles) {
     const op = porId.get(id);
     if (!op) continue;
     if (!op.valoresNuevos?.[lado]) {
@@ -102,7 +101,7 @@ function revisarPlata(operaciones: readonly Leida[], controles: readonly Control
       problemas.push(`operaciones/${id}: su ${lado === 'cliente' ? 'aCobrar' : 'aPagar'} era ${String(totalViejo)} y quedó ${String(total)}.`);
     }
     const multiplicador = lado === 'cliente' ? op.multiplicadorCliente : op.multiplicadorChofer;
-    if (cierra && !cierraEnElModeloNuevo(op.valoresNuevos, lado, multiplicador)) {
+    if (!cierraEnElModeloNuevo(op.valoresNuevos, lado, multiplicador)) {
       problemas.push(`operaciones/${id}: del lado ${lado}, tarifa base × multiplicador más los adicionales no da su total.`);
     }
   }

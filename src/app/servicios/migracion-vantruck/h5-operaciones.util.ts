@@ -3,9 +3,9 @@
  * Cada operación vieja pasa al modelo nuevo sobre su mismo documento. De las migradas salen los
  * tableros, los registros de eventuales y el numerador OPER (`h5-tableros.util`).
  *
- * Los valores se TRASLADAN: acá no interviene ninguna tarifa ni ningún motor. Se copian todos menos
- * la tarifa base, que la app vieja guardaba multiplicada en las cerradas y el modelo nuevo guarda sin
- * multiplicar: es el mismo dato en la otra convención (RD28, `convertirBase`).
+ * Los importes se TRASLADAN: ningún motor los calcula, y `aCobrar` y `aPagar` no se tocan nunca. Las
+ * partes que los explican (la tarifa base, los adicionales y el multiplicador) pasan a la convención
+ * del modelo nuevo (RD28) y se corrigen si no daban el total (RD29): `h5-valores.util`.
  *
  * Lo que no se puede resolver es un bloqueo, agrupado por motivo con su cantidad y algunos ids; nunca
  * un valor por defecto en silencio. */
@@ -20,6 +20,9 @@ import { PREFIJO_ITEM_TABLERO, PREFIJO_REGISTRO_EVENTUAL, textoIdLegado } from '
 import { DocLegado, TipoMapeo } from './mapeo-ids.util';
 import { MapeoIds } from './mapeo-ids-persistencia.util';
 import { catOrdenDeOperacion, MapeoTarifas, nivelDelLado, vehiculoDeOperacion } from './mapeo-tarifas.util';
+import {
+  corregirLado, enCentavos, importeDeTexto, Lado, LadoNuevo, LADOS, LadoViejo, Partes, Regla, REGLAS, TOLERANCIA, totalDe,
+} from './h5-valores.util';
 import { operacionesMigradas } from './operaciones-migradas.util';
 import { esMapa, LectorLegado, Mapa, valorLegible } from './valores-legados.util';
 
@@ -48,10 +51,6 @@ export interface SumasPlata {
   aPagar: number;
 }
 
-type Lado = 'cliente' | 'chofer';
-const LADOS: readonly Lado[] = ['cliente', 'chofer'];
-export type FormaTotal = 'conMultiplicador' | 'soloSinMultiplicar' | 'ninguna';
-
 /** Lo que identifica a una operación en el informe. */
 interface FichaOp {
   id: string;
@@ -64,20 +63,30 @@ export interface InformeOperaciones {
   vehiculosPorRevisar: (FichaOp & Omit<VehiculoEncontrado, 'id'> & { idVehiculo: string; patente: string; chofer: string })[];
   /** Los lados cuya tarifa base se dividió por el multiplicador (RD28). */
   basesConvertidas: (FichaOp & { lado: Lado; viva: boolean; multiplicador: number; baseVieja: number; baseNueva: number })[];
-  /** Los que no cierran con ninguna de las dos cuentas: se copiaron igual. */
-  valoresQueNoCierran: (FichaOp & { lado: Lado; viva: boolean; multiplicador: number; valores: Valores[Lado] })[];
+  /** Los lados cuyas partes o multiplicador se corrigieron para que den el total (RD29). */
+  corregidas: (FichaOp & {
+    lado: Lado; viva: boolean; reglas: Regla[]; total: number;
+    antes: Partes & { multiplicador: number };
+    despues: Partes & { multiplicador: number; tarifaBaseManual: number | null };
+  })[];
+  /** Los valores de eventual que venían escritos como texto. */
+  textosConvertidos: (FichaOp & TextoConvertido)[];
+  /** Lados libres cuya tarifa base no es el precio de su tarifa. `diferencia`: cuánto cambiaría su
+   *  importe si se recalcula. No se tocan. */
+  vivasConOtroImporte: (FichaOp & {
+    lado: Lado; eventual: boolean; multiplicador: number; tarifaBase: number; precio: number; diferencia: number;
+  })[];
   personalizadasConLaRegistrada: (FichaOp & { idTarifa: string })[];
   abiertas: (FichaOp & { idOperacionViejo: string })[];
   proformas: (FichaOp & { estadoViejo: string })[];
   vivasPorCategoria: Record<string, FichaOp[]>;
 }
 
-/** El total viejo de un lado, y si el nuevo tiene que cerrar con la cuenta del modelo nuevo. */
+/** El total viejo de un lado. */
 export interface ControlDeLado {
   id: string;
   lado: Lado;
   totalViejo: unknown;
-  cierra: boolean;
 }
 
 export interface ArmadoOperaciones {
@@ -203,10 +212,6 @@ export function combinacionDeEstado(v: unknown): string {
 
 // ── Plata ───────────────────────────────────────────────────────────────────────────
 
-function enCentavos(n: number): number {
-  return Math.round(n * 100) / 100;
-}
-
 /** Suma en orden de id: el antes, el después y lo releído dan el mismo redondeo. */
 function sumar(docs: readonly { id: string; data: object }[], campo: string): SumasPlata {
   const sumas = { aCobrar: 0, aPagar: 0 };
@@ -227,36 +232,6 @@ export function problemasDePlata(antes: SumasPlata, despues: SumasPlata): string
   return (['aCobrar', 'aPagar'] as const)
     .filter(k => antes[k] !== despues[k])
     .map(k => `Control de plata: la suma de ${k} era ${antes[k]} y quedó ${despues[k]}.`);
-}
-
-const TOLERANCIA_TOTAL = 0.01 + 1e-9;
-
-/** Con qué cuenta cierra el total. El modelo nuevo guarda la tarifa base sin multiplicar; el viejo la
- *  guardaba ya multiplicada al cerrar, y sin multiplicar en una abierta o editada. */
-export function formaDelTotal(base: number, multiplicador: number, resto: number, total: number): FormaTotal {
-  if (Math.abs(base * multiplicador + resto - total) <= TOLERANCIA_TOTAL) return 'conMultiplicador';
-  return Math.abs(base + resto - total) <= TOLERANCIA_TOTAL ? 'soloSinMultiplicar' : 'ninguna';
-}
-
-/** Medio centavo justo no entra: ahí el redondeo ya no reproduce la base vieja. */
-const MEDIO_CENTAVO = 0.005 - 1e-9;
-
-/** La base vieja en la convención del modelo nuevo, sin multiplicar (RD28). null: no se puede,
- *  porque el multiplicador es 0. */
-export function convertirBase(base: number, multiplicador: number, forma: FormaTotal): number | null {
-  if (forma !== 'soloSinMultiplicar') return base;
-  if (multiplicador === 0) return null;
-  const cociente = base / multiplicador;
-  const redondeada = enCentavos(cociente);
-  return Math.abs(redondeada * multiplicador - base) < MEDIO_CENTAVO ? redondeada : cociente;
-}
-
-const restoDe = (v: Valores[Lado]): number => v.kmAdicional + v.acompValor + (v.adExtraValor ?? 0);
-export const totalDe = (v: Valores, lado: Lado): number => (lado === 'cliente' ? v.cliente.aCobrar : v.chofer.aPagar);
-
-/** Si el lado cierra con la cuenta de los lectores del modelo nuevo. */
-export function cierraEnElModeloNuevo(v: Valores, lado: Lado, multiplicador: number): boolean {
-  return formaDelTotal(v[lado].tarifaBase, multiplicador, restoDe(v[lado]), totalDe(v, lado)) === 'conMultiplicador';
 }
 
 // ── Lectura de una operación ────────────────────────────────────────────────────────
@@ -337,8 +312,8 @@ function revisarCampos(id: string, data: Mapa, avisos: Agrupador): void {
 
 // ── Armado ──────────────────────────────────────────────────────────────────────────
 
-function sumarConteo(conteos: Record<string, number>, clave: string): void {
-  conteos[clave] = (conteos[clave] ?? 0) + 1;
+function sumarConteo(conteos: Record<string, number>, clave: string, cuanto = 1): void {
+  conteos[clave] = (conteos[clave] ?? 0) + cuanto;
 }
 
 /** Todo lo que se resuelve contra lo ya migrado. */
@@ -368,8 +343,8 @@ export function armarOperaciones(f: FuentesOperaciones, mapeo: MapeoIds, tarifas
   const avisos = new Agrupador();
   const bloqueos = new Agrupador();
   const informe: InformeOperaciones = {
-    vehiculosPorRevisar: [], basesConvertidas: [], valoresQueNoCierran: [], personalizadasConLaRegistrada: [], abiertas: [], proformas: [],
-    vivasPorCategoria: {},
+    vehiculosPorRevisar: [], basesConvertidas: [], corregidas: [], textosConvertidos: [], vivasConOtroImporte: [], personalizadasConLaRegistrada: [],
+    abiertas: [], proformas: [], vivasPorCategoria: {},
   };
   const conteos = conteosEnCero();
 
@@ -411,6 +386,10 @@ export function armarOperaciones(f: FuentesOperaciones, mapeo: MapeoIds, tarifas
   // Con alguna bloqueada las sumas difieren por eso, y el bloqueo ya está.
   if (operaciones.length === porMigrar.length) bloqueosSueltos.push(...problemasDePlata(sumasAntes, sumasDespues));
 
+  for (const lado of LADOS) {
+    for (const x of ['sube', 'baja']) conteos[`otroImporte_${lado}_${x}`] = enCentavos(conteos[`otroImporte_${lado}_${x}`]);
+  }
+
   const tableros = armarTableros(operaciones);
   const registros = armarRegistros(operaciones);
   Object.assign(conteos, {
@@ -426,7 +405,7 @@ export function armarOperaciones(f: FuentesOperaciones, mapeo: MapeoIds, tarifas
   });
   return {
     operaciones, tableros, registros, descartadas: [...descartadas], sumasAntes, controles: contexto.controles, conteos, informe,
-    avisos: [...avisosDeForma(conteos), ...avisos.lineas()],
+    avisos: [...avisosDeValores(conteos), ...avisos.lineas()],
     bloqueos: [...bloqueosSueltos, ...bloqueos.lineas()],
   };
 }
@@ -441,22 +420,45 @@ function conteosEnCero(): Record<string, number> {
     'personalizadas_conLaRegistradaPorSeccion',
     ...LADOS.flatMap(l => (['conMultiplicador', 'soloSinMultiplicar', 'ninguna'] as const)
       .flatMap(x => [`total_${l}_${x}`, `total_${l}_${x}_vivas`])),
-    ...LADOS.flatMap(l => [`base_${l}_convertidas`, `base_${l}_convertidas_vivas`]),
+    ...LADOS.flatMap(l => [`base_${l}_convertidas`, ...REGLAS.map(r => `rd29_${l}_${r}`), `eventual_${l}_conBaseManual`]
+      .flatMap(k => [k, `${k}_vivas`])),
+    ...LADOS.map(l => `eventual_${l}_textoConvertido`),
+    ...LADOS.flatMap(l => ['eventual', 'noEventual', 'sube', 'baja'].map(x => `otroImporte_${l}_${x}`)),
   ];
   return Object.fromEntries(claves.map(k => [k, 0]));
 }
 
-function avisosDeForma(conteos: Record<string, number>): string[] {
+const TEXTO_DE_REGLA: Readonly<Record<Regla, string>> = {
+  totalCero: 'tenían el total en 0 y un precio o partes que no lo explicaban: quedan con multiplicador 0 y sus partes en 0',
+  multiplicadorCero: 'tenían multiplicador 0 y un total distinto de 0: quedan con multiplicador 1',
+  kmPersonalizada: 'son Personalizadas por km cuyo importe no estaba en los km: se completa kmAdicional',
+  baseManual: 'tenían un total que las partes no explicaban: la tarifa base es lo que falta, marcada como manual',
+};
+
+function avisosDeValores(conteos: Record<string, number>): string[] {
   return LADOS.flatMap(lado => {
-    const de = (clave: string) => `${conteos[clave]} (${conteos[`${clave}_vivas`]} vivas)`;
     const avisos: string[] = [];
+    const de = (clave: string) => `Lado ${lado}: ${conteos[clave]} (${conteos[`${clave}_vivas`]} vivas)`;
     if (conteos[`base_${lado}_convertidas`] > 0) {
-      avisos.push(`Lado ${lado}: ${de(`base_${lado}_convertidas`)} traían la tarifa base ya multiplicada. Se guarda dividida por el ` +
-        'multiplicador; el total no cambia. El informe las lista en basesConvertidas.');
+      avisos.push(`${de(`base_${lado}_convertidas`)} traían la tarifa base ya multiplicada. Se guarda dividida por el multiplicador; el ` +
+        'total no cambia. El informe las lista en basesConvertidas.');
     }
-    if (conteos[`total_${lado}_ninguna`] > 0) {
-      avisos.push(`Lado ${lado}: ${de(`total_${lado}_ninguna`)} no cierran ni multiplicando la tarifa base ni sin multiplicarla. Se copian ` +
-        'como están, y su InformeOp no va a dar el total de la operación. El informe las lista en valoresQueNoCierran.');
+    for (const regla of REGLAS) {
+      if (conteos[`rd29_${lado}_${regla}`] > 0) {
+        avisos.push(`${de(`rd29_${lado}_${regla}`)} ${TEXTO_DE_REGLA[regla]}. El total no cambia. El informe las lista en corregidas.`);
+      }
+    }
+    if (conteos[`eventual_${lado}_conBaseManual`] > 0) {
+      avisos.push(`${de(`eventual_${lado}_conBaseManual`)} de las de tarifa base manual son eventuales. En una eventual el motor no mira ` +
+        'la base manual: si se recalcula, vuelve al valor de la eventual.');
+    }
+    const [eventuales, noEventuales] = [conteos[`otroImporte_${lado}_eventual`], conteos[`otroImporte_${lado}_noEventual`]];
+    if (eventuales + noEventuales > 0) {
+      const [sube, baja] = [conteos[`otroImporte_${lado}_sube`], conteos[`otroImporte_${lado}_baja`]];
+      const [favor, contra] = lado === 'cliente' ? [sube, baja] : [baja, sube];
+      avisos.push(`Lado ${lado}: ${eventuales + noEventuales} sin liquidar ni en proforma tienen una tarifa base distinta del precio de su ` +
+        `tarifa (${noEventuales} no eventuales y ${eventuales} eventuales). No se cambian. Si se recalculan en la app nueva, su importe ` +
+        `cambia: ${favor} a favor de la empresa y ${contra} en contra. El informe las lista en vivasConOtroImporte.`);
     }
     return avisos;
   });
@@ -516,7 +518,8 @@ function armarOperacion({ id, data, idOperacion, fecha }: PorMigrar, numeroOpera
   const { cantidad, completada } = cantidadDeAcompaniantes(data, acompaniante === true, caso);
 
   const eventual = nivelDelLado(data['tarifaTipo'], null) === 'eventual';
-  const datosTarifaEventual = eventual ? armarEventual(mapa(data['tarifaEventual']), caso) : null;
+  const armadaEventual = eventual ? armarEventual(mapa(data['tarifaEventual']), caso) : null;
+  const datosTarifaEventual = armadaEventual?.datos ?? null;
   if (!eventual && tieneEventual(data['tarifaEventual'])) {
     c.avisos.agregar('No es eventual y trae tarifaEventual con datos, que no se copian', id);
   }
@@ -525,8 +528,10 @@ function armarOperacion({ id, data, idOperacion, fecha }: PorMigrar, numeroOpera
     ? null
     : armarReferencias(data, { cliente: cliente.id, chofer: chofer.id, proveedor: proveedor?.id ?? null, catOrden: vehiculo.categoria.catOrden }, ficha, caso, c);
 
-  // Con un importe que no se pudo leer, la forma no significa nada.
-  const bases = caso.bloqueada ? null : convertirBases(valores, multiplicadores, caso);
+  // Van después de las referencias: RD29 mira el precio. Con un importe que no se pudo leer, no
+  // significan nada.
+  const precios = caso.bloqueada ? null : preciosDe(datosTarifaEventual, referencias, proveedor !== null, caso, c);
+  const nuevos = precios && corregirLados(valores, multiplicadores, precios, caso);
 
   const doc: DocOperacion = {
     numeroOperacion,
@@ -544,25 +549,36 @@ function armarOperacion({ id, data, idOperacion, fecha }: PorMigrar, numeroOpera
     datosTarifaEventual,
     tarifaAplicadaCliente: referencias?.cliente ?? null,
     tarifaAplicadaChofer: referencias?.chofer ?? null,
-    valoresNuevos: bases?.nuevos ?? valores,
-    multiplicadorCliente: multiplicadores.cliente,
-    multiplicadorChofer: multiplicadores.chofer,
+    valoresNuevos: {
+      cliente: { ...valores.cliente, ...nuevos?.cliente.partes },
+      chofer: { ...valores.chofer, ...nuevos?.chofer.partes },
+    },
+    multiplicadorCliente: nuevos?.cliente.multiplicador ?? multiplicadores.cliente,
+    multiplicadorChofer: nuevos?.chofer.multiplicador ?? multiplicadores.chofer,
+    // Es lo que se cargó, no el resultado: con multiplicador 0 se conserva, como en la app.
     adExtra: armarAdExtra(concepto, valores.cliente.adExtraValor, valores.chofer.adExtraValor),
     estado: structuredClone(estadoNuevo ?? ESTADOS['abierta']),
     resumenProcesado: estadoNuevo?.ciclo !== 'abierta',
     listaParaCerrar: null,
   };
-  if (caso.bloqueada || !estadoNuevo || !bases) return null;
+  if (caso.bloqueada || !estadoNuevo || !precios || !nuevos) return null;
+  // Sólo donde hay una base puesta a mano (RD29): en los demás el campo no se escribe.
+  if (nuevos.cliente.tarifaBaseManual !== null) doc.tarifaBaseManualCliente = nuevos.cliente.tarifaBaseManual;
+  if (nuevos.chofer.tarifaBaseManual !== null) doc.tarifaBaseManualChofer = nuevos.chofer.tarifaBaseManual;
 
   sumarConteo(c.conteos, `estado: ${combinacion}`);
   sumarConteo(c.conteos, `ciclo_${doc.estado.ciclo}`);
   if (eventual) sumarConteo(c.conteos, 'eventuales');
   if (completada) sumarConteo(c.conteos, 'acompanianteCant_completados');
-  const viva = doc.estado.ciclo !== 'liquidada';
-  if (viva) (c.informe.vivasPorCategoria[combinacion] ??= []).push(ficha);
+  for (const t of armadaEventual?.textos ?? []) {
+    sumarConteo(c.conteos, `eventual_${t.lado}_textoConvertido`);
+    c.avisos.agregar(`tarifaEventual.${t.lado}.valor venía como texto y se convirtió a número`, id);
+    c.informe.textosConvertidos.push({ ...ficha, ...t });
+  }
+  if (doc.estado.ciclo !== 'liquidada') (c.informe.vivasPorCategoria[combinacion] ??= []).push(ficha);
   if (doc.estado.ciclo === 'abierta') c.informe.abiertas.push({ ...ficha, idOperacionViejo: String(idOperacion) });
   if (doc.estado.proforma.cliente || doc.estado.proforma.chofer) c.informe.proformas.push({ ...ficha, estadoViejo: combinacion });
-  registrarValores(data, valores, bases, multiplicadores, viva, ficha, c);
+  registrarValores(data, doc, valores, nuevos, multiplicadores, precios, ficha, c);
   return doc;
 }
 
@@ -616,7 +632,9 @@ function cantidadDeAcompaniantes(data: Mapa, acompaniante: boolean, caso: Caso):
   return { cantidad: caso.numero(data, presentes[0], ''), completada: false };
 }
 
-function armarValores(v: Mapa, caso: Caso): Valores & { cliente: { adExtraValor: number }; chofer: { adExtraValor: number } } {
+type ValoresLeidos = Valores & Record<Lado, Partes>;
+
+function armarValores(v: Mapa, caso: Caso): ValoresLeidos {
   const cliente = mapa(v['cliente']);
   const chofer = mapa(v['chofer']);
   const comunes = (lado: Mapa, ruta: string) => ({
@@ -631,12 +649,24 @@ function armarValores(v: Mapa, caso: Caso): Valores & { cliente: { adExtraValor:
   };
 }
 
-function armarEventual(v: Mapa, caso: Caso): NonNullable<Operacion['datosTarifaEventual']> {
-  const de = (lado: Lado) => ({
-    concepto: caso.texto(mapa(v[lado]), 'concepto', `tarifaEventual.${lado}.`, true),
-    valor: caso.numero(mapa(v[lado]), 'valor', `tarifaEventual.${lado}.`),
-  });
-  return { chofer: de('chofer'), cliente: de('cliente') };
+/** Los que venían escritos como texto. */
+type TextoConvertido = { lado: Lado; texto: string; valor: number };
+
+function armarEventual(v: Mapa, caso: Caso): { datos: NonNullable<Operacion['datosTarifaEventual']>; textos: TextoConvertido[] } {
+  const textos: TextoConvertido[] = [];
+  const valorDe = (lado: Lado): number => {
+    const texto = mapa(v[lado])['valor'];
+    if (typeof texto !== 'string') return caso.numero(mapa(v[lado]), 'valor', `tarifaEventual.${lado}.`);
+    const valor = importeDeTexto(texto);
+    if (valor === null) {
+      caso.bloquear(`tarifaEventual.${lado}.valor es un texto que no se puede leer sin ambigüedad (${valorLegible(texto)})`);
+      return 0;
+    }
+    textos.push({ lado, texto, valor });
+    return valor;
+  };
+  const de = (lado: Lado) => ({ concepto: caso.texto(mapa(v[lado]), 'concepto', `tarifaEventual.${lado}.`, true), valor: valorDe(lado) });
+  return { datos: { chofer: de('chofer'), cliente: de('cliente') }, textos };
 }
 
 function tieneEventual(v: unknown): boolean {
@@ -701,53 +731,88 @@ function armarReferencias(
   return cliente && chofer ? { cliente, chofer } : null;
 }
 
-interface BasesConvertidas {
-  formas: Record<Lado, FormaTotal>;
-  nuevos: Valores;
-}
+type Precios = Record<Lado, Pick<LadoViejo, 'nivel' | 'precio'>>;
 
-/** Decide la forma de cada lado con los valores viejos y convierte su tarifa base (RD28). Lo demás
- *  queda idéntico. */
-function convertirBases(viejos: Valores, multiplicadores: Record<Lado, number>, caso: Caso): BasesConvertidas {
-  const nuevos: Valores = { cliente: { ...viejos.cliente }, chofer: { ...viejos.chofer } };
-  const convertir = (lado: Lado): FormaTotal => {
-    const v = viejos[lado];
-    const multiplicador = multiplicadores[lado];
-    const forma = formaDelTotal(v.tarifaBase, multiplicador, restoDe(v), totalDe(viejos, lado));
-    const base = convertirBase(v.tarifaBase, multiplicador, forma);
-    if (base === null) {
-      caso.bloquear(`lado ${lado}: el multiplicador es 0 y el total incluye la tarifa base, que no se puede dividir`);
-      return forma;
-    }
-    nuevos[lado].tarifaBase = base;
-    if (forma !== 'ninguna' && !cierraEnElModeloNuevo(nuevos, lado, multiplicador)) {
-      caso.bloquear(`lado ${lado}: con la tarifa base convertida no da su total viejo`);
-    }
-    return forma;
+/** El precio de cada lado: el de su referencia ya resuelta, o el valor de la eventual. */
+function preciosDe(
+  eventual: Operacion['datosTarifaEventual'], referencias: Record<Lado, RefTarifaAplicada> | null, deProveedor: boolean, caso: Caso, c: Contexto,
+): Precios | null {
+  if (eventual) {
+    return { cliente: { nivel: 'eventual', precio: eventual.cliente.valor }, chofer: { nivel: 'eventual', precio: eventual.chofer.valor } };
+  }
+  if (!referencias) return null;
+  const de = (lado: Lado) => {
+    const { nivel, idTarifa } = referencias[lado];
+    const precio = c.referencias.precio(referencias[lado], lado, deProveedor);
+    if (precio === null) caso.bloquear(`lado ${lado}: la categoría de su referencia en ${idTarifa} no tiene precio`);
+    return { nivel, precio: precio ?? 0 };
   };
-  return { formas: { cliente: convertir('cliente'), chofer: convertir('chofer') }, nuevos };
+  const precios = { cliente: de('cliente'), chofer: de('chofer') };
+  return caso.bloqueada ? null : precios;
 }
 
-/** Los conteos `total_*` son de los valores viejos; los `base_*`, de lo que se convirtió. */
+type LadosNuevos = Record<Lado, LadoNuevo>;
+
+/** Las partes y el multiplicador de cada lado en el modelo nuevo (RD28, RD29). */
+function corregirLados(
+  viejos: ValoresLeidos, multiplicadores: Record<Lado, number>, precios: Precios, caso: Caso,
+): LadosNuevos {
+  const corregir = (lado: Lado): LadoNuevo => {
+    const { tarifaBase, kmAdicional, acompValor, adExtraValor } = viejos[lado];
+    const nuevo = corregirLado({
+      total: totalDe(viejos, lado), multiplicador: multiplicadores[lado], partes: { tarifaBase, kmAdicional, acompValor, adExtraValor },
+      ...precios[lado],
+    });
+    if (nuevo.problema) caso.bloquear(`lado ${lado}: ${nuevo.problema}`);
+    return nuevo;
+  };
+  return { cliente: corregir('cliente'), chofer: corregir('chofer') };
+}
+
+/** Los conteos `total_*` son de los valores viejos; los demás, de lo que se cambió. */
 function registrarValores(
-  data: Mapa, viejos: Valores, { formas, nuevos }: BasesConvertidas, multiplicadores: Record<Lado, number>, viva: boolean, ficha: FichaOp,
-  c: Contexto,
+  data: Mapa, doc: DocOperacion, viejos: ValoresLeidos, nuevos: LadosNuevos, multiplicadores: Record<Lado, number>, precios: Precios,
+  ficha: FichaOp, c: Contexto,
 ): void {
+  const viva = doc.estado.ciclo !== 'liquidada';
   const contar = (clave: string) => {
     sumarConteo(c.conteos, clave);
     if (viva) sumarConteo(c.conteos, `${clave}_vivas`);
   };
   for (const lado of LADOS) {
-    const forma = formas[lado];
-    const comun = { ...ficha, lado, viva, multiplicador: multiplicadores[lado] };
-    contar(`total_${lado}_${forma}`);
-    if (forma === 'soloSinMultiplicar') {
+    const nuevo = nuevos[lado];
+    const { multiplicador, partes, tarifaBaseManual } = nuevo;
+    const { nivel, precio } = precios[lado];
+    const comun = { ...ficha, lado, viva };
+    contar(`total_${lado}_${nuevo.forma}`);
+    if (nuevo.convertida) {
       contar(`base_${lado}_convertidas`);
-      c.informe.basesConvertidas.push({ ...comun, baseVieja: viejos[lado].tarifaBase, baseNueva: nuevos[lado].tarifaBase });
+      c.informe.basesConvertidas.push({ ...comun, multiplicador, baseVieja: viejos[lado].tarifaBase, baseNueva: partes.tarifaBase });
     }
-    if (forma === 'ninguna') c.informe.valoresQueNoCierran.push({ ...comun, valores: viejos[lado] });
+    for (const regla of nuevo.reglas) contar(`rd29_${lado}_${regla}`);
+    if (nuevo.reglas.length > 0) {
+      const total = totalDe(viejos, lado);
+      const { tarifaBase, kmAdicional, acompValor, adExtraValor } = viejos[lado];
+      c.informe.corregidas.push({
+        ...comun, reglas: nuevo.reglas, total,
+        antes: { multiplicador: multiplicadores[lado], tarifaBase, kmAdicional, acompValor, adExtraValor },
+        despues: { multiplicador, ...partes, tarifaBaseManual },
+      });
+    }
+    if (nivel === 'eventual' && tarifaBaseManual !== null) contar(`eventual_${lado}_conBaseManual`);
+
+    // Sólo se mide: nada de esto cambia la operación.
+    const libre = !doc.estado.liquidacion[lado] && !doc.estado.proforma[lado];
+    if (libre && tarifaBaseManual === null && multiplicador !== 0 && Math.abs(partes.tarifaBase - precio) > TOLERANCIA) {
+      const diferencia = enCentavos((precio - partes.tarifaBase) * multiplicador);
+      const eventual = nivel === 'eventual';
+      sumarConteo(c.conteos, `otroImporte_${lado}_${eventual ? 'eventual' : 'noEventual'}`);
+      sumarConteo(c.conteos, `otroImporte_${lado}_${diferencia > 0 ? 'sube' : 'baja'}`, Math.abs(diferencia));
+      c.informe.vivasConOtroImporte.push({ ...ficha, lado, eventual, multiplicador, tarifaBase: partes.tarifaBase, precio, diferencia });
+    }
+
     // El total, del documento viejo y no de lo armado: si no, compararía lo armado consigo mismo.
     const totalViejo = mapa(mapa(data['valores'])[lado])[lado === 'cliente' ? 'aCobrar' : 'aPagar'];
-    c.controles.push({ id: ficha.id, lado, totalViejo, cierra: forma !== 'ninguna' });
+    c.controles.push({ id: ficha.id, lado, totalViejo });
   }
 }

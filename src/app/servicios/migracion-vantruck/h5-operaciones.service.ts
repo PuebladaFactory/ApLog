@@ -91,21 +91,22 @@ export class HerramientaOperacionesService implements HerramientaMigracion {
   readonly ayuda: readonly string[] = [
     'Pasa cada operación al modelo nuevo sobre su mismo documento, y elimina las que H0 descartó por ' +
       'fecha. Las numera desde 1 por fecha.',
-    'Los valores se trasladan: no se recalcula ninguno. La única que cambia de forma es la tarifa base que la ' +
-      'app vieja guardó ya multiplicada: se guarda dividida por su multiplicador, que es como la lee el modelo ' +
-      'nuevo. Lo cobrado, lo pagado y los adicionales quedan idénticos (RD28).',
+    'Lo cobrado y lo pagado no cambian nunca. Cambian las partes que los explican: la tarifa base que la app ' +
+      'vieja guardó ya multiplicada se guarda dividida por su multiplicador, que es como la lee el modelo nuevo ' +
+      '(RD28); y si las partes no daban el total, se corrigen las partes o el multiplicador (RD29).',
     'En la misma pasada arma un tablero de asignaciones por fecha, un registro por cada eventual que no ' +
       'esté abierta y el numerador OPER.',
     'Esperado sobre la copia del 2026-12-21 (no son guardas: en el corte cambia): 9.259 leídas, 37 ' +
-      'eliminadas y 9.222 migradas. De ésas, 8.206 liquidadas; 1.013 cerradas (586 con el cliente liquidado, ' +
+      'eliminadas, 9.222 migradas y ningún bloqueo. De ésas, 8.206 liquidadas; 1.013 cerradas (586 con el cliente liquidado, ' +
       '228 con el chofer liquidado, 158 sin liquidar, 40 en proforma de chofer y 1 con el cliente liquidado y ' +
-      'proforma de chofer), y 3 abiertas. 445 eventuales, contando las abiertas.',
+      'proforma de chofer), y 3 abiertas. 445 eventuales, contando las abiertas; 443 registros y 543 tableros.',
     'Las sumas de lo cobrado y lo pagado, antes y después, tienen que ser iguales. Si no, bloquea. Al verificar ' +
       'se controla además operación por operación.',
     'Los punteros a los InformeOp quedan vacíos hasta que H6 los cree. Las operaciones en proforma figuran ' +
       'así, sin un borrador detrás, también hasta H6.',
     'Los avisos y el informe descargable listan lo que conviene mirar: los vehículos dudosos, las tarifas ' +
-      'base convertidas, los totales que no cierran con ninguna cuenta, las abiertas, las proformas y las que siguen vivas.',
+      'base convertidas, los lados corregidos, los valores que venían como texto, las que tienen un importe ' +
+      'distinto del de su tarifa y todavía se pueden recalcular, las abiertas, las proformas y las que siguen vivas.',
     'No se puede repetir sobre su propia salida. Después de correrla, H0, H1 y H4 quedan bloqueadas.',
   ];
 
