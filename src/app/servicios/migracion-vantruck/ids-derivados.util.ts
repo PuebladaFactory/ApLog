@@ -14,7 +14,9 @@
  * - Fila de la tabla de archivos (H9): el path en Storage, codificado (un id no lleva "/").
  * - Versión de tarifa (H4): la General fundida, por su fecha (`mig_tarifa_General_<fecha>`);
  *   las demás, por la familia vieja y el idTarifa legado.
- * - Item del tablero y registro de eventual (H5): el id de documento de su operación. */
+ * - Item del tablero y registro de eventual (H5): el id de documento de su operación.
+ * - InformeOp (H6): el id de documento de su operación y el LADO ('chofer' también si es de proveedor).
+ * - InformeLiq (H6): el id de documento de su `resumenLiq` o `proforma`. */
 
 import { motivoIdInvalido } from './validacion-plan.util';
 
@@ -24,6 +26,8 @@ export const PREFIJO_CATEGORIA = 'mig_categoria_';
 export const PREFIJO_TARIFA = 'mig_tarifa_';
 export const PREFIJO_ITEM_TABLERO = 'mig_item_';
 export const PREFIJO_REGISTRO_EVENTUAL = 'mig_eventual_';
+export const PREFIJO_INFORME_OP = 'mig_infop_';
+export const PREFIJO_INFORME_LIQ = 'mig_infliq_';
 
 /** El id legado como texto, si es un número entero distinto de 0; si no, null. */
 export function textoIdLegado(v: unknown): string | null {
@@ -91,4 +95,14 @@ export function idItemTablero(idDocOperacion: string): string {
 
 export function idRegistroEventual(idDocOperacion: string): string {
   return deOperacion(PREFIJO_REGISTRO_EVENTUAL, idDocOperacion);
+}
+
+export function idInformeOp(idDocOperacion: string, lado: 'cliente' | 'chofer'): string {
+  return `${deOperacion(PREFIJO_INFORME_OP, idDocOperacion)}_${lado}`;
+}
+
+export function idInformeLiq(idDocLegado: string): string {
+  const motivo = motivoIdInvalido(idDocLegado);
+  if (motivo) throw new Error(`idInformeLiq: id de liquidación ${motivo}.`);
+  return `${PREFIJO_INFORME_LIQ}${idDocLegado}`;
 }

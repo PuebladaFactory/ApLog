@@ -1,5 +1,6 @@
 import {
-  idArchivo, idCategoria, idChoferRecreado, idItemTablero, idRegistroEventual, idTarifaGeneral, idTarifaMigrada, idVehiculo, textoIdLegado,
+  idArchivo, idCategoria, idChoferRecreado, idInformeLiq, idInformeOp, idItemTablero, idRegistroEventual, idTarifaGeneral, idTarifaMigrada,
+  idVehiculo, textoIdLegado,
 } from './ids-derivados.util';
 import { motivoIdInvalido } from './validacion-plan.util';
 
@@ -54,6 +55,16 @@ describe('ids derivados de la migración (H0, para H1 y H5)', () => {
     for (const v of ['', 'a/b', 'undefined']) {
       expect(() => idItemTablero(v)).withContext(v).toThrow();
       expect(() => idRegistroEventual(v)).withContext(v).toThrow();
+    }
+  });
+
+  it('InformeOp: de la operación y el lado; InformeLiq: del id de documento viejo', () => {
+    expect(idInformeOp('op1', 'cliente')).toBe('mig_infop_op1_cliente');
+    expect(idInformeOp('op1', 'chofer')).toBe('mig_infop_op1_chofer');
+    expect(idInformeLiq('liq1')).toBe('mig_infliq_liq1');
+    for (const v of ['', 'a/b', 'undefined']) {
+      expect(() => idInformeOp(v, 'cliente')).withContext(v).toThrow();
+      expect(() => idInformeLiq(v)).withContext(v).toThrow();
     }
   });
 

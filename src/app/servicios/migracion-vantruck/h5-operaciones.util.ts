@@ -127,6 +127,8 @@ const ejemplos = (ids: readonly string[]) => ids.slice(0, MAX_EJEMPLOS).join(', 
 export class Agrupador {
   private readonly grupos = new Map<string, { total: number; ids: string[] }>();
 
+  constructor(private readonly unidad = 'operación(es)') {}
+
   agregar(mensaje: string, id: string): void {
     const g = this.grupos.get(mensaje) ?? { total: 0, ids: [] };
     g.total++;
@@ -136,7 +138,7 @@ export class Agrupador {
 
   lineas(): string[] {
     return [...this.grupos].map(([mensaje, { total, ids }]) =>
-      `${mensaje}: ${total} operación(es) (${total > ids.length ? 'por ejemplo ' : ''}${ids.join(', ')}).`);
+      `${mensaje}: ${total} ${this.unidad} (${total > ids.length ? 'por ejemplo ' : ''}${ids.join(', ')}).`);
   }
 }
 
@@ -312,9 +314,11 @@ const CONOCIDOS: Readonly<Record<string, readonly string[]>> = {
 };
 
 /** Un aviso por campo desconocido, no uno por operación. */
-function revisarCampos(id: string, data: Mapa, avisos: Agrupador): void {
+export function revisarCampos(
+  id: string, data: Mapa, porRuta: Readonly<Record<string, readonly string[]>>, avisos: Agrupador,
+): void {
   const propios: string[] = [];
-  for (const [ruta, conocidos] of Object.entries(CONOCIDOS)) {
+  for (const [ruta, conocidos] of Object.entries(porRuta)) {
     const valor = ruta === '' ? data : ruta.split('.').reduce<unknown>((v, k) => mapa(v)[k], data);
     if (esMapa(valor)) new LectorLegado(valor, id, propios, ruta).revisarCampos(conocidos);
   }
@@ -506,7 +510,7 @@ function nombresDeCategoria(tarifas: readonly DocLegado[]): Map<number, string> 
 function armarOperacion({ id, data, idOperacion, fecha }: PorMigrar, numeroOperacion: number, c: Contexto): DocOperacion | null {
   const caso = new Caso(id, c.bloqueos);
   const ficha: FichaOp = { id, numeroOperacion, fecha };
-  revisarCampos(id, data, c.avisos);
+  revisarCampos(id, data, CONOCIDOS, c.avisos);
 
   const combinacion = combinacionDeEstado(data['estado']);
   const estadoNuevo = Object.hasOwn(ESTADOS, combinacion) ? ESTADOS[combinacion] : null;

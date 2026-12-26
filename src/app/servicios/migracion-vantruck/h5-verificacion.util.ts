@@ -63,7 +63,7 @@ export function problemasDeOperaciones(
 }
 
 /** Lo releído contra lo armado, y nada de más. */
-function compararColeccion(
+export function compararColeccion(
   coleccion: string, armados: readonly { id: string; data: object }[], leidos: readonly DocLegado[], problemas: string[],
 ): void {
   const enBase = new Map(leidos.map(d => [d.id, d.data]));

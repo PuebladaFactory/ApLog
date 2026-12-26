@@ -201,9 +201,17 @@ A14 quedó resuelta (RD7).
 - 4.8: el resultado de la tercera simulación, con RD30;
 - "Herramientas por construir": H6 tiene que declarar su `tamanioLote`.
 
+**Pasada R26 (2026-12-26), H5 ejecutada y H6 construida:**
+- 4.8: H5 terminó, el punto de control siguiente y cómo se repite sin vaciar, probado;
+- RD31, nueva: H6 no lee el Excel. Las facturadas las marca H6b, una herramienta aparte. Cambia RD6 y 4.10;
+- 4.9 y 4.10: los hace H6. Está escrito qué bloquea, qué avisa y cómo se repite;
+- 4.10: las excepciones de "cada documento cierra", corregidas por RD29;
+- RD6: revisado su pendiente. Ningún lector da por sentada la entrada en `facturasVinculadas`;
+- 2.3: los dos números que faltan al lado de los repetidos.
+
 Hasta R7, ninguna pasada cambió la estructura, el orden de los pasos ni los irreversibles. R8
 agregó un paso, 1.1b, y R9 otro, 5.1b, sin mover los demás. R13 y R14 no agregaron ni movieron
-ninguno: H9 es un sub-paso de 4.5. R15 a R25 tampoco: siguen siendo 51 pasos.
+ninguno: H9 es un sub-paso de 4.5. R15 a R26 tampoco: siguen siendo 51 pasos.
 
 ---
 
@@ -267,10 +275,10 @@ Marcas:
 | 4.5 | Legajos y sus archivos | `/migracion` (H9 y H2) | sin medir | resetear destino |
 | 4.6 | No disponibilidades vigentes, a mano (RD22) | Nico, app nueva | sin medir | sí (UI) |
 | 4.7 | Tarifas | `/migracion` (H4) | sin medir | reejecutar, hasta H5 |
-| 4.8 | Operaciones | `/migracion` (H5) | sin medir | punto de control de 4.7 |
-| 4.8b ➕ | Tableros de asignaciones: uno por cada fecha con operaciones | `/migracion` (H5) | sin medir | punto de control de 4.7 |
-| 4.9 | InformeOp reconstruidos | `/migracion` 🟥 | sin medir | resetear destino |
-| 4.10 | Liquidaciones (`informesLiq`) | `/migracion` 🟥 | sin medir | resetear destino |
+| 4.8 | Operaciones | `/migracion` (H5) | ~5 min | punto de control de 4.7 |
+| 4.8b ➕ | Tableros de asignaciones: uno por cada fecha con operaciones | `/migracion` (H5) | en 4.8 | punto de control de 4.7 |
+| 4.9 | InformeOp reconstruidos | `/migracion` (H6) | sin medir | punto de control de 4.8, o repetir H6 |
+| 4.10 | Liquidaciones (`informesLiq`) | `/migracion` (H6, y H6b 🟥) | sin medir | punto de control de 4.8, o repetir H6 |
 | 4.11 | Recálculo de `resumenesOp` y de comisiones | `/migracion` | **sin medir** (C6) | sí, idempotente |
 | 4.12 | Proveedores y comprobantes externos pendientes | Nico, app nueva | sin medir | sí (UI) |
 | 4.13 🟧 | Apertura de saldos | `/migracion` 🟥 | sin medir | sólo reset |
@@ -297,7 +305,7 @@ como pendientes: se repiten en cada ensayo y en el corte.
 
 ## Decisiones del runbook (RD)
 
-Tomadas por Nico: RD1 a RD6 en R2, RD7 y RD8 en R3, RD9 y RD10 en R4, RD11 en R7, RD12 en R8, RD13 en R11 (sin excepciones desde R13), RD14 en R13, RD15 a RD20 en R14, RD21 en R16, RD22 en R17, RD23 a RD25 en R18, RD26 en R21, RD27 y RD28 en R22, RD29 en R23, y RD30 en R24.
+Tomadas por Nico: RD1 a RD6 en R2, RD7 y RD8 en R3, RD9 y RD10 en R4, RD11 en R7, RD12 en R8, RD13 en R11 (sin excepciones desde R13), RD14 en R13, RD15 a RD20 en R14, RD21 en R16, RD22 en R17, RD23 a RD25 en R18, RD26 en R21, RD27 y RD28 en R22, RD29 en R23, RD30 en R24 y RD31 en R26.
 Cada una dice qué paso cambia.
 
 **Convención de nombres (R4):**
@@ -334,8 +342,12 @@ Cada una dice qué paso cambia.
   comprobante"**. El resto queda en `'emitido'`. **No se generan facturas sintéticas:**
   `facturasVinculadas` usa la identidad de la factura como id de documento, y una sintética
   podría colisionar con la real si el usuario la carga después, o impedírselo. Cambia 4.10.
-  Reemplaza a C10. **Pendiente de confirmar:** que nada dé por sentado el invariante
-  "`'facturado'` ⟹ tiene entrada en `facturasVinculadas`".
+  Reemplaza a C10. **Quién lo hace cambió en R26 (RD31):** H6 emite todo y H6b marca las facturadas.
+  - **El pendiente, revisado en R26:** ningún lector ni gesto da por sentado que un `'facturado'` tenga su
+    entrada en `facturasVinculadas`. La leen la vinculación (para la unicidad) y su aviso previo; la
+    limpieza de demo la vacía. `desvincularFactura` no la toca si la factura es `'sinComprobante'`.
+  - **Lo que sí hace falta es el campo `factura`.** `desvincularFactura` rechaza un `'facturado'` que no lo
+    tenga, y la pantalla de Finanzas que agrupa por mes de factura se lo saltea.
 - **RD7 (R3) — Los renglones de descuento se migran todos, incluidos los préstamos.** Son 274
   renglones en 241 liquidaciones, con `concepto` y `valor` y su signo. El `total` del modelo
   nuevo es derivado, y sin sus renglones no cierra. Con ellos, el guardado y los cuatro caminos
@@ -671,6 +683,10 @@ Cada una dice qué paso cambia.
     cambia la tarifa base. El campo sólo se saca desde el editor del InformeOp, después de cerrarla.
 
   Cambia 4.8, 4.9 y 5.6.
+- **RD31 (R26) — H6 no lee el Excel.** Decisión de Nico, 2026-12-26. Todo lo emitido entra como
+  `'emitido'`. Las facturadas las marca después una herramienta aparte, H6b, con la lista del usuario. Cambia
+  quién hace lo que pide RD6, no qué. H6 se puede correr y repetir sin la lista. Si H6 se repite después de H6b,
+  las vuelve a `'emitido'` y hay que repetir H6b. Cambia RD6 y 4.10.
 
 ---
 
@@ -689,15 +705,17 @@ pasaron a llamarse HU1 a HU3 ("Contradicciones y huecos").
 | H1 | Entidades, vehículos, vendedores y `tarifasHabilitadas`; recrea los 6 choferes borrados (RD16); un vehículo por elemento, con id derivado del chofer y la posición (RD17) | 4.3 | H0 | **Construida en R15 y corrida el 2026-12-25 sobre la copia** (resultado en 4.3; `h1-entidades.util.ts` y `h1-entidades.service.ts`, en `servicios/migracion-vantruck/`). No reejecutable. No reusa los servicios viejos: `ChoferMigrationService`, `ClienteMigrationService` y `ProveedorMigrationService` se escribieron para demo: tienen nombres de backup fijos con fecha y cruzan entidades **por CUIT**, que no es único: **2 valores repetidos entre 4 choferes y 19 CUIT que son chofer y proveedor a la vez** (M2-7). El cruce real es por el id numérico viejo, que está en el propio documento (M-C1). Además, `ChoferMigrationService` crea los vehículos con id aleatorio y bajo el chofer aunque sea de proveedor (4.3, punto 4). La "Fecha de nacimiento de choferes" (4.3, punto 6) existe y probablemente no tenga nada que normalizar (M-C3) |
 | H2 | Legajos, con los de los 6 recreados (RD16) y las URL de Storage (RD20) | 4.5 | H1, H9 | **Construida en R16 y corrida el 2026-12-25 sobre la copia** (resultado en 4.5; `h2-legajos.util.ts` y `h2-legajos.service.ts`). No reejecutable. Crea las categorías de documentación que falten. No reusa `LegajoMigrationService`: asume `fechaVto` en milisegundos y en la copia son texto (M-C2), y deja afuera, sin frenar, lo que no cruza. El cruce es por `idChofer` numérico, no por CUIT |
 | H4 | Tarifas: la General fundida, las Especiales y las Personalizadas, la correspondencia `idTarifa` viejo → versión nueva y su verificación valor por valor (RD23) | 4.7 | H1 | **Construida en R18, corrida el 2026-12-25 sobre la copia, también con RD26 (R21)** (`h4-tarifas.util.ts`, `h4-verificacion.util.ts` y `h4-tarifas.service.ts`). Reejecutable hasta que corra H5. Deja `_backup_mapeoTarifas`, que se lee con `MapeoTarifasService`, y la regla RD24. No reusa `TarifaMigrationService` |
-| H5 | Operaciones, tableros, `registrosOpEventuales` (desde las operaciones, RD19) y el numerador `OPER` | 4.8, 4.8b | H1, H4 | **Construida en R22; simulada tres veces sobre la copia el 2026-12-26; la primera ejecución falló por el tamaño del lote (R25, 4.8) y falta repetirla** (`h5-operaciones.util.ts`, `h5-valores.util.ts`, `h5-proteccion.util.ts`, `h5-vehiculos.util.ts`, `h5-referencias.util.ts`, `h5-tableros.util.ts`, `h5-verificacion.util.ts` y `h5-operaciones.service.ts`). No reejecutable. Las eventuales van acá y no en H4 porque su `idOperacion` es el de la operación migrada. No reusa `OperacionMigrationService`, que sólo tiene limpiezas de demo, ni `TarifaMigrationService` |
-| H6 | InformeOp e `informesLiq`, en una sola herramienta, con el tramo y el `periodoClave` de RD18 | 4.9, 4.10 | H5, el Excel del usuario | No existe. Una sola herramienta resuelve C9: los ids de los dos lados salen de la misma pasada. **Crea 18.438 InformeOp: tiene que declarar su `tamanioLote` (R25),** porque con los 500 por defecto un commit puede pasar el límite de tamaño de Firestore, como le pasó a H5 |
+| H5 | Operaciones, tableros, `registrosOpEventuales` (desde las operaciones, RD19) y el numerador `OPER` | 4.8, 4.8b | H1, H4 | **Construida en R22 y corrida el 2026-12-26 sobre la copia** (resultado en 4.8; la primera ejecución falló por el tamaño del lote, R25) (`h5-operaciones.util.ts`, `h5-valores.util.ts`, `h5-proteccion.util.ts`, `h5-vehiculos.util.ts`, `h5-referencias.util.ts`, `h5-tableros.util.ts`, `h5-verificacion.util.ts` y `h5-operaciones.service.ts`). No reejecutable. Las eventuales van acá y no en H4 porque su `idOperacion` es el de la operación migrada. No reusa `OperacionMigrationService`, que sólo tiene limpiezas de demo, ni `TarifaMigrationService` |
+| H6 | InformeOp e `informesLiq`, en una sola herramienta, con el tramo y el `periodoClave` de RD18 | 4.9, 4.10 | H5 | **Construida en R26, sin correr** (`h6-informes-op.util.ts`, `h6-lectura.util.ts`, `h6-revertidos.util.ts`, `h6-liquidaciones.util.ts`, `h6-plata.util.ts`, `h6-verificacion.util.ts` y `h6-liquidaciones.service.ts`). Reejecutable, en lotes de 200. No lee el Excel (RD31). Una sola herramienta resuelve C9: los ids de los dos lados salen de la misma pasada |
+| H6b | Marca `'facturado'`, sin comprobante, las liquidaciones de la lista del usuario (RD6, RD31) | 4.10 | H6, el Excel del usuario | No existe |
 | H7 | Apertura de saldos | 4.13 | H6, A2 | No existe |
 | H8 | Verificador del modelo nuevo | 4.14 | crece con cada herramienta | No existe. `herramientas/mediciones` lee campos del modelo viejo y no sirve sobre el destino migrado (V1) |
 | H9 | Archivos de legajos: de Cloudinary a Storage (RD20) | 4.5, antes de H2 | H0, 1.4 | **Construida en R16 y corrida el 2026-12-25 sobre la copia** (resultado en 4.5; `h9-archivos.util.ts`, `h9-archivos.service.ts` y `archivos-migracion.service.ts`). Reejecutable: saltea lo que ya está en Storage |
 
 **Lo que ya sirve:** el Recálculo de resúmenes y el de comisiones (4.11), en cualquier proyecto
 (rol `dev` y el id del proyecto escrito). H0 ya corrió sobre la copia completa (2026-12-25, 4.3).
-H1 también corrió sobre la copia (2026-12-25, 4.3), y después H9 y H2 (2026-12-25, 4.5).
+H1 también corrió sobre la copia (2026-12-25, 4.3), y después H9 y H2 (2026-12-25, 4.5), H4 (2026-12-25, 4.7)
+y H5 (2026-12-26, 4.8).
 
 **Dónde se prueba cada una.** Demo no tiene datos del modelo viejo, y sus colecciones se llaman
 igual que las que se migran (`choferes`, `operaciones`…): correr ahí H1 a H6 no prueba nada y
@@ -1136,7 +1154,7 @@ queda en el log viejo de `pf-logistics`. **Sin verificar:** que la app de `main`
 |---|---|---|---|
 | 2.1 | Corregir los CUIT que no pasan módulo 11 | **20**: 17 choferes y 3 clientes (M2-7). Uno de los choferes no tiene 11 dígitos | M2-7: "Fallan módulo 11" en 0 |
 | 2.2 | Las dos vigentes duplicadas de `tarifasEspProveedor` | 1 colisión: misma entidad, misma `fecha`, 2 versiones (M2-2) | M2-2: colisiones de `tarifasEspProveedor` en 0 |
-| 2.3 | `numeroInterno` duplicados `LQCH-670` y `LQCH-672` | 2 repetidos, cada uno ×2 (M3-6) | M3-6: repetidos de `LQCH-` en 0 |
+| 2.3 | `numeroInterno` duplicados `LQCH-670` y `LQCH-672` | 2 repetidos, cada uno ×2 (M3-6). Faltan en la serie los números 669 y 671, los anteriores a cada uno | M3-6: repetidos de `LQCH-` en 0 |
 | 2.4 | La versión fuera de orden de `historialTarifasPersCliente` | 1 inversión (M2-2) | M2-2: inversiones en 0 |
 
 **🟥 Además, antes del corte (R20): el precio sin completar de una Personalizada vigente.** Lo tiene que
@@ -1788,9 +1806,14 @@ puede.
   **Lo necesitan:** 4.8b, 4.9, 4.10 y 4.11.
 - **Punto de control (RD15):** después de 4.7 y justo antes de 4.8, el export de la base entera. Los
   ensayos siguientes vacían (1.1b), lo importan y corren desde acá.
-- **Ejecuta:** `/migracion`, con H5 (construida en R22, ajustada en R23 a R25; sin una ejecución completa). La colección vieja y la nueva se
+- **Ejecuta:** `/migracion`, con H5 (construida en R22, ajustada en R23 a R25). La colección vieja y la nueva se
   llaman igual (`operaciones`): H5 lee las viejas y las reemplaza, y no las puede releer después. Por
   eso no es reejecutable sobre su propia salida.
+- **Resultado sobre la copia (2026-12-26): terminada.** 10.246 escrituras en 103 lotes. Las pruebas manuales en
+  la app dieron bien.
+- **Punto de control después de 4.8 (RD15):**
+  `gs://vantruck-logistics-firestore-backups/punto-control-operaciones`, **98.594 documentos**. Desde ahí se
+  vuelve a correr H6.
 - **Bloquea antes de armar nada si:**
   - falta el mapeo de ids o el de tarifas, o las operaciones no son exactamente las del mapeo;
   - alguna operación ya está en la forma nueva;
@@ -1800,7 +1823,8 @@ puede.
     destino.**
 - **Después de H5, H0, H1 y H4 quedan bloqueadas,** porque leen las operaciones viejas y pisarían los
   mapeos que H6 necesita. H9 y H2 no leen operaciones: H5 no las afecta.
-- **Cómo se repite en un ensayo sin vaciar (sin probar).** Sólo mientras no se haya corrido H6:
+- **Cómo se repite en un ensayo sin vaciar (probado el 2026-12-26).** El import tardó poco más de un minuto
+  (9.259 documentos). Sólo mientras no se haya corrido H6:
   1. importar sólo `operaciones` desde `base-ensayos`. Se puede importar una sola porque ese export se
      hizo con `--collection-ids`; `punto-control-tarifas` no sirve para esto, porque es de la base entera:
 
@@ -1849,7 +1873,7 @@ puede.
   - **Si corta,** el mensaje dice cuántas escrituras quedaron hechas y en qué colección iba, y la bitácora lo
     guarda en `escriturasHechas`. Con más de 0 la base quedó a medias: se repite como está escrito abajo, en
     "Cómo se repite en un ensayo sin vaciar", o se restaura el punto de control.
-- **Dura:** sin medir.
+- **Dura:** unos 5 minutos (2026-12-26, 10.246 escrituras en lotes de 100).
 - **Vuelta atrás:** vaciar el destino (1.1b) e importar `punto-control-tarifas` (RD15).
 - **Lo que hace la herramienta:**
   1. **Descartar las 37** con fecha inválida: 15 no interpretables, 21 de 2012 y 1 de 2027.
@@ -2155,7 +2179,7 @@ puede.
   - V12 de 4.14 (editar, dar de baja y restaurar una operación migrada de prueba).
 - **Detalle:** ninguna checklist lo cubre. Ver C4, RD2 y RD8.
 
-### 4.9 InformeOp, reconstruidos desde las operaciones 🟥
+### 4.9 InformeOp, reconstruidos desde las operaciones
 
 - **Qué:** el par de InformeOp (cliente y chofer o proveedor) de cada operación cerrada, armado
   desde la operación. **No se copian** de `informesOp*` ni de `infOpLiq*`: hay dos generaciones,
@@ -2168,10 +2192,15 @@ puede.
 - **Depende de:** 4.8. **Lo necesitan:** 4.10 y 4.11. **Comparte ids con 4.10** (C9).
 - **Ids derivados (requisito, R13):** el id de cada InformeOp se deriva del de su operación y su
   lado, no se sortea. Volver a correr el paso reescribe en vez de duplicar, y 4.10 conoce los ids
-  sin pre-generarlos (C9, con H6).
-- **Ejecuta:** herramienta de `/migracion` (no existe).
+  sin pre-generarlos (C9, con H6). Son `mig_infop_<id de la operación>_cliente` y `…_chofer`: el lado, también
+  si es de proveedor.
+- **Ejecuta:** `/migracion`, con H6 (construida en R26, sin correr). Hace 4.9 y 4.10 en una sola corrida: lo que
+  bloquea y cómo se repite está en 4.10.
+- **Estado de cada uno:** `'liquidado'` o `'proforma'` con el id de su liquidación o su borrador; si no,
+  `'activo'`. El del cliente lleva `bloqueadoPorContraparte` cuando el lado chofer está en un borrador, esté
+  como esté el del cliente, igual que lo deja la app.
 - **Dura:** sin medir.
-- **Vuelta atrás:** resetear el destino.
+- **Vuelta atrás:** repetir H6, o vaciar el destino (1.1b) e importar `punto-control-operaciones` (4.8).
 - **Verificación:**
   - **18.438** InformeOp (derivado: 9.219 cerradas × 2), sin duplicados por lado;
   - **H6 escribe `informeOpCliente` e `informeOpChofer`** en cada operación: H5 los deja en `''` (R22);
@@ -2186,7 +2215,7 @@ puede.
     migrada, que puede ser el cambiado (I8).
 - **Detalle:** la spec del runbook; `modulo-reportes` y `modulo-liquidacion`.
 
-### 4.10 Liquidaciones (`informesLiq`) 🟥
+### 4.10 Liquidaciones (`informesLiq`): falta H6b 🟥
 
 - **Qué:** cada `resumenLiq` y cada `proforma` a `InformeLiqNuevo`:
   - conservan su `numeroInterno` y su `fechaEmision` real;
@@ -2194,9 +2223,9 @@ puede.
     (ver "Los 6 revertidos de A15", abajo);
   - `periodoClave` en todos, y `periodo.tramo` traducido ("Datos medidos", abajo);
   - el id del InformeLiq derivado del id de documento de su `resumenLiq` o `proforma`, no
-    sorteado: el mismo requisito que 4.9 (R13);
+    sorteado: el mismo requisito que 4.9 (R13). Es `mig_infliq_<id>`;
   - en todo `'emitido'` o `'facturado'`, `estadoFinanciero: estadoFinancieroDe(valoresFinancieros)`;
-  - **estado al corte (RD6):**
+  - **estado al corte (RD6).** H6 deja en `'emitido'` todo lo emitido; lo que sigue lo hace H6b (RD31):
     - las que el Excel del usuario da como facturadas entran forzadas como `'facturado'`,
       vinculadas **"sin comprobante"** (el camino de `facturarSinComprobante`), **sin facturas
       sintéticas** y sin escribir en `facturasVinculadas`;
@@ -2384,8 +2413,8 @@ puede.
   `'emitido'`** (y en `'borrador'`, que no hay entre las migradas salvo las 5 de `proforma`, sin
   renglones). Las que el Excel marque como facturadas entran como `'facturado'` (RD6), así que la
   exposición a una edición silenciosa queda acotada a las que sigan en `'emitido'`.
-- **Depende de:** 4.8 y 4.9, el mapeo de ids legados de 4.3 (sub-paso 0, RD10: resuelve el
-  `idOperacion` numérico de `resumenLiq.operaciones[]`), y el Excel del usuario (qué
+- **Depende de:** 4.8 y 4.9, y el mapeo de ids legados de 4.3 (sub-paso 0, RD10: resuelve el
+  `idOperacion` numérico de `resumenLiq.operaciones[]`). H6b, además, del Excel del usuario (qué
   liquidaciones están facturadas, RD6).
   **Lo necesitan:** 4.11 (comisiones, por las liquidadas) y 4.13.
 - **Las operaciones de una liquidación salen de `resumenLiq.operaciones[]`, directo (verificado
@@ -2393,9 +2422,29 @@ puede.
   La fila de `infOpLiq*` no guarda a qué liquidación pertenece: no tiene `idInfLiq`, y el modelo
   viejo la encontraba por la colección del `tipo` de la liquidación más el `idOperacion`. Este
   paso ya lo asumía así; no hubo que corregirlo.
-- **Ejecuta:** herramienta de `/migracion` (no existe).
+- **Ejecuta:** `/migracion`, con H6 (construida en R26, sin correr) y después H6b (no existe). H6 no toca
+  `resumenLiq` ni `proforma`, y en las operaciones escribe sólo `informeOpCliente` e `informeOpChofer`.
+- **H6 bloquea antes de armar nada si:**
+  - falta el mapeo, o alguna operación está en la forma vieja;
+  - hay InformeOp, liquidaciones o snapshots que no son de la migración, o algún documento en `movimientosFin`
+    o en `facturasVinculadas`. **Mientras no se haya hecho 4.10, no liquidar en el destino;**
+  - una operación apunta a un InformeOp ajeno, o el mismo id está en `resumenLiq` y en `proforma`.
+- **Y bloquea sin escribir si:**
+  - un campo no se puede leer, una operación referida está abierta, descartada o repetida, o el período no se
+    puede decidir;
+  - una operación está en más de dos liquidaciones del mismo lado, o la que pierde tiene operaciones propias;
+  - un lado liquidado no tiene su liquidación, un lado en proforma no tiene su borrador, o al revés;
+  - el tipo o la entidad de una liquidación no son los de sus operaciones;
+  - el numerador de una serie es menor que su último número;
+  - un total no es el viejo, o los InformeOp no suman lo cobrado y lo pagado de las operaciones;
+  - una liquidación ya migrada cambió de estado en la app. `'facturado'` sólo avisa (RD31).
+- **La regla de A15 es general, no una lista:** gana la no anulada y, entre emitidas, la posterior por `fecha` y
+  después por `idInfLiq`. Si la que pierde tiene sólo una parte de las operaciones de la otra, su motivo lo dice
+  y no habla de "el mismo conjunto".
+- **Cómo se repite:** H6 se puede volver a correr sobre su propia salida. Una reversión inventada conserva el
+  instante de la primera corrida, así que repetir da los mismos documentos.
 - **Dura:** sin medir.
-- **Vuelta atrás:** resetear el destino.
+- **Vuelta atrás:** repetir H6, o vaciar el destino (1.1b) e importar `punto-control-operaciones` (4.8).
 - **Datos medidos que la herramienta tiene que tratar:**
   - **2.158** `resumenLiq`: chofer 1.049, cliente 871 y proveedor 238. Son 2.156 emitidos y 2
     anulados (M3-1).
@@ -2451,10 +2500,9 @@ puede.
   subtotales explicada por la lista `corregidas` de H5 no es un error.
 - **Verificación:**
   - **2.163** documentos (derivado: 2.158 + 5);
-  - la cantidad de `'facturado'` igual a la de liquidaciones facturadas en el Excel, todas
+  - después de H6: 2.152 `'emitido'`, 5 `'borrador'` y 6 `'revertido'`, con 6 snapshots;
+  - después de H6b: la cantidad de `'facturado'` igual a la de liquidaciones facturadas en el Excel, todas
     "sin comprobante" y **0** entradas nuevas en `facturasVinculadas`;
-  - **antes del ensayo,** confirmar que ningún lector o gesto da por sentado el invariante
-    "`'facturado'` ⟹ tiene entrada en `facturasVinculadas`" (RD6, pendiente);
   - `total` de cada InformeLiq igual al de su `resumenLiq`, documento por documento;
   - **cada documento cierra (RD7):** `total === totalTarifaBase + totalAcompaniante +
     totalKmMonto + totalAdExtra + Σ descuentos[].valor`, en los 2.163, **salvo las 16 excepciones
@@ -2475,15 +2523,18 @@ puede.
     por operación, con `informesOp` vacío y `cantidadOperaciones` igual a la cantidad de copias
     (R12).
 
-    La verificación corre con las dos listas como excepciones y **falla sólo si aparece una
-    decimoséptima**. Si esperara el 100%, daría error siempre y alguien la terminaría
-    ignorando, que es peor que no tenerla. La lista se midió con los subtotales guardados en
-    `resumenLiq`; en el corte los subtotales salen de los InformeOp reconstruidos, así que una
-    decimoséptima puede ser también una reconstrucción que no da lo mismo: se mira, **no se
-    ajusta ningún número en silencio.** Las dos de mayor monto, **LQPR-0056 y LQCL-0329**,
-    quedan como están por decisión: son de noviembre de 2025 y se toman como hecho consumado.
+    **Corregido en R26: la lista de 16 vale para los subtotales viejos, no para los nuevos.** Se midió con
+    los guardados en `resumenLiq`, y los migrados salen de los InformeOp, después de RD29. **Lo esperado, sin
+    confirmar hasta simular H6:** las 14 sin renglones cierran, porque sus diferencias son las de los lados
+    que H5 corrigió (LQCL-0329: 2.139.858 + 4.495.500 = 6.635.358). Quedarían LQCH-0140 y LQCH-0509, y
+    quizás las 2 que tienen una operación que no existe.
 
-    **Esas 16 no son una diferencia con el Excel.** Son una inconsistencia interna del documento
+    H6 no tiene la lista escrita: la que no cierra conserva su total, sale en los avisos y queda en el
+    informe descargable, con la diferencia y sus operaciones. **No ajusta ningún número ni bloquea.** Una que
+    no esté entre las esperadas se mira antes de ejecutar. Las dos de mayor monto, **LQPR-0056 y LQCL-0329**,
+    conservan su total por decisión: son de noviembre de 2025 y se toman como hecho consumado.
+
+    **Las que no cierran no son una diferencia con el Excel.** Son una inconsistencia interna del documento
     (el `total` no se descompone en sus partes). El ajuste de partida del corte (4.13)
     reconcilia **saldos** contra el Excel y no las toca ni necesita tocarlas: el `total` se
     copia como se facturó;

@@ -351,6 +351,9 @@ Después del backup completo y de deployar este código en `pf-logistics`:
    escrita una sola vez, en `resolverReferencia` (`mapeo-tarifas.util.ts`), y H5 la usa. Las cifras de
    cobertura están en el runbook, 4.8, punto 6. Las eventuales van por `datosTarifaEventual`, sin
    referencia.
+   **Después de H5 va H6** (runbook, 4.9 y 4.10), y recién entonces los Recálculos. H6 crea los InformeOp y las
+   liquidaciones desde las operaciones migradas, y completa sus punteros. No lee el Excel de las facturadas
+   (RD31): las marca H6b, que todavía no existe.
 7. Entidades: borrar `idTarifa` y `tarifaAsignada` (`deleteField`).
 8. Al terminar, con backup: borrar las colecciones viejas de tarifas (7 vigentes, 7
    historiales y `tarifasEventuales`), sus mapeos en `firestore.rules`,
@@ -586,7 +589,8 @@ Diseño y registro: `docs/disenos/vigencia-de-tarifas-y-recalculo.md`.
    `datosOperacion.tarifaAplicada` de cada InformeOp no anulado coincide con la
    `tarifaAplicada*` del lado correspondiente de su operación (`tarifaAplicadaCliente` para el
    InformeOp del cliente, `tarifaAplicadaChofer` para el de chofer o proveedor). La edición de
-   un InformeOp y el recálculo toman la referencia de la operación, no del InformeOp. En demo
+   un InformeOp y el recálculo toman la referencia de la operación, no del InformeOp. H6 lo comprueba en su
+   verificación. En demo
    coinciden los 6686 (2026-11-19) y ningún camino del código cambia la referencia de una
    cerrada. **Si alguno difiere, entender por qué antes de editarlo o recalcularlo:** cualquiera
    de los dos gestos le reescribiría la referencia del InformeOp con la de la operación.
@@ -733,6 +737,7 @@ Diseño y registro: `docs/disenos/editar-informe-op-en-liquidacion.md`. Relevami
    migración, con la apertura de saldos o con lo que se decida para los impagos anteriores al
    corte ("Hipótesis sin verificar", arriba). La herramienta que los cargue tiene que escribir,
    en todo 'emitido' o 'facturado', `estadoFinanciero: estadoFinancieroDe(valoresFinancieros)`.
+   H6 lo escribe así y lo verifica (runbook, 4.10); H6b, que pasa a 'facturado', tiene que hacer lo mismo.
    El código nuevo **tolera** un documento sin el campo en vez de asumirlo
    (`estadoFinancieroDe(vf, undefined)` deriva igual, y en un borrador el gesto no lo lee), pero
    eso sólo corrige el campo cuando un gesto lo vuelve a derivar, y un 'facturado' ya no se

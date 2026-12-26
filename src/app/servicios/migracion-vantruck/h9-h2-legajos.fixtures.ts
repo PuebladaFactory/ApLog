@@ -56,6 +56,7 @@ export function aplicar(b: Base, escrituras: EscrituraBatch[]): void {
   for (const e of escrituras) {
     b[e.coleccion] ??= {};
     if (e.modo === 'eliminar') delete b[e.coleccion][e.id];
+    else if (e.modo === 'actualizar') Object.assign(b[e.coleccion][e.id], structuredClone(e.data));
     else b[e.coleccion][e.id] = structuredClone(e.data) as Doc;
   }
 }
