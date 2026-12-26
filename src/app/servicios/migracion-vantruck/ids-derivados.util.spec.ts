@@ -1,4 +1,6 @@
-import { idArchivo, idCategoria, idChoferRecreado, idTarifaGeneral, idTarifaMigrada, idVehiculo, textoIdLegado } from './ids-derivados.util';
+import {
+  idArchivo, idCategoria, idChoferRecreado, idItemTablero, idRegistroEventual, idTarifaGeneral, idTarifaMigrada, idVehiculo, textoIdLegado,
+} from './ids-derivados.util';
 import { motivoIdInvalido } from './validacion-plan.util';
 
 describe('ids derivados de la migración (H0, para H1 y H5)', () => {
@@ -44,6 +46,15 @@ describe('ids derivados de la migración (H0, para H1 y H5)', () => {
     expect(idTarifaMigrada('PersCliente', '17000000000001')).toBe('mig_tarifa_PersCliente_17000000000001');
     expect(() => idTarifaGeneral('10/03/2025')).toThrow();
     expect(() => idTarifaMigrada('PersCliente', '')).toThrow();
+  });
+
+  it('item del tablero y registro de eventual: del id de documento de la operación', () => {
+    expect(idItemTablero('op1')).toBe('mig_item_op1');
+    expect(idRegistroEventual('op1')).toBe('mig_eventual_op1');
+    for (const v of ['', 'a/b', 'undefined']) {
+      expect(() => idItemTablero(v)).withContext(v).toThrow();
+      expect(() => idRegistroEventual(v)).withContext(v).toThrow();
+    }
   });
 
   it('los ids derivados son ids válidos de Firestore', () => {

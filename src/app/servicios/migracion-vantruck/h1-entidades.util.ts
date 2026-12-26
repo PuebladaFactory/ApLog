@@ -28,6 +28,7 @@ import { igualesPorContenido } from 'src/app/shared/utils/igualdad.util';
 import { idVehiculo } from './ids-derivados.util';
 import { MapeoIds } from './mapeo-ids-persistencia.util';
 import { claveReferencia, DocLegado } from './mapeo-ids.util';
+import { bloqueoPorOperacionesMigradas } from './operaciones-migradas.util';
 import { esMapa, LectorLegado, Mapa, patenteNormalizada, valorLegible } from './valores-legados.util';
 
 export type ClienteDoc = Required<Omit<Cliente, 'idCliente'>>;
@@ -133,6 +134,8 @@ const TIPOS_CON_LEGADO = [
  *  `mapeo` null: no se pudo cargar (el motivo ya es un bloqueo de quien llama). */
 export function precondicionesEntidades(fuentes: FuentesEntidades, mapeo: MapeoIds | null): string[] {
   const bloqueos: string[] = [];
+  const deH5 = bloqueoPorOperacionesMigradas('H1', fuentes.operaciones);
+  if (deH5) bloqueos.push(deH5);
   if (fuentes.vehiculos.length > 0) {
     bloqueos.push(`vehiculos tiene ${fuentes.vehiculos.length} documentos: tiene que estar vacía (el modelo viejo no la tiene).`);
   }

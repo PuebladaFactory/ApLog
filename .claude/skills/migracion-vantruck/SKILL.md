@@ -333,26 +333,21 @@ Después del backup completo y de deployar este código en `pf-logistics`:
    deja un día antes; tomar el string tal cual. La corrección es necesaria para todos los
    registros, no para una parte.
    Revisar contra la fecha de su operación los 214 registros ya migrados en demo.
-6. Operaciones: método de migración propio (por diseñar), con entidades, vehículos y
+6. Operaciones: H5 (runbook, 4.8 y 4.8b), con entidades, vehículos y
    tarifas nuevos ya cargados: cada op vieja → `tarifaAplicada*` /
    `datosTarifaEventual` / `valoresNuevos` / `adExtra`, sin `valores`, `tarifaTipo`,
    `datosTarifaPersonalizada` ni `adExtraConcepto`. Recién después, Recálculo de
    `resumenesOp` y de comisiones (sin `valoresNuevos`, la op es un error y bloquea).
-   **`tarifaAplicada*` sale del `idTarifa` que registró la operación** (`chofer.idTarifa`,
-   `cliente.idTarifa`), mapeado a la versión migrada: sin derivar nada por fecha. Medido sobre
-   las 9.259 (2026-12-22): lo tienen 7.722 del lado chofer y 7.665 del lado cliente, y **todos
-   resuelven** contra las 90 versiones (ninguno apunta a una versión que no exista). 6 del lado
-   chofer apuntan a una versión de otra entidad. En la General fusionada el mapeo es de uno a
-   varios —un lado viejo queda en todas las versiones fusionadas hasta su próximo cambio—: se
-   elige entre ellas la que rige en la `fecha` de la operación. **El camino por fecha queda
-   como respaldo** para los lados no eventuales sin id: 1.439 del lado chofer (1.352 sin el
-   campo y 87 en 0) y 1.357 del cliente (1.352 sin el campo y 5 en 0). Los que no tienen el
-   campo son casi todos de 2025-01 a 2025-04. Las eventuales sin id (98 del lado chofer, 237 del cliente) van por
-   `datosTarifaEventual`; los tres criterios de eventual coinciden salvo en 4 del lado cliente,
-   que no están en `tarifasEventuales`. **La referencia no siempre cae dentro del intervalo de
-   la versión:** en 268 referencias (130 de chofer, 138 de cliente) la `fecha` de la operación
-   es anterior al comienzo de la versión que usó, y en 901 del lado cliente es posterior a su
-   reemplazo (766 de ellas de Personalizada). Se migra la que registraron.
+   **La `tarifaBase` no se copia, se convierte (RD28):** la app vieja la guardaba multiplicada al cerrar y
+   los lectores del modelo nuevo la multiplican siempre.
+   **`tarifaAplicada*` sale de RD24** (runbook), con la correspondencia que deja H4 en
+   `_backup_mapeoTarifas`: el nivel, del `tarifaTipo` de la operación; la versión, la del `idTarifa`
+   que registró (`chofer.idTarifa`, `cliente.idTarifa`) si todavía valía en su fecha, y si no, la que
+   regía ese día. **No sale siempre del `idTarifa` registrado:** M11 mostró que ese puntero podía estar
+   desactualizado. Si la Especial no tiene la categoría del vehículo, va la General (RD26). La regla está
+   escrita una sola vez, en `resolverReferencia` (`mapeo-tarifas.util.ts`), y H5 la usa. Las cifras de
+   cobertura están en el runbook, 4.8, punto 6. Las eventuales van por `datosTarifaEventual`, sin
+   referencia.
 7. Entidades: borrar `idTarifa` y `tarifaAsignada` (`deleteField`).
 8. Al terminar, con backup: borrar las colecciones viejas de tarifas (7 vigentes, 7
    historiales y `tarifasEventuales`), sus mapeos en `firestore.rules`,

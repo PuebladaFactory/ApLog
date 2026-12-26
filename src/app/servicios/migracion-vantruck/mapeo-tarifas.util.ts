@@ -161,13 +161,18 @@ export function nivelDelLado(tipoOperacion: unknown, tipoEntidadDelLado: unknown
   return marcado(tipoOperacion, 'eventual') ? 'eventual' : null;
 }
 
-/** El `catOrden` del vehículo de una operación vieja: el de `patenteChofer` en su propio
+/** El vehículo congelado de una operación vieja: el de `patenteChofer` en su propio
  *  `chofer.vehiculo[]`, y con más de uno, el primero (como la app vieja). null si no hay. */
-export function catOrdenDeOperacion(op: Mapa): number | null {
+export function vehiculoDeOperacion(op: Mapa): Mapa | null {
   const chofer = op['chofer'];
   const vehiculos = esMapa(chofer) && Array.isArray(chofer['vehiculo']) ? chofer['vehiculo'] : [];
   const vehiculo = vehiculos.find(v => esMapa(v) && v['dominio'] === op['patenteChofer']);
-  const categoria = esMapa(vehiculo) ? vehiculo['categoria'] : null;
+  return esMapa(vehiculo) ? vehiculo : null;
+}
+
+/** El `catOrden` de ese vehículo. */
+export function catOrdenDeOperacion(op: Mapa): number | null {
+  const categoria = vehiculoDeOperacion(op)?.['categoria'];
   const orden = esMapa(categoria) ? categoria['catOrden'] : null;
   return typeof orden === 'number' ? orden : null;
 }

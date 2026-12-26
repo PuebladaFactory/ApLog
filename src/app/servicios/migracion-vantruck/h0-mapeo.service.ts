@@ -5,6 +5,7 @@ import { HerramientaMigracion, PlanHerramienta } from './herramienta-migracion';
 import {
   armarMapeo, COLECCIONES_VERSIONES_TARIFA, DocLegado, FuentesMapeo, ResultadoMapeo, TIPOS_MAPEO, TipoMapeo,
 } from './mapeo-ids.util';
+import { bloqueoPorOperacionesMigradas } from './operaciones-migradas.util';
 import {
   armarTrozos, COLECCION_MAPEO, ID_META, idTrozo, leerMapeo, MetaMapeo,
 } from './mapeo-ids-persistencia.util';
@@ -45,6 +46,9 @@ export async function prepararMapeo(
 
   alAvanzar?.('Armando el mapeo…');
   const resultado = armarMapeo(fuentes, fechaReferencia);
+  // Sobre operaciones ya migradas todas las referencias fallan: un solo bloqueo dice por qué.
+  const deH5 = bloqueoPorOperacionesMigradas('H0', fuentes.operaciones);
+  if (deH5) resultado.bloqueos = [deH5];
 
   const idCorrida = `H0_${instante.replace(/[:.]/g, '-')}`;
   const trozos = armarTrozos(resultado.entradas, idCorrida);
@@ -131,7 +135,8 @@ export class HerramientaMapeoService implements HerramientaMigracion {
       '65 clientes; 118 choferes más 6 recreados; 29 proveedores; 9.259 operaciones con 37 ' +
       'descartadas; 6 legajos enganchados a un recreado y 2 que no se migran; 12 eventuales sin ' +
       'operación; 2 referencias de resumenLiq sin operación.',
-    'Correrlo después de 4.3 no sirve: las entidades migradas ya no tienen su id legado.',
+    'Correrlo después de 4.3 no sirve: las entidades migradas ya no tienen su id legado. Después de H5 ' +
+      'bloquea: pisaría el mapeo que necesita H6.',
   ];
 
   async preparar(alAvanzar?: (m: string) => void): Promise<PlanHerramienta> {

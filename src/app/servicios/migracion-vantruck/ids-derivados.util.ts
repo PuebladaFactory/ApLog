@@ -13,7 +13,8 @@
  * - Categoría de documentación (H2): `mig_categoria_<nombre normalizado>`.
  * - Fila de la tabla de archivos (H9): el path en Storage, codificado (un id no lleva "/").
  * - Versión de tarifa (H4): la General fundida, por su fecha (`mig_tarifa_General_<fecha>`);
- *   las demás, por la familia vieja y el idTarifa legado. */
+ *   las demás, por la familia vieja y el idTarifa legado.
+ * - Item del tablero y registro de eventual (H5): el id de documento de su operación. */
 
 import { motivoIdInvalido } from './validacion-plan.util';
 
@@ -21,6 +22,8 @@ export const PREFIJO_CHOFER_RECREADO = 'mig_chofer_';
 export const PREFIJO_VEHICULO = 'mig_vehiculo_';
 export const PREFIJO_CATEGORIA = 'mig_categoria_';
 export const PREFIJO_TARIFA = 'mig_tarifa_';
+export const PREFIJO_ITEM_TABLERO = 'mig_item_';
+export const PREFIJO_REGISTRO_EVENTUAL = 'mig_eventual_';
 
 /** El id legado como texto, si es un número entero distinto de 0; si no, null. */
 export function textoIdLegado(v: unknown): string | null {
@@ -74,4 +77,18 @@ export function idTarifaMigrada(familia: string, idTarifaLegado: string): string
     throw new Error(`idTarifaMigrada: familia o id inválidos (${familia}, ${idTarifaLegado}).`);
   }
   return `${PREFIJO_TARIFA}${familia}_${idTarifaLegado}`;
+}
+
+function deOperacion(prefijo: string, idDocOperacion: string): string {
+  const motivo = motivoIdInvalido(idDocOperacion);
+  if (motivo) throw new Error(`${prefijo}: id de operación ${motivo}.`);
+  return `${prefijo}${idDocOperacion}`;
+}
+
+export function idItemTablero(idDocOperacion: string): string {
+  return deOperacion(PREFIJO_ITEM_TABLERO, idDocOperacion);
+}
+
+export function idRegistroEventual(idDocOperacion: string): string {
+  return deOperacion(PREFIJO_REGISTRO_EVENTUAL, idDocOperacion);
 }

@@ -166,9 +166,18 @@ A14 quedó resuelta (RD7).
 - 4.7: H4 corrió sobre la copia y se reejecuta con RD26, sin vaciar;
 - Fase 5: lista nueva, "Con el usuario, en los primeros días después del switch". No es un paso.
 
+**Pasada R22 (2026-12-25), H5 construida:**
+- RD27, nueva: la tabla de estados de 4.8 queda confirmada, con las proformas. Cierra A12 y HU2;
+- 4.7: el resultado de RD26 (ninguna operación valorizada en 0 por el relleno), el punto de control
+  hecho y cómo se consulta si un export terminó;
+- 4.8 y 4.8b: los hace H5. Está escrito cómo elige el vehículo y cómo se repite sin vaciar;
+- RD28, nueva: la tarifa base se guarda sin multiplicar. Cambia 4.8 y las verificaciones de 4.9 y 4.11;
+- 4.9: los punteros `informeOpCliente` e `informeOpChofer` los escribe H6;
+- I6, nueva: la `fecha` de los registros de eventuales.
+
 Hasta R7, ninguna pasada cambió la estructura, el orden de los pasos ni los irreversibles. R8
 agregó un paso, 1.1b, y R9 otro, 5.1b, sin mover los demás. R13 y R14 no agregaron ni movieron
-ninguno: H9 es un sub-paso de 4.5. R15 a R21 tampoco: siguen siendo 51 pasos.
+ninguno: H9 es un sub-paso de 4.5. R15 a R22 tampoco: siguen siendo 51 pasos.
 
 ---
 
@@ -232,8 +241,8 @@ Marcas:
 | 4.5 | Legajos y sus archivos | `/migracion` (H9 y H2) | sin medir | resetear destino |
 | 4.6 | No disponibilidades vigentes, a mano (RD22) | Nico, app nueva | sin medir | sí (UI) |
 | 4.7 | Tarifas | `/migracion` (H4) | sin medir | reejecutar, hasta H5 |
-| 4.8 | Operaciones | `/migracion` 🟥 | sin medir | resetear destino |
-| 4.8b ➕🟥 | Tableros de asignaciones: uno por cada fecha con operaciones | sin herramienta | sin medir | resetear destino |
+| 4.8 | Operaciones | `/migracion` (H5) | sin medir | punto de control de 4.7 |
+| 4.8b ➕ | Tableros de asignaciones: uno por cada fecha con operaciones | `/migracion` (H5) | sin medir | punto de control de 4.7 |
 | 4.9 | InformeOp reconstruidos | `/migracion` 🟥 | sin medir | resetear destino |
 | 4.10 | Liquidaciones (`informesLiq`) | `/migracion` 🟥 | sin medir | resetear destino |
 | 4.11 | Recálculo de `resumenesOp` y de comisiones | `/migracion` | **sin medir** (C6) | sí, idempotente |
@@ -262,7 +271,7 @@ como pendientes: se repiten en cada ensayo y en el corte.
 
 ## Decisiones del runbook (RD)
 
-Tomadas por Nico: RD1 a RD6 en R2, RD7 y RD8 en R3, RD9 y RD10 en R4, RD11 en R7, RD12 en R8, RD13 en R11 (sin excepciones desde R13), RD14 en R13, RD15 a RD20 en R14, RD21 en R16, RD22 en R17, RD23 a RD25 en R18 y RD26 en R21.
+Tomadas por Nico: RD1 a RD6 en R2, RD7 y RD8 en R3, RD9 y RD10 en R4, RD11 en R7, RD12 en R8, RD13 en R11 (sin excepciones desde R13), RD14 en R13, RD15 a RD20 en R14, RD21 en R16, RD22 en R17, RD23 a RD25 en R18, RD26 en R21, y RD27 y RD28 en R22.
 Cada una dice qué paso cambia.
 
 **Convención de nombres (R4):**
@@ -559,7 +568,42 @@ Cada una dice qué paso cambia.
     referencia queda en la General (RD24). Si una que sigue viva se vuelve a calcular (al cerrarla, al
     editar su InformeOp o con el recálculo por vigencia), toma el precio de la General y no 0.
 
+  - **Medido (simulación de H4, 2026-12-25):** **0** operaciones valorizadas en 0 por el relleno, de los
+    dos lados.
+
   Cambia 4.7, 4.8 y la Fase 5.
+- **RD27 (R22) — La traducción de estados de 4.8 queda confirmada.** Decisión de Nico, 2026-12-25.
+  Cierra A12 y HU2.
+  - La tabla está en 4.8, punto 4. Se traduce por la combinación exacta de claves en `true`. Cualquier
+    otra combinación bloquea.
+  - **Las proformas quedan en `cerrada` con `proforma.chofer`,** porque en el modelo nuevo una proforma es
+    un borrador de InformeLiq. **Hasta que corra H6 figuran en proforma sin un borrador detrás.**
+  - Se suman tres combinaciones con proforma de cliente (`proformaCl`), que no están en la copia y
+    pueden aparecer en el corte.
+
+  Cambia 4.8 y 4.10.
+- **RD28 (R22) — La tarifa base se guarda sin multiplicar.** Decisión de Nico, 2026-12-25.
+  - **Por qué:** al cerrar, la app vieja guardaba la `tarifaBase` ya multiplicada. El modelo nuevo la
+    guarda sin multiplicar, y sus lectores la multiplican siempre, también en una operación liquidada: el
+    InformeOp (`calcularValoresCliente` y `calcularValoresChofer`) y los resúmenes
+    (`ResumenOpFactoryService`). Copiada tal cual, toda operación con multiplicador distinto de 1 se
+    multiplica dos veces.
+  - **La regla, por lado,** según con qué cuenta cierra el total viejo (base, más km, acompañante y
+    adicional extra):
+
+    | El total viejo cierra | Tarifa base nueva |
+    |---|---|
+    | multiplicando la base | se copia (incluye multiplicador 1, y las abiertas, que la guardaban sin multiplicar) |
+    | sólo sin multiplicarla | la vieja ÷ multiplicador |
+    | sólo sin multiplicarla, con multiplicador 0 | no se puede dividir: bloquea |
+    | con ninguna de las dos cuentas | se copia, con aviso; se decide al ver la simulación |
+
+  - **El redondeo:** a centavos, si el valor redondeado por el multiplicador vuelve a dar la base vieja
+    con menos de medio centavo de diferencia. Si no, se guarda el cociente sin redondear.
+  - **No contradice "trasladar, no recalcular":** no interviene ninguna tarifa ni motor. `aCobrar`,
+    `aPagar`, `kmAdicional`, `acompValor` y `adExtraValor` quedan idénticos.
+
+  Cambia 4.8, 4.9 y 4.11.
 
 ---
 
@@ -577,8 +621,8 @@ pasaron a llamarse HU1 a HU3 ("Contradicciones y huecos").
 | H0 | Base común: guardas (proyecto y rol), el mapeo de ids legados (RD10) y el modo simular / ejecutar. Sin foto de origen: la reemplazan los puntos de control (RD15) | todos | — | **Construida en R14 y corrida el 2026-12-25 sobre la copia completa** (resultado en 4.3, sub-paso 0; `servicios/migracion-vantruck/`): la guarda (`vantruck-logistics` simula y ejecuta, `demoapplog` sólo simula, `pf-logistics` nunca, sólo `dev`), la validación del plan, el ejecutor común (lotes de 500, renueva la sesión por lote, sin `registroLog`), la bitácora en `_backup_bitacora` y el mapeo en `_backup_mapeoIds`, con las marcas de descarte (RD10). No reusa `servicios/migracion/`, donde cada servicio trae su backup con nombre fijo y arma su propio mapeo |
 | H1 | Entidades, vehículos, vendedores y `tarifasHabilitadas`; recrea los 6 choferes borrados (RD16); un vehículo por elemento, con id derivado del chofer y la posición (RD17) | 4.3 | H0 | **Construida en R15 y corrida el 2026-12-25 sobre la copia** (resultado en 4.3; `h1-entidades.util.ts` y `h1-entidades.service.ts`, en `servicios/migracion-vantruck/`). No reejecutable. No reusa los servicios viejos: `ChoferMigrationService`, `ClienteMigrationService` y `ProveedorMigrationService` se escribieron para demo: tienen nombres de backup fijos con fecha y cruzan entidades **por CUIT**, que no es único: **2 valores repetidos entre 4 choferes y 19 CUIT que son chofer y proveedor a la vez** (M2-7). El cruce real es por el id numérico viejo, que está en el propio documento (M-C1). Además, `ChoferMigrationService` crea los vehículos con id aleatorio y bajo el chofer aunque sea de proveedor (4.3, punto 4). La "Fecha de nacimiento de choferes" (4.3, punto 6) existe y probablemente no tenga nada que normalizar (M-C3) |
 | H2 | Legajos, con los de los 6 recreados (RD16) y las URL de Storage (RD20) | 4.5 | H1, H9 | **Construida en R16 y corrida el 2026-12-25 sobre la copia** (resultado en 4.5; `h2-legajos.util.ts` y `h2-legajos.service.ts`). No reejecutable. Crea las categorías de documentación que falten. No reusa `LegajoMigrationService`: asume `fechaVto` en milisegundos y en la copia son texto (M-C2), y deja afuera, sin frenar, lo que no cruza. El cruce es por `idChofer` numérico, no por CUIT |
-| H4 | Tarifas: la General fundida, las Especiales y las Personalizadas, la correspondencia `idTarifa` viejo → versión nueva y su verificación valor por valor (RD23) | 4.7 | H1 | **Construida en R18, corrida el 2026-12-25 sobre la copia; se reejecuta con RD26 (R21)** (`h4-tarifas.util.ts`, `h4-verificacion.util.ts` y `h4-tarifas.service.ts`). Reejecutable hasta que corra H5. Deja `_backup_mapeoTarifas`, que se lee con `MapeoTarifasService`, y la regla RD24. No reusa `TarifaMigrationService` |
-| H5 | Operaciones, tableros, `registrosOpEventuales` (desde las operaciones, RD19) y el numerador `OPER` | 4.8, 4.8b | H1, H4, A12 | No existe. `OperacionMigrationService` sólo tiene limpiezas de demo. **El numerador `OPER` no existe en producción** (M2-8: sólo `LQCH`, `LQCL` y `LQPR`): H5 lo crea. **Las eventuales van acá y no en H4** porque su `idOperacion` se resuelve con el mapeo de operaciones. Hoy las migra `TarifaMigrationService`, que necesita la corrección del parseo de `fecha` (D7 del frente Lazy loading + fechas) y depende de los backups de demo con fecha fija |
+| H4 | Tarifas: la General fundida, las Especiales y las Personalizadas, la correspondencia `idTarifa` viejo → versión nueva y su verificación valor por valor (RD23) | 4.7 | H1 | **Construida en R18, corrida el 2026-12-25 sobre la copia, también con RD26 (R21)** (`h4-tarifas.util.ts`, `h4-verificacion.util.ts` y `h4-tarifas.service.ts`). Reejecutable hasta que corra H5. Deja `_backup_mapeoTarifas`, que se lee con `MapeoTarifasService`, y la regla RD24. No reusa `TarifaMigrationService` |
+| H5 | Operaciones, tableros, `registrosOpEventuales` (desde las operaciones, RD19) y el numerador `OPER` | 4.8, 4.8b | H1, H4 | **Construida en R22, sin correr** (`h5-operaciones.util.ts`, `h5-vehiculos.util.ts`, `h5-referencias.util.ts`, `h5-tableros.util.ts`, `h5-verificacion.util.ts` y `h5-operaciones.service.ts`). No reejecutable. Las eventuales van acá y no en H4 porque su `idOperacion` es el de la operación migrada. No reusa `OperacionMigrationService`, que sólo tiene limpiezas de demo, ni `TarifaMigrationService` |
 | H6 | InformeOp e `informesLiq`, en una sola herramienta, con el tramo y el `periodoClave` de RD18 | 4.9, 4.10 | H5, el Excel del usuario | No existe. Una sola herramienta resuelve C9: los ids de los dos lados salen de la misma pasada |
 | H7 | Apertura de saldos | 4.13 | H6, A2 | No existe |
 | H8 | Verificador del modelo nuevo | 4.14 | crece con cada herramienta | No existe. `herramientas/mediciones` lee campos del modelo viejo y no sirve sobre el destino migrado (V1) |
@@ -1543,6 +1587,15 @@ puede.
 - **Corrida de H4 (2026-12-25, R21), sobre la copia:** 169 escrituras y 0 bloqueos. Nico comparó las
   tarifas contra la app vieja y encontró las categorías de relleno (RD26). **Se reejecuta H4 sobre la
   misma base, sin vaciar:** los ids son los mismos y cada documento se reemplaza entero.
+- **Punto de control hecho (RD15, 2026-12-25), con RD26 aplicada:**
+  `gs://vantruck-logistics-firestore-backups/punto-control-tarifas`, **97.643 documentos**, `SUCCESSFUL`
+  en 40 s. Es de la base entera.
+  - **La salida del export dice `PROCESSING` aunque haya terminado.** El estado final se consulta con el
+    nombre de la operación que devuelve el comando:
+
+    ```
+    gcloud firestore operations describe <nombre de la operación> --project vantruck-logistics
+    ```
 - **🟥 Pendiente con Vantruck, antes del corte: un precio sin completar.** La Personalizada vigente
   `tarifasPersCliente/OfZEGb1sDTAxBLDbWBtS` tiene en `null` el `aCobrar` de la sección 2, categoría 1.
   Lo tiene que completar el usuario en la app actual. **Si no, H4 bloquea.** En la copia del ensayo se
@@ -1595,7 +1648,8 @@ puede.
       por qué. Es la lista para el usuario (Fase 5);
     - `impactoRelleno`: por lado, las operaciones que usaban una categoría quitada, cuántas están abiertas
       o sin liquidar, y cuántas tienen una tarifa base distinta de 0. La app vieja las valorizó en 0, así
-      que este último número debería dar 0; si no, hay que mirarlas antes de H5.
+      que este último número debería dar 0; si no, hay que mirarlas antes de H5. **Dio 0 operaciones de
+      los dos lados** (RD26).
   - **El límite exacto de un tramo de km no da igual.** Con 50 km de base y tramos de 10, la app vieja
     cobraba un tramo de más a los 50, 60, 70 km justos. La nueva cierra el tramo ahí, y ya estaba
     corregido a propósito antes de la migración. En los demás km da lo mismo.
@@ -1656,27 +1710,46 @@ puede.
 - **Detalle:** `h4-tarifas.util.ts`, `h4-verificacion.util.ts` y `mapeo-tarifas.util.ts`;
   `migracion-vantruck`, "Checklist — migración de Tarifas a Vantruck"; `modulo-tarifas`.
 
-### 4.8 Operaciones 🟥
+### 4.8 Operaciones
 
 - **Qué:** cada operación vieja al modelo nuevo, con los snapshots históricos **como están**
   (salvo los apartamientos declarados en "Infidelidades de snapshot": la categoría normalizada,
-  RD9, y la razón social del proveedor) y los valores **trasladados, no recalculados**.
+  RD9, y la razón social del proveedor) y los valores **trasladados, no recalculados**. La tarifa base
+  pasa a la convención del modelo nuevo (RD28).
 - **Depende de:** 4.3 (entidades, vehículos y el mapeo de ids legados de su sub-paso 0, para
   `chofer.idProveedor`, RD10) y 4.7 (tarifas: cada operación recibe `tarifaAplicada*`, RD4).
   **Lo necesitan:** 4.8b, 4.9, 4.10 y 4.11.
 - **Punto de control (RD15):** después de 4.7 y justo antes de 4.8, el export de la base entera. Los
   ensayos siguientes vacían (1.1b), lo importan y corren desde acá.
-- **Ejecuta:** herramienta de `/migracion` (H5). El método está "por diseñar"
-  (checklist de Tarifas, paso 6); `OperacionMigrationService` sólo tiene limpiezas de demo. La
-  colección vieja y la nueva se llaman igual (`operaciones`): la herramienta lee las viejas y
-  las reemplaza, y no las puede releer después.
+- **Ejecuta:** `/migracion`, con H5 (construida en R22, sin correr). La colección vieja y la nueva se
+  llaman igual (`operaciones`): H5 lee las viejas y las reemplaza, y no las puede releer después. Por
+  eso no es reejecutable sobre su propia salida.
+- **Bloquea antes de armar nada si:**
+  - falta el mapeo de ids o el de tarifas, o las operaciones no son exactamente las del mapeo;
+  - alguna operación ya está en la forma nueva;
+  - falta `vehiculos` o una General activa;
+  - hay tableros, registros de eventuales o un `numeradores/OPER` que no salieron de H5. Son de una
+    prueba en la app: se borran a mano. **Mientras no se haya hecho 4.8, no cargar operaciones en el
+    destino.**
+- **Después de H5, H0, H1 y H4 quedan bloqueadas,** porque leen las operaciones viejas y pisarían los
+  mapeos que H6 necesita. H9 y H2 no leen operaciones: H5 no las afecta.
+- **Cómo se repite en un ensayo sin vaciar (sin probar).** Sólo mientras no se haya corrido H6:
+  1. importar sólo `operaciones` desde `base-ensayos`. Se puede importar una sola porque ese export se
+     hizo con `--collection-ids`; `punto-control-tarifas` no sirve para esto, porque es de la base entera:
+
+     ```
+     gcloud firestore import gs://vantruck-logistics-firestore-backups/base-ensayos --collection-ids=operaciones --project vantruck-logistics
+     ```
+  2. borrar a mano los documentos `H5_*` de `_backup_bitacora`.
+
+  Los tableros, los registros y el numerador de la corrida anterior quedan, y H5 los reemplaza o los
+  elimina. El numerador tiene que dar el mismo número; si no, bloquea y hay que borrar `OPER`.
 - **Mismo id de documento, campos reescritos.** Cada operación se reescribe sobre **su mismo
   documento**, con el id de Firestore del export. En el modelo nuevo `idOperacion` **es** ese id
   (`interfaces/operacion.ts`: "document ID de Firestore. NO se persiste"), y el número visible
   es otro campo, `numeroOperacion`, que es el que se renumera en el punto 2. Así que renumerar
-  no cambia ningún id. Las 37 descartadas se borran, no se reescriben. La herramienta no
-  existe, así que esto **no está verificado en código**: es el requisito que tiene que cumplir,
-  igual que las herramientas de 4.3 que sí lo cumplen. **Por qué importa:** el mapeo de 4.3
+  no cambia ningún id. Las 37 descartadas se borran, no se reescriben. H5 lo cumple y lo
+  verifica al terminar. **Por qué importa:** el mapeo de 4.3
   lleva `idOperacion` legado → id de documento, y 4.10 lo usa para resolver
   `resumenLiq.operaciones[]`. Si la operación naciera con un id nuevo, ese mapeo apuntaría a un
   documento que ya no existe.
@@ -1698,8 +1771,8 @@ puede.
     y el código probablemente caiga a `fecha`, que es la del viaje y no la de la carga. M6 lo
     hace así.
 - **Dura:** sin medir.
-- **Vuelta atrás:** resetear el destino.
-- **Lo que la herramienta tiene que hacer:**
+- **Vuelta atrás:** vaciar el destino (1.1b) e importar `punto-control-tarifas` (RD15).
+- **Lo que hace la herramienta:**
   1. **Descartar las 37** con fecha inválida: 15 no interpretables, 21 de 2012 y 1 de 2027.
      Todas están abiertas y ninguna aparece en una liquidación ni en una `factura*` (M3-5).
      **El conjunto lo fija H0 (RD10, R14):** 4.8 lee las marcas del mapeo, con la fecha de
@@ -1719,12 +1792,16 @@ puede.
      resuelven a uno; 130 son de los 6 choferes borrados (resuelven contra los vehículos de los
      recreados, RD16); 4 dan varios y 3 no están en su chofer actual (están en otro, de otro
      dueño). **Esas 7 (RD17):** se comparan con el elemento congelado de la operación (marca,
-     modelo, `catOrden`); lo que no resuelve se lista para Nico. **La categoría de `op.vehiculo` se normaliza (RD9):**
+     modelo, `catOrden`); lo que no resuelve se lista para Nico. **Cómo lo hace H5 (R22):** busca por
+     patente, sin mirar mayúsculas, espacios ni guiones, y usa el primer nivel con candidatos: los que
+     H1 creó desde el arreglo de ese chofer; los demás del mismo dueño; cualquier otro (con aviso). Con
+     más de uno desempata el elemento congelado, y si siguen iguales, la primera posición (con aviso).
+     Sin ninguno, bloquea. **La categoría de `op.vehiculo` se normaliza (RD9):**
      `catOrden` intacto, del vehículo viejo, y `nombre` de la tarifa por ese `catOrden`, igual
      que en el `Vehiculo` de 4.3 y en el item de 4.8b. No queda el nombre crudo en el
      snapshot.
   4. **Traducir el estado** (M3-8). Esta tabla es lo que exigen los invariantes del modelo nuevo
-     (CLAUDE.md, "Estado de la operación"), **a confirmar en el diseño de la herramienta**:
+     (CLAUDE.md, "Estado de la operación"). **Confirmada por Nico (RD27):**
 
      | Estado viejo | Operaciones | `ciclo` | `liquidacion` | `proforma` |
      |---|---:|---|---|---|
@@ -1736,12 +1813,31 @@ puede.
      | proformaCh | 40 | cerrada | — | chofer |
      | facCliente + proformaCh | 1 | cerrada | cliente | chofer |
      | abierta | 40 (37 se descartan, quedan 3; derivado) | abierta | — | — |
+     | proformaCl | 0 | cerrada | — | cliente |
+     | facChofer + proformaCl | 0 | cerrada | chofer | cliente |
+     | proformaCh + proformaCl | 0 | cerrada | — | cliente y chofer |
+
+     Las tres últimas (R22) no están en la copia: son para el corte. Otra combinación, bloquea.
 
      **Corregido en R7:** la tabla no tenía la fila `cerrada` (158 operaciones cerradas sin
      liquidar de ningún lado), y sumaba 9.101 en vez de 9.259.
 
   5. **`valoresNuevos`, `adExtra` y `datosTarifaEventual`**, sin `valores`, `tarifaTipo`,
-     `datosTarifaPersonalizada` ni `adExtraConcepto`.
+     `datosTarifaPersonalizada` ni `adExtraConcepto`. Se copian todos los importes menos la tarifa base,
+     que se convierte. **Controles de plata:** las sumas de lo cobrado y lo pagado, antes y después,
+     tienen que ser iguales; y en cada lado, tarifa base × multiplicador más los adicionales tiene que dar
+     el total viejo, con un centavo de tolerancia. Si no, H5 bloquea. Al verificar, además, cada operación
+     tiene que conservar su `aCobrar` y su `aPagar`: dos errores que se compensan pasan una suma.
+     - **La `tarifaBase` que venía multiplicada se divide por su multiplicador (RD28).** No todas vienen
+       así: H5 lo decide por cada lado de cada operación. Los conteos `total_*` miden los valores viejos, y
+       los `base_*_convertidas`, lo que se dividió, con las vivas aparte. El informe trae las convertidas
+       en `basesConvertidas` y las que no cierran con ninguna cuenta en `valoresQueNoCierran`.
+     - **Las que no cierran con ninguna cuenta se copian y hay que mirarlas antes de ejecutar.** Una causa
+       conocida, leída en el código de `main`: al cerrar una Personalizada con adicional por km, la app vieja
+       sumaba los km al total y **no** los guardaba en `kmAdicional`. Ahí la diferencia es ese importe.
+     - **`datosTarifaEventual.valor` ya venía sin multiplicar** en la app vieja: se copia.
+     - **`acompanianteCant`:** el campo viejo es `acompanienteCant`. Donde falta va 1 si lleva
+       acompañante y 0 si no, que es lo que cuentan los dos motores cuando no hay cantidad.
   6. **`tarifaAplicadaCliente` y `tarifaAplicadaChofer` en toda operación que no sea
      eventual, nunca `null` (RD4).** **Salen de RD24:** el nivel, del `tarifaTipo` de la operación
      vieja; la versión, del `idTarifa` que registró (`chofer.idTarifa` y `cliente.idTarifa`) si
@@ -1779,7 +1875,9 @@ puede.
   8. **`resumenProcesado: true` en las 9.219 cerradas**, porque 4.11 las va a sumar. Hoy está
      ausente en 8.376 (M2-6). Sin esto, una baja posterior no resta lo que el Recálculo sumó
      (CLAUDE.md, "Deuda abierta", baja y restauración).
-  9. **`listaParaCerrar: null`** en las 3 abiertas.
+  9. **`listaParaCerrar: null`** en todas.
+  10. **`informeOpCliente` e `informeOpChofer` quedan en `''`.** Los escribe H6 cuando crea los InformeOp
+      (4.9): un puntero a un documento que no existe sería peor.
 - **Condición conocida — las operaciones vivas vienen como están (R7).** **1.016** de las 9.222
   migradas no están liquidadas de los dos lados (M7, con la traducción de la tabla de arriba):
 
@@ -1845,7 +1943,7 @@ puede.
 - **Detalle:** `migracion-vantruck`, "Checklist — migración de Tarifas", paso 6, y "Restricción
   — operaciones abiertas al corte"; `modulo-operaciones`.
 
-### 4.8b ➕🟥 Tableros de asignaciones: uno por cada fecha con operaciones
+### 4.8b ➕ Tableros de asignaciones: uno por cada fecha con operaciones
 
 - **Qué:** **un documento de `asignaciones` por cada fecha con operaciones migradas, sin
   ventana** (RD2), con un item por operación. Son unos 450 documentos para 9.222 operaciones
@@ -1904,7 +2002,7 @@ puede.
     están decididas (RD8). Las tres infidelidades que toca este paso (proveedor, categoría y
     `timestamp`) están en "Infidelidades de snapshot introducidas a propósito".
 - **Depende de:** 4.8 (es la misma pasada). **Lo necesita:** el switch (4.15).
-- **Ejecuta:** la herramienta de 4.8 (no existe).
+- **Ejecuta:** H5, en la misma pasada de 4.8.
 - **Dura:** sin medir. La agrupación es en memoria sobre lo que 4.8 ya recorre.
 - **Vuelta atrás:** resetear el destino.
 - **Verificación:**
@@ -1924,8 +2022,9 @@ puede.
   desde la operación. **No se copian** de `informesOp*` ni de `infOpLiq*`: hay dos generaciones,
   27 operaciones sin el par completo y 1 huérfano (M3-8).
 - **Nota — reconstruir no es recalcular.** El InformeOp **se reformatea** desde la operación. La
-  operación ya trae sus valores congelados (4.8), y el InformeOp los recibe tal cual: no hay
-  aritmética. No se llama a ningún motor de valores (`ValoresTarifaService`,
+  operación ya trae sus valores congelados (4.8), y el InformeOp sale de ellos: no hay
+  aritmética de tarifas: la única cuenta es tarifa base × multiplicador, que es la convención del
+  InformeOp (RD28). No se llama a ningún motor de valores (`ValoresTarifaService`,
   `EdicionInformeOpService.calcular`).
 - **Depende de:** 4.8. **Lo necesitan:** 4.10 y 4.11. **Comparte ids con 4.10** (C9).
 - **Ids derivados (requisito, R13):** el id de cada InformeOp se deriva del de su operación y su
@@ -1936,10 +2035,13 @@ puede.
 - **Vuelta atrás:** resetear el destino.
 - **Verificación:**
   - **18.438** InformeOp (derivado: 9.219 cerradas × 2), sin duplicados por lado;
+  - **H6 escribe `informeOpCliente` e `informeOpChofer`** en cada operación: H5 los deja en `''` (R22);
   - cada operación cerrada con `informeOpCliente` e `informeOpChofer` apuntando a ellos;
   - en cada InformeOp, `datosOperacion.tarifaAplicada` igual a la `tarifaAplicada*` de su lado
     en la operación (checklist de vigencia, punto 2);
-  - en cada InformeOp, el monto igual al del lado correspondiente de la operación.
+  - en cada InformeOp, el total, que sale de tarifa base × multiplicador más los adicionales, igual al
+    `aCobrar` o `aPagar` de la operación, con un centavo de tolerancia. Las que en 4.8 no cerraban con
+    ninguna cuenta no lo van a cumplir: se resuelven antes (RD28).
 - **Detalle:** la spec del runbook; `modulo-reportes` y `modulo-liquidacion`.
 
 ### 4.10 Liquidaciones (`informesLiq`) 🟥
@@ -2270,6 +2372,9 @@ puede.
 - **Vuelta atrás:** sí. Los dos son idempotentes: se vuelven a ejecutar.
 - **Verificación:**
   - la re-simulación de los dos da **0 diferencias**;
+  - en cada resumen, las partes de cada lado (tarifa base, km, acompañante y adicional extra) suman su
+    total, salvo por las operaciones que en 4.8 no cerraban con ninguna cuenta (RD28). La re-simulación no
+    lo ve, porque compara el resumen contra la misma cuenta;
   - los Reportes muestran meses con datos desde 2025-01;
   - en la simulación de comisiones, revisar las operaciones cuyo cliente cambió de vendedor.
 - **Detalle:** `modulo-reportes`, "Recálculo" y checklist de Reportes; `modulo-vendedores`,
@@ -2709,13 +2814,13 @@ Ninguno está resuelto acá. Cada uno dice qué choca y qué paso afecta.
   restaura.** Agregado como 4.8b. **En R2:** el alcance está decidido (RD2: un tablero por cada
   fecha, construido desde las operaciones en la pasada de 4.8; `tableroDiario` no viaja). V1
   confirmó que el camino de Liquidación no toca `asignaciones`, y V2, que el item se reconstruye
-  entero desde la operación migrada (4.8b). Sigue 🟥 porque la herramienta no existe.
+  entero desde la operación migrada (4.8b). La construyó H5 (R22).
 
 - **HU2 (H2 hasta R12) — La traducción del estado de la operación.** La checklist de Tarifas, paso 6, describe la
   migración de operaciones sólo por sus campos de tarifa. No dice cómo se traducen los estados
   viejos (`facturada`, `facCliente`, `facChofer`, `proformaCh`…) a los tres ejes de `EstadoOp`,
-  ni que hay que poner `resumenProcesado: true` en las cerradas. La tabla de 4.8 propone la
-  traducción a partir de los invariantes, a confirmar.
+  ni que hay que poner `resumenProcesado: true` en las cerradas. La tabla de 4.8 propuso la
+  traducción a partir de los invariantes. **Cerrado: RD27 (R22) la confirmó.**
 
 - **HU3 (H3 hasta R12) — La suma de control de las liquidaciones.** Para verificar 4.10 hace
   falta Σ `total` por tipo de `resumenLiq` sobre todos los documentos. M3-2 la mide sólo sobre los
@@ -2741,6 +2846,7 @@ error de la herramienta, no una decisión.** Para sumar uno, se agrega con su pa
 | I3 | `timestamp` del tablero | la **fecha de la operación**, como medianoche de Argentina | el instante en que se armó el tablero | no hay fuente: `tableroDiario` no viaja (RD1). Entre las dos falsedades posibles, ésta es la más cercana. Estampar "ahora" diría que unos 450 tableros se tocaron el mismo día, y no se sabe qué lee el `timestamp` (RD8) | 4.8b |
 | I5 | `periodo.tramo` de las 61 liquidaciones con `periodo` "quincena" | `'1q'` o `'2q'` según las fechas de sus operaciones (25 y 34), y `'mes'` en las 2 que cruzan | el tramo que declaró quien la emitió | el valor guardado no dice qué quincena, y el tramo es obligatorio en el modelo nuevo; las fechas de las operaciones son la única fuente (RD18) | 4.10 |
 | I4 | `op.vehiculo` de la operación ambigua de las dos AAA111 | el vehículo de la **primera coincidencia** por dominio | el vehículo realmente usado | el snapshot viejo no tiene id de vehículo; con dos candidatos, no hay cómo elegir sin mirar. Se revisa en V13 y se corrige si no es el correcto, así que puede dejar de ser infidelidad | 4.8 punto 3, V13 de 4.14 |
+| I6 | `fecha` del registro de cada eventual (`registrosOpEventuales`) | la fecha de la **operación** | la del cierre, que es la que guarda el modelo nuevo | la operación vieja no guarda cuándo se cerró (RD19, R22) | 4.8 |
 
 No son infidelidades, y por eso no están en la lista:
 - `idItem`: el modelo no le pide historia, es una identidad local de la fila;
@@ -2858,8 +2964,9 @@ No se decide acá. Cada uno dice qué paso bloquea.
 - **A11 — Las 43 liquidaciones con `cobrado: true` de 2025-01 a 2025-03,** en un sistema que no
   registró ningún cobro. No cambia la apertura (la fuente es el Excel), pero conviene saber qué
   marcaba ese campo antes de descartarlo.
-- **A12 — La traducción del estado de las operaciones (tabla de 4.8)** y qué pasa con las 5
-  `proforma` y sus 41 operaciones con `proformaCh` (HU2).
+- ~~**A12 — La traducción del estado de las operaciones (tabla de 4.8).**~~ **Ya no está abierta: RD27
+  (R22).** La tabla quedó confirmada, con las 41 operaciones con `proformaCh` en `cerrada` y
+  `proforma.chofer`. Sus 5 `proforma` las arma H6 (4.10).
 - ~~**A13 — Los tableros de asignaciones de las fechas migradas (4.8b).**~~ **Ya no está
   abierta: RD2.** Uno por cada fecha, construido desde las operaciones. El detalle que quedaba
   sobre `ref.categoria` (nombre crudo o normalizado) lo cerró RD8 en R3, y RD9 en R4 lo extendió
