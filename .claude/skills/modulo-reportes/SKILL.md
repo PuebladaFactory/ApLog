@@ -165,7 +165,8 @@ borró con `editar-inf-op` en el cierre de Tarifas.)
   `informesOp` (módulo 'informesOp') y `resumenesOp` (módulo 'resumenes') en
   `pf-logistics` junto con el código nuevo (sin ellas, `user` no puede cerrar
   operaciones); Recálculo de todo el histórico (rol dev + id del proyecto),
-  simulando primero un rango (las ops con error bloquean la ejecución); las
+  simulando primero un rango (las ops con error bloquean la ejecución; corrido
+  el 2026-12-26 sobre la copia, runbook 4.11, y se repite en el corte); las
   ops históricas tienen que estar ya traducidas al modelo nuevo (ver
   la skill `migracion-vantruck`, "Checklist — migración de Tarifas a Vantruck", paso 6); después, borrar la
   colección `resumenOpMensual`, su mapeo en `firestore.rules` y en

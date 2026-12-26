@@ -235,9 +235,16 @@ A14 quedó resuelta (RD7).
   pagarlo, y sale de I9;
 - 4.11: el par de cada vendedor se lee de `base-ensayos`, en una base temporal, no en `pf-logistics`.
 
+**Pasada R30 (2026-12-26), H10 ejecutada:**
+- 1.9: las reglas, redesplegadas con el mapeo de `resumenVenta`;
+- 3.1: `base-ensayos-ventas`, hecho. Cada ensayo importa los dos exports;
+- 4.11: el Recálculo de resúmenes y H10 terminaron, con sus resultados; el procedimiento de los vendedores, probado;
+  y el punto de control nuevo, `punto-control-comisiones`;
+- RD34: sin los nombres de los vendedores.
+
 Hasta R7, ninguna pasada cambió la estructura, el orden de los pasos ni los irreversibles. R8
 agregó un paso, 1.1b, y R9 otro, 5.1b, sin mover los demás. R13 y R14 no agregaron ni movieron
-ninguno: H9 es un sub-paso de 4.5. R15 a R26 tampoco. R27 retiró el 2.3: quedan 50 pasos. R28 y R29
+ninguno: H9 es un sub-paso de 4.5. R15 a R26 tampoco. R27 retiró el 2.3: quedan 50 pasos. R28 a R30
 no movieron ninguno.
 
 ---
@@ -288,7 +295,7 @@ Marcas:
 | 1.6 | `auth:import` de los 5 usuarios — **hecho** | comando | sin medir | borrar usuarios |
 | 1.7 | Escribir los 5 `/users` con `role` — **hecho** | Nico, consola | sin medir | sí |
 | 1.8 | Verificar los 5 claims — **hecho** | comando | sin medir | — |
-| 1.9 | `firestore.rules` — **hecho; repetir antes de H10** (R29) | deploy | sin medir | redeploy |
+| 1.9 | `firestore.rules` — **hecho, y redesplegado para H10** (R30) | deploy | sin medir | redeploy |
 | 1.10 ➕ | Deploy de la app y prueba de humo — **en parte** | deploy | sin medir | sí |
 | **Fase 2** | **Limpieza previa en producción** | | | |
 | 2.1, 2.2 y 2.4 | CUIT y tarifas (el 2.3 se retiró en R27) | Nico, app vieja | sin medir | editar de vuelta |
@@ -306,7 +313,7 @@ Marcas:
 | 4.8b ➕ | Tableros de asignaciones: uno por cada fecha con operaciones | `/migracion` (H5) | en 4.8 | punto de control de 4.7 |
 | 4.9 | InformeOp reconstruidos | `/migracion` (H6) | ~6,5 min, con 4.10 | punto de control de 4.8, o repetir H6 |
 | 4.10 | Liquidaciones (`informesLiq`) | `/migracion` (H6, y H6b 🟥) | con 4.9; H6b, sin medir | punto de control de 4.8, o repetir H6 |
-| 4.11 | Recálculo de `resumenesOp`, y comisiones de venta | `/migracion` (Recálculo y H10) | **sin medir** (C6) | repetir, o punto de control de 4.10 |
+| 4.11 | Recálculo de `resumenesOp`, y comisiones de venta | `/migracion` (Recálculo y H10) | unos minutos, sin cronometrar (C6) | repetir, o punto de control de 4.10 |
 | 4.12 | Proveedores y comprobantes externos pendientes | Nico, app nueva | sin medir | sí (UI) |
 | 4.13 🟧 | Apertura de saldos | `/migracion` 🟥 | sin medir | sólo reset |
 | 4.14 | Verificaciones | Nico + verificador (H8) | sin medir | — |
@@ -325,7 +332,7 @@ spec más el 4.8b) y 7 en Fase 5: **51 en total**. Sin contar la Fase 0 ni el 1.
 están hechos, quedan 43 por ejecutar. En la segunda pasada entró el 1.0 y salió el 2.5 (la
 operación ambigua pasó a la verificación V13 de 4.14). En R8 entró el 1.1b y en R9 el 5.1b.
 **Al 2026-12-25 (R18)** también están hechos 1.0 y 1.3 a 1.9: de esos 43 quedan 35, con 1.2 y 1.10
-hechos en parte. **R27 retiró el 2.3:** quedan 3 en la Fase 2, 50 en total y 34 por ejecutar. Los pasos de la Fase 4 que ya corrieron sobre la copia (4.3 y 4.5) siguen contando
+hechos en parte. **R27 retiró el 2.3:** quedan 3 en la Fase 2, 50 en total y 34 por ejecutar. Los pasos de la Fase 4 que ya corrieron sobre la copia (4.3, 4.5 y 4.7 a 4.11, salvo H6b) siguen contando
 como pendientes: se repiten en cada ensayo y en el corte.
 
 ---
@@ -733,8 +740,8 @@ Cada una dice qué paso cambia.
 - **RD34 (R29) — Las comisiones se migran desde lo registrado, no se recalculan.** Decisión de Nico, 2026-12-26: "no
   inventemos nada". Cada `informesVenta` es una comisión y cada `resumenVenta`, una liquidación pagada. **El
   Recálculo de comisiones no se ejecuta en la migración.**
-  - **Por qué:** hay 93 `informesVenta`, y la simulación del Recálculo sobre 2026 dio 100 (Lopez 55 por 1.876.653,
-    Cuasnicu 42 por 1.099.850 y Luque 3 por 32.700): completa con la asignación de hoy también operaciones que nunca
+  - **Por qué:** hay 93 `informesVenta`, y la simulación del Recálculo sobre 2026 dio 100 (55 por
+    1.876.653, 42 por 1.099.850 y 3 por 32.700, una cifra por vendedor): completa con la asignación de hoy también operaciones que nunca
     tuvieron comisión.
   - **Lo que figura manda:** la base es el importe registrado, aunque no sea el `aCobrar` de la operación. El
     porcentaje es el del resumen donde se liquidó y, en las pendientes, el de la asignación de hoy.
@@ -764,7 +771,7 @@ pasaron a llamarse HU1 a HU3 ("Contradicciones y huecos").
 | H5 | Operaciones, tableros, `registrosOpEventuales` (desde las operaciones, RD19) y el numerador `OPER` | 4.8, 4.8b | H1, H4 | **Construida en R22 y corrida el 2026-12-26 sobre la copia** (resultado en 4.8; la primera ejecución falló por el tamaño del lote, R25) (`h5-operaciones.util.ts`, `h5-valores.util.ts`, `h5-proteccion.util.ts`, `h5-vehiculos.util.ts`, `h5-referencias.util.ts`, `h5-tableros.util.ts`, `h5-verificacion.util.ts` y `h5-operaciones.service.ts`). No reejecutable. Las eventuales van acá y no en H4 porque su `idOperacion` es el de la operación migrada. No reusa `OperacionMigrationService`, que sólo tiene limpiezas de demo, ni `TarifaMigrationService` |
 | H6 | InformeOp e `informesLiq`, en una sola herramienta, con el tramo y el `periodoClave` de RD18 | 4.9, 4.10 | H5 | **Construida en R26, ajustada en R27 y corrida el 2026-12-26 sobre la copia** (resultado en 4.10) (`h6-informes-op.util.ts`, `h6-lectura.util.ts`, `h6-diferencias.util.ts`, `h6-revertidos.util.ts`, `h6-liquidaciones.util.ts`, `h6-plata.util.ts`, `h6-verificacion.util.ts` y `h6-liquidaciones.service.ts`). Reejecutable, en lotes de 200. No lee el Excel (RD31). Una sola herramienta resuelve C9: los ids de los dos lados salen de la misma pasada |
 | H6b | Marca `'facturado'`, sin comprobante, las liquidaciones de la lista del usuario (RD6, RD31) | 4.10 | H6, el Excel del usuario | No existe |
-| H10 | Comisiones de venta y sus liquidaciones, desde lo registrado (RD34) | 4.11 | H5 | **Construida en R29, sin correr** (`h10-comisiones.util.ts`, `h10-verificacion.util.ts`, `h10-comisiones.service.ts` y `mapeo-vendedores.util.ts`). Reejecutable, en lotes de 200. Verifica con la misma lógica del Recálculo de comisiones, que salió de `RecalculoComisionesService` a `recalculo-comisiones.util.ts` |
+| H10 | Comisiones de venta y sus liquidaciones, desde lo registrado (RD34) | 4.11 | H5 | **Construida en R29 y corrida el 2026-12-26 sobre la copia** (resultado en 4.11) (`h10-comisiones.util.ts`, `h10-verificacion.util.ts`, `h10-comisiones.service.ts` y `mapeo-vendedores.util.ts`). Reejecutable, en lotes de 200. Verifica con la misma lógica del Recálculo de comisiones, que salió de `RecalculoComisionesService` a `recalculo-comisiones.util.ts` |
 | H7 | Apertura de saldos | 4.13 | H6, A2 | No existe |
 | H8 | Verificador del modelo nuevo | 4.14 | crece con cada herramienta | No existe. `herramientas/mediciones` lee campos del modelo viejo y no sirve sobre el destino migrado (V1) |
 | H9 | Archivos de legajos: de Cloudinary a Storage (RD20) | 4.5, antes de H2 | H0, 1.4 | **Construida en R16 y corrida el 2026-12-25 sobre la copia** (resultado en 4.5; `h9-archivos.util.ts`, `h9-archivos.service.ts` y `archivos-migracion.service.ts`). Reejecutable: saltea lo que ya está en Storage |
@@ -772,8 +779,8 @@ pasaron a llamarse HU1 a HU3 ("Contradicciones y huecos").
 **Lo que ya sirve:** el Recálculo de resúmenes (4.11), en cualquier proyecto
 (rol `dev` y el id del proyecto escrito). El de comisiones también funciona, pero en la migración no se
 ejecuta (RD34). H0 ya corrió sobre la copia completa (2026-12-25, 4.3).
-H1 también corrió sobre la copia (2026-12-25, 4.3), y después H9 y H2 (2026-12-25, 4.5), H4 (2026-12-25, 4.7)
-y H5 (2026-12-26, 4.8).
+H1 también corrió sobre la copia (2026-12-25, 4.3), y después H9 y H2 (2026-12-25, 4.5), H4 (2026-12-25, 4.7),
+H5 (2026-12-26, 4.8), H6 (2026-12-26, 4.9 y 4.10), el Recálculo de resúmenes y H10 (2026-12-26, 4.11).
 
 **Dónde se prueba cada una.** Demo no tiene datos del modelo viejo, y sus colecciones se llaman
 igual que las que se migran (`choferes`, `operaciones`…): correr ahí H1 a H6 no prueba nada y
@@ -1183,8 +1190,8 @@ runbook escribe sin él. El mail no se anota acá.
   `firebase deploy --only firestore:rules --project <destino>`. Antes, la batería de tests de
   reglas contra el emulador (`functions/test-*-rules.mjs`).
 - **Hecho (2026-12-24, R15):** desplegadas, con los 5 claims ya verificados.
-- **Hay que repetirlo antes de H10 (R29).** `resumenVenta` no tenía mapeo en `moduloDe()`, y sin él ni `dev` la
-  puede leer. Ya está en el archivo, con el perfil de Vendedores.
+- **Redesplegadas antes de H10 (2026-12-26, R30).** `resumenVenta` no tenía mapeo en `moduloDe()`, y sin él ni `dev`
+  la puede leer. Lleva el perfil de Vendedores.
 - **Dura:** sin medir.
 - **Vuelta atrás:** redeployar la versión anterior.
 - **Verificación:** todos los `test-*-rules.mjs` en verde contra el emulador, y en 1.10 cada rol
@@ -1333,16 +1340,16 @@ cuánto dura cada paso de verdad. Sin switch.
   gcloud firestore export gs://vantruck-logistics-firestore-backups/base-ensayos --collection-ids=<las 25> --project vantruck-logistics
   ```
 
-  Cada ensayo vacía el destino (1.1b) e importa **ese** export.
+  Cada ensayo vacía el destino (1.1b) e importa **ese** export y el de ventas (abajo).
 - **`base-ensayos` no tiene `informesVenta` ni `resumenVenta` (R29).** Es anterior a RD34. Sin ellas H10 bloquea.
-  Se exportan aparte, **antes del próximo vaciado**: hoy están en el destino, que es la copia completa, y ninguna
-  herramienta las escribe.
+  Se exportaron aparte, desde el destino, que era la copia completa; ninguna herramienta las escribe. **Hecho (R30):**
+  `gs://vantruck-logistics-firestore-backups/base-ensayos-ventas`, **95 documentos**, `SUCCESSFUL`, el 2026-12-26.
 
   ```
   gcloud firestore export gs://vantruck-logistics-firestore-backups/base-ensayos-ventas --collection-ids=informesVenta,resumenVenta --project vantruck-logistics
   ```
 
-  Desde entonces, cada ensayo importa los dos exports, uno después del otro. **Sin hacer.**
+  **Cada ensayo importa los dos exports,** uno después del otro: juntos dan **12.484** documentos.
 - **A favor:**
   - no se lee producción en cada pasada;
   - los datos son los mismos que midieron A1 a A3 y M2 a M10, así que **las cifras esperadas de
@@ -2676,8 +2683,8 @@ puede.
   asignaciones). **Lo necesita:** 4.14.
 - **Ejecuta:** `/migracion` → Recálculo de resúmenes (rol dev y el id del proyecto escrito; primero, simular un
   rango) y H10.
-- **Antes de H10, sobre la copia actual (R29).** En una pasada desde cero, con H0 de R29 y las 27 colecciones, no
-  hace falta ninguno de los dos:
+- **Antes de H10, sobre la copia actual: hecho (R30).** En una pasada desde cero, con H0 de R29 y las 27
+  colecciones, no hace falta ninguno de los dos:
   1. desplegar `firestore.rules` al destino (1.9);
   2. crear a mano la correspondencia de los vendedores: H0 corrió antes de R29 y, después de H5, no se puede repetir.
      - En la consola del destino, bajo `Vantruck/datos/_backup_mapeoIds`, un documento con id `vendedores` y un
@@ -2685,7 +2692,8 @@ puede.
      - Una entrada por cada uno de los 3 vendedores: la clave es su `idVendedor` viejo y el valor, de tipo
        texto, su id de documento.
      - H1 conservó el id de documento y sacó el `idVendedor`. **El par sale de `base-ensayos`,** que es anterior a
-       H1; a producción no se entra, ni a leer. Lo hace Nico, en Cloud Shell. **Procedimiento sin probar:**
+       H1; a producción no se entra, ni a leer. Lo hace Nico, en Cloud Shell. **Probado el 2026-12-26: funcionó tal
+       como está escrito.**
 
        a. crear una base temporal en el destino:
 
@@ -2698,6 +2706,8 @@ puede.
           ```
           gcloud firestore import gs://vantruck-logistics-firestore-backups/base-ensayos --collection-ids=vendedores --database=consulta-vendedores --project vantruck-logistics
           ```
+
+          El import puede seguir diciendo `PROCESSING` aunque ya haya terminado.
 
           **⚠ El import lleva siempre `--database=consulta-vendedores`.** Sin ese parámetro escribe en `(default)` y
           pisa los vendedores ya migrados por H1.
@@ -2712,7 +2722,8 @@ puede.
           ```
           gcloud firestore databases delete --database=consulta-vendedores --project vantruck-logistics
           ```
-     - Si se vuelve a un punto de control anterior, hay que crearlo de nuevo: ninguno lo tiene.
+     - `punto-control-comisiones` ya lo incluye. Si se vuelve a un punto de control anterior a ése, hay que crearlo
+       de nuevo: ninguno lo tiene.
 - **Qué escribe H10:**
   - **una comisión por `informesVenta`,** con el id que usa la app (`<operación>_<vendedor>`) y la base registrada.
     La que está en un resumen lleva el porcentaje de ese resumen y queda liquidada; las demás, el de la asignación
@@ -2735,7 +2746,21 @@ puede.
     liquidación como emisión y como pago;
   - al editar el importe de una operación se actualizaba un solo `informesVenta`, y nunca el resumen ya hecho. Por
     eso la base registrada puede no ser el `aCobrar`: H10 avisa cuáles.
-- **Dura:** **sin medir.** La cifra de "≈90 minutos, tandas de 100" no es de esta herramienta:
+- **Resultado sobre la copia (2026-12-26): terminados los dos,** primero el Recálculo de resúmenes y después H10. Las
+  cifras son de la copia del 2026-12-21: **en el corte cambian.**
+  - **Recálculo de resúmenes,** de 2025-01 a 2026-12: 9.219 operaciones, 5.227 de 2025 y 3.992 cerradas de 2026. Los
+    totales de 2025 coinciden con la suma de sus partes, en cliente y en chofer.
+  - **H10,** corrida `H10_2026-12-26T22-21-51-446Z`: 369 escrituras en 2 lotes, sin bloqueos, sin avisos y sin
+    problemas en la verificación. Las pruebas manuales en la app dieron bien.
+    - 93 comisiones: 22 liquidadas y 71 pendientes;
+    - monto 2.884.953: 671.850 liquidado y 2.213.103 pendiente;
+    - 2 liquidaciones pagadas por 671.850, el mismo importe que las comisiones liquidadas;
+    - 0 comisiones con una base distinta del `aCobrar`;
+    - operaciones: 93 con su comisión, 180 en `[]`, 0 abiertas con vendedor y 8.949 sin tocar. Suman 9.222.
+- **Punto de control después de 4.11 (RD15):**
+  `gs://vantruck-logistics-firestore-backups/punto-control-comisiones`, **120.570 documentos**, `SUCCESSFUL`. Es la base
+  entera, después del Recálculo de resúmenes y de H10, y desde ahí se sigue con 4.12.
+- **Dura:** unos minutos el Recálculo de resúmenes; ninguno de los dos se cronometró. La cifra de "≈90 minutos, tandas de 100" no es de esta herramienta:
   coincide con la medición de `TAMANIO_TANDA` del recálculo **por vigencia** (C6). El Recálculo
   de `resumenesOp` lee por meses y escribe en lotes de 500, sin tandas de 100. **La duración
   real la mide el ensayo (3.3).**
@@ -2748,11 +2773,12 @@ puede.
     total (RD28, RD29). La re-simulación no
     lo ve, porque compara el resumen contra la misma cuenta;
   - los Reportes muestran meses con datos desde 2025-01;
-  - H10: **93** comisiones y **2** liquidaciones sobre la copia. La herramienta relee lo escrito y comprueba que cada
+  - H10: **93** comisiones y **2** liquidaciones sobre la copia del 2026-12-21; en el corte, tantas como
+    `informesVenta` y `resumenVenta` haya. La herramienta relee lo escrito y comprueba que cada
     línea tenga su comisión y al revés, que el saldo sea monto menos liquidado y que las operaciones no hayan
     cambiado en nada más;
   - la simulación del Recálculo de comisiones no completa ninguna operación y no crea ninguna comisión. Las únicas
-    diferencias posibles son las de base registrada distinta (V6).
+    diferencias posibles son las de base registrada distinta (V6): sobre la copia, 0.
 - **Detalle:** `modulo-reportes`, "Recálculo" y checklist de Reportes; `modulo-vendedores`, checklist.
 
 ### 4.12 Proveedores externos y comprobantes externos (tanda de pendientes)
@@ -2819,7 +2845,7 @@ Todas, en este orden. Cualquiera que falle detiene el switch.
 | V3 | Abiertas: `op.chofer.id` resuelve | 3 de 3 (derivado) | "Chequeo del día del corte", 2 |
 | V4 | Validación del lote sobre las abiertas | 0 `valoresDesfasados` | "Chequeo del día del corte", 3; "Restricción — operaciones abiertas…" |
 | V5 | InformeOp: `tarifaAplicada` igual a la de la operación | todos los no anulados | checklist de vigencia, 2 |
-| V6 | Re-simulación de resúmenes y de comisiones. Las dos se simulan; la de comisiones no se ejecuta nunca (RD34) | 0 diferencias. En comisiones, salvo las de `conOtraBase` de H10, que dan distinto en base, monto y saldo a propósito | 4.11 |
+| V6 | Re-simulación de resúmenes y de comisiones. Las dos se simulan; la de comisiones no se ejecuta nunca (RD34) | 0 diferencias. En comisiones, salvo las de `conOtraBase` de H10, que dan distinto en base, monto y saldo a propósito (0 sobre la copia del 2026-12-21) | 4.11 |
 | V7 | `informesLiq` con `estadoFinanciero` consistente | 0 inconsistentes | checklist editarInformeOp, 3 |
 | V8 | AJ de apertura sobre informes en `'facturado'` | 0 fuera de `'facturado'` | "Restricción — saldos de apertura" |
 | V9 | Saldos por entidad contra el Excel | 0 diferencias | 4.13 |
@@ -3071,8 +3097,8 @@ Ninguno está resuelto acá. Cada uno dice qué choca y qué paso afecta.
   `resumenesOp` (`RecalculoResumenesService`) trabaja de otra forma: lee por rango de meses, suma
   en memoria y escribe en lotes de 500. No tiene tandas de 100 ni una transacción por operación.
   **Lo más probable es que tarde bastante menos.** **La duración de 4.11 no está medida, y la
-  mide el ensayo (3.3).** Desde R2, la tabla y el paso 4.11 dicen "sin medir" en vez de la
-  cifra.
+  mide el ensayo (3.3).** Desde R2, la tabla y el paso 4.11 no llevan esa
+  cifra. **Corrido el 2026-12-26 (R30):** tardó unos minutos, sin cronometrar.
 
 - **C7 — La General vieja son tres linajes; la nueva es uno. CORREGIDA en R2: la fusión reduce
   las versiones, no las multiplica.** El modelo viejo tiene `tarifasGralChofer`,

@@ -353,7 +353,8 @@ Después del backup completo y de deployar este código en `pf-logistics`:
    referencia.
    **Después de H5 va H6** (runbook, 4.9 y 4.10), y recién entonces el Recálculo de resúmenes y H10 (4.11).
    **H10 migra las comisiones de venta desde `informesVenta` y `resumenVenta`; el Recálculo de comisiones no se
-   ejecuta (RD34).** Necesita la correspondencia de los vendedores que deja H0 en `_backup_mapeoIds/vendedores`. H6 crea los InformeOp y las
+   ejecuta (RD34).** Necesita la correspondencia de los vendedores que deja H0 en `_backup_mapeoIds/vendedores`.
+   Los dos corrieron el 2026-12-26 sobre la copia (resultados en el runbook, 4.11). H6 crea los InformeOp y las
    liquidaciones desde las operaciones migradas, y completa sus punteros. No lee el Excel de las facturadas
    (RD31): las marca H6b, que todavía no existe. La liquidación vigente que no cierra con sus operaciones lleva un
    renglón más, "Diferencia con el detalle del sistema anterior" (RD32): sin él, la primera edición movería el total.

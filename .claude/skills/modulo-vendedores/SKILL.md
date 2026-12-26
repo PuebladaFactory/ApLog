@@ -139,7 +139,8 @@ colecciones `informesVenta` / `resumenVenta` en Vantruck y sus mapeos en
      documento ANTES de que `ClienteMigration` descarte `idCliente`, y pasar
      las asignaciones a `Cliente.comisionesVenta`.
   3. **Las comisiones se migran desde lo registrado, con H10; el Recálculo no se ejecuta** (RD34 y
-     4.11 del runbook, decisión de Nico, 2026-12-26). Cada `informesVenta` es una comisión, con su
+     4.11 del runbook, decisión de Nico, 2026-12-26). H10 corrió ese día sobre la copia, sin bloqueos ni
+     avisos, y se repite en el corte. Cada `informesVenta` es una comisión, con su
      importe registrado. Las operaciones cerradas que nunca la tuvieron, de un cliente que hoy tiene
      vendedor, quedan con `cliente.comisiones: []` para que el Recálculo no la invente. **Las de un
      cliente que hoy no tiene vendedor quedan sin el campo:** después de asignarle uno, correr el
