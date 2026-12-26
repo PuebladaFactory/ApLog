@@ -12,6 +12,9 @@
     Estado en esta base:
     @if (ultima) {
       <b>{{ ultima.estado }}</b> — {{ ultima.inicio }} ({{ ultima.email || 'sin email' }})
+      @if (ultima.escriturasHechas !== undefined) {
+        · falló con {{ ultima.escriturasHechas | number }} escrituras hechas
+      }
     } @else if (errorEstado) {
       <span class="text-danger">{{ errorEstado }}</span>
     } @else {

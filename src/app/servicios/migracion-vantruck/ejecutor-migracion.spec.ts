@@ -1,8 +1,11 @@
-import { EscrituraBatch } from 'src/app/servicios/database/db-firestore.service';
+import { TestBed } from '@angular/core/testing';
+import { DbFirestoreService, EscrituraBatch } from 'src/app/servicios/database/db-firestore.service';
 import { RolUsuario } from 'src/app/interfaces/usuario';
-import { DependenciasEjecutor, EjecutorMigracion, TAMANIO_LOTE } from './ejecutor-migracion';
+import { DependenciasEjecutor, EjecutorMigracion, esLoteDemasiadoGrande, TAMANIO_LOTE } from './ejecutor-migracion';
+import { HerramientaOperacionesService } from './h5-operaciones.service';
 import { HerramientaMigracion, PlanHerramienta } from './herramienta-migracion';
 import { COLECCION_BITACORA, EntradaBitacora } from './bitacora.util';
+import { MapeoIdsService } from './mapeo-ids.service';
 
 /** Doble de la base: colecciones en memoria, commits contados, y un lote que puede fallar. */
 class BaseDoble {
@@ -44,6 +47,7 @@ function herramienta(opciones: {
   bloqueos?: string[];
   verificar?: () => Promise<string[]>;
   trabajoPrevio?: PlanHerramienta['trabajoPrevio'];
+  tamanioLote?: number;
 } = {}): HerramientaMigracion & { preparadas: number } {
   const h = {
     id: opciones.id ?? 'HX',
@@ -51,6 +55,7 @@ function herramienta(opciones: {
     paso: '0',
     dependeDe: opciones.dependeDe ?? [],
     reejecutable: opciones.reejecutable ?? true,
+    tamanioLote: opciones.tamanioLote,
     ayuda: [],
     preparadas: 0,
     async preparar(): Promise<PlanHerramienta> {
@@ -187,7 +192,8 @@ describe('EjecutorMigracion — simular y ejecutar (H0)', () => {
     const h = herramienta({ escrituras: () => muchas(TAMANIO_LOTE * 3) });
     await ejecutor.simular(h);
     await expectAsync(ejecutor.ejecutar(h, 'vantruck-logistics')).toBeRejectedWithError(/lote rechazado/);
-    expect(base.commits.length).toBe(3);
+    // La última anota en la bitácora hasta dónde llegó.
+    expect(base.commits.map(c => c.length)).toEqual([1, 500, 500, 1]);
     expect(base.bitacora().map(e => e.estado)).toEqual(['iniciada']);
   });
 
@@ -232,6 +238,140 @@ describe('EjecutorMigracion — simular y ejecutar (H0)', () => {
     const antes = base.escriturasDeNegocio();
     await expectAsync(ejecutor.ejecutar(h1, 'vantruck-logistics')).toBeRejectedWithError(/bloqueos o problemas/);
     expect(base.escriturasDeNegocio()).toBe(antes);
+  });
+});
+
+describe('EjecutorMigracion — el tamaño de los lotes', () => {
+  const GRANDE = 'Transaction too big. Decrease transaction size.';
+
+  /** Rechaza los lotes de datos de más de `maximo`, sin escribir nada, como Firestore. */
+  class BaseConLimite extends BaseDoble {
+    rechazados: number[] = [];
+    constructor(private readonly maximo: number, private readonly mensaje = GRANDE) { super(); }
+    override async commitBatch(escrituras: EscrituraBatch[]): Promise<void> {
+      if (escrituras[0].coleccion !== COLECCION_BITACORA && escrituras.length > this.maximo) {
+        this.rechazados.push(escrituras.length);
+        throw new Error(this.mensaje);
+      }
+      await super.commitBatch(escrituras);
+    }
+    lotes(): EscrituraBatch[][] {
+      return this.commits.filter(c => c[0].coleccion !== COLECCION_BITACORA);
+    }
+  }
+
+  async function correr(base: BaseDoble, h: HerramientaMigracion, mensajes: string[] = []) {
+    const { ejecutor, renovaciones } = crear(base);
+    await ejecutor.simular(h);
+    return { r: await ejecutor.ejecutar(h, 'vantruck-logistics', m => mensajes.push(m)), renovaciones };
+  }
+
+  async function errorDe(base: BaseDoble, h: HerramientaMigracion): Promise<Error> {
+    try {
+      await correr(base, h);
+    } catch (e: unknown) {
+      return e as Error;
+    }
+    throw new Error('no falló');
+  }
+
+  it('parte el que no entra: todo una sola vez, en orden, y conserva el tamaño que entró', async () => {
+    const base = new BaseConLimite(30);
+    const mensajes: string[] = [];
+    const { r, renovaciones } = await correr(base, herramienta({ escrituras: () => muchas(230), tamanioLote: 100 }), mensajes);
+    expect(base.rechazados).toEqual([100, 50]);
+    expect(base.lotes().map(l => l.length)).toEqual([25, 25, 25, 25, 25, 25, 25, 25, 25, 5]);
+    expect(base.lotes().flat().map(e => e.id)).toEqual(muchas(230).map(e => e.id));
+    expect(r).toEqual(jasmine.objectContaining({ estado: 'terminada', lotes: 10, escrituras: 230 }));
+    // Una por intento, también los rechazados, y una al final.
+    expect(renovaciones.length).toBe(13);
+    expect(mensajes).toContain('Escribiendo: 25 de 230 escrituras…');
+    expect(base.bitacora()[0].escriturasHechas).toBeUndefined();
+  });
+
+  it('con un número impar no pierde ni repite ninguna', async () => {
+    const base = new BaseConLimite(2);
+    await correr(base, herramienta({ escrituras: () => muchas(7), tamanioLote: 7 }));
+    expect(base.lotes().flat().map(e => e.id)).toEqual(muchas(7).map(e => e.id));
+  });
+
+  it('reconoce el error por su mensaje, con el prefijo del SDK y sin mirar mayúsculas', () => {
+    expect(esLoteDemasiadoGrande(new Error(GRANDE))).toBeTrue();
+    expect(esLoteDemasiadoGrande(new Error(`FirebaseError: [code=invalid-argument]: ${GRANDE.toUpperCase()}`))).toBeTrue();
+    expect(esLoteDemasiadoGrande(GRANDE)).toBeTrue();
+    for (const otro of [new Error('invalid-argument'), new Error('Missing or insufficient permissions.'), null, undefined]) {
+      expect(esLoteDemasiadoGrande(otro)).toBeFalse();
+    }
+  });
+
+  it('una sola que no entra: se nombra, y no queda en un bucle', async () => {
+    const base = new BaseConLimite(0);
+    const e = await errorDe(base, herramienta({ escrituras: () => muchas(8), tamanioLote: 8 }));
+    expect(base.rechazados).toEqual([8, 4, 2, 1]);
+    expect(e.message).toContain('x/d0 no entra en un commit ni sola');
+    expect(e.message).toContain(GRANDE);
+  });
+
+  it('otro error a mitad de camino: no reintenta, dice hasta dónde llegó y lo anota', async () => {
+    const base = new BaseDoble();
+    base.fallarEnCommit = 3; // 0: bitácora; 1 y 2: dos lotes
+    const e = await errorDe(base, herramienta({ escrituras: () => muchas(50), tamanioLote: 10 }));
+    expect(e.message).toBe('Falló al escribir en x: lote rechazado. Quedaron hechas 20 de 50 escrituras: la base quedó a medias.');
+    expect((e.cause as Error).message).toBe('lote rechazado');
+    expect(base.commits.map(c => c.length)).toEqual([1, 10, 10, 10, 1]);
+    expect(base.bitacora()).toEqual([jasmine.objectContaining({ estado: 'iniciada', fin: null, escriturasHechas: 20 })]);
+  });
+
+  it('si falla el primer lote, dice que no se escribió ninguno', async () => {
+    const base = new BaseDoble();
+    base.fallarEnCommit = 1;
+    const e = await errorDe(base, herramienta({ escrituras: () => muchas(3) }));
+    expect(e.message).toContain('No se escribió ningún documento de datos; sólo la bitácora');
+    expect(e.message).not.toContain('a medias');
+    expect(base.bitacora()[0]).toEqual(jasmine.objectContaining({ estado: 'iniciada', escriturasHechas: 0 }));
+  });
+
+  it('si tampoco se puede escribir la bitácora, se ve el error original', async () => {
+    const base = new BaseDoble();
+    const original = base.commitBatch.bind(base);
+    base.commitBatch = async e => {
+      if (base.commits.length === 0) return original(e);
+      throw new Error(e[0].coleccion === COLECCION_BITACORA ? 'sin conexión' : 'permiso denegado');
+    };
+    const e = await errorDe(base, herramienta());
+    expect(e.message).toMatch(/^Falló al escribir en x: permiso denegado\. /);
+    expect(e.message).toContain('Tampoco se pudo anotar en la bitácora: sin conexión');
+    expect(base.bitacora().map(x => x.estado)).toEqual(['iniciada']);
+  });
+
+  it('una entrada vieja, sin escriturasHechas, se lee igual', async () => {
+    const base = new BaseDoble();
+    const vieja: EntradaBitacora = { herramienta: 'HX', inicio: '2026-12-26T15:43:22.116Z', fin: null, estado: 'iniciada', conteos: {}, email: '', proyecto: '' };
+    await base.commitBatch([{ coleccion: COLECCION_BITACORA, id: 'HX_vieja', data: vieja, modo: 'reemplazar' }]);
+    const sim = await crear(base).ejecutor.simular(herramienta({ reejecutable: false }));
+    expect(sim.ultima).toEqual(vieja);
+    expect(sim.bloqueos[0]).toContain("quedó 'iniciada'");
+  });
+
+  it('un tamanioLote inválido no simula ni ejecuta', async () => {
+    for (const tamanioLote of [0, -1, 1.5, 501, NaN]) {
+      const base = new BaseDoble();
+      const { ejecutor } = crear(base);
+      const h = herramienta({ tamanioLote });
+      await expectAsync(ejecutor.simular(h)).withContext(String(tamanioLote)).toBeRejectedWithError(/entero entre 1 y 500/);
+      expect(h.preparadas).toBe(0);
+      h.tamanioLote = 1;
+      await ejecutor.simular(h);
+      h.tamanioLote = tamanioLote;
+      await expectAsync(ejecutor.ejecutar(h, 'vantruck-logistics')).toBeRejectedWithError(/entero entre 1 y 500/);
+      expect(base.commits).toEqual([]);
+    }
+  });
+
+  it('H5 usa lotes de 100; el máximo y el valor por defecto son 500', () => {
+    TestBed.configureTestingModule({ providers: [{ provide: DbFirestoreService, useValue: {} }, { provide: MapeoIdsService, useValue: {} }] });
+    expect(TestBed.inject(HerramientaOperacionesService).tamanioLote).toBe(100);
+    expect(TAMANIO_LOTE).toBe(500);
   });
 });
 

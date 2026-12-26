@@ -50,6 +50,9 @@ export interface HerramientaMigracion {
   dependeDe: readonly string[];
   /** Si se puede volver a correr sobre su propia salida sin restaurar un punto de control. */
   reejecutable: boolean;
+  /** Escrituras por commit, de 1 a 500; sin él, 500. Firestore también limita el tamaño de un
+   *  commit, contando las entradas de índice: la que reescribe documentos grandes declara menos. */
+  tamanioLote?: number;
   /** Ayuda para la pantalla: qué hace y qué cifras esperar sobre la copia. */
   ayuda: readonly string[];
   /** Lee y calcula. NO escribe. */

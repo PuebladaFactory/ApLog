@@ -6,7 +6,7 @@
  * Estados:
  * - 'iniciada': se escribe ANTES del primer lote. Si queda así, la ejecución empezó a
  *   escribir y no se sabe hasta dónde llegó: falló un lote, se cerró la pestaña o se cortó
- *   la conexión. La base quedó a medias;
+ *   la conexión. La base quedó a medias. Si falló un lote, `escriturasHechas` dice hasta dónde;
  * - 'terminada': escribió todo y la verificación dio bien;
  * - 'fallida': escribió todo y la verificación encontró diferencias.
  *
@@ -28,6 +28,9 @@ export interface EntradaBitacora {
   conteos: Record<string, number>;
   email: string;
   proyecto: string;
+  /** Cuántas escrituras quedaron hechas. Sólo si falló un commit; las corridas anteriores al
+   *  campo no lo tienen. */
+  escriturasHechas?: number;
 }
 
 export const MENSAJE_RESTAURAR = 'restaurá el punto de control anterior';

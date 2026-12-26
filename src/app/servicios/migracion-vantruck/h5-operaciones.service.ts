@@ -88,6 +88,9 @@ export class HerramientaOperacionesService implements HerramientaMigracion {
   readonly paso = '4.8';
   readonly dependeDe: readonly string[] = ['H1', 'H4'];
   readonly reejecutable = false;
+  /** Reemplazar una operación borra también las entradas de índice de la vieja, que trae los
+   *  snapshots completos de cliente y chofer: 500 no entran en un commit. */
+  readonly tamanioLote = 100;
   readonly ayuda: readonly string[] = [
     'Pasa cada operación al modelo nuevo sobre su mismo documento, y elimina las que H0 descartó por ' +
       'fecha. Las numera desde 1 por fecha.',

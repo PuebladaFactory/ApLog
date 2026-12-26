@@ -196,9 +196,14 @@ A14 quedó resuelta (RD7).
 - 5.6: qué les pasa a las protegidas en el recálculo por vigencia;
 - Fase 5: una operación más para mirar con el usuario.
 
+**Pasada R25 (2026-12-26), la primera ejecución de H5:**
+- 4.8: falló por el tamaño del lote. Está la causa, los lotes de 100 y qué dice el ejecutor si corta;
+- 4.8: el resultado de la tercera simulación, con RD30;
+- "Herramientas por construir": H6 tiene que declarar su `tamanioLote`.
+
 Hasta R7, ninguna pasada cambió la estructura, el orden de los pasos ni los irreversibles. R8
 agregó un paso, 1.1b, y R9 otro, 5.1b, sin mover los demás. R13 y R14 no agregaron ni movieron
-ninguno: H9 es un sub-paso de 4.5. R15 a R24 tampoco: siguen siendo 51 pasos.
+ninguno: H9 es un sub-paso de 4.5. R15 a R25 tampoco: siguen siendo 51 pasos.
 
 ---
 
@@ -684,8 +689,8 @@ pasaron a llamarse HU1 a HU3 ("Contradicciones y huecos").
 | H1 | Entidades, vehículos, vendedores y `tarifasHabilitadas`; recrea los 6 choferes borrados (RD16); un vehículo por elemento, con id derivado del chofer y la posición (RD17) | 4.3 | H0 | **Construida en R15 y corrida el 2026-12-25 sobre la copia** (resultado en 4.3; `h1-entidades.util.ts` y `h1-entidades.service.ts`, en `servicios/migracion-vantruck/`). No reejecutable. No reusa los servicios viejos: `ChoferMigrationService`, `ClienteMigrationService` y `ProveedorMigrationService` se escribieron para demo: tienen nombres de backup fijos con fecha y cruzan entidades **por CUIT**, que no es único: **2 valores repetidos entre 4 choferes y 19 CUIT que son chofer y proveedor a la vez** (M2-7). El cruce real es por el id numérico viejo, que está en el propio documento (M-C1). Además, `ChoferMigrationService` crea los vehículos con id aleatorio y bajo el chofer aunque sea de proveedor (4.3, punto 4). La "Fecha de nacimiento de choferes" (4.3, punto 6) existe y probablemente no tenga nada que normalizar (M-C3) |
 | H2 | Legajos, con los de los 6 recreados (RD16) y las URL de Storage (RD20) | 4.5 | H1, H9 | **Construida en R16 y corrida el 2026-12-25 sobre la copia** (resultado en 4.5; `h2-legajos.util.ts` y `h2-legajos.service.ts`). No reejecutable. Crea las categorías de documentación que falten. No reusa `LegajoMigrationService`: asume `fechaVto` en milisegundos y en la copia son texto (M-C2), y deja afuera, sin frenar, lo que no cruza. El cruce es por `idChofer` numérico, no por CUIT |
 | H4 | Tarifas: la General fundida, las Especiales y las Personalizadas, la correspondencia `idTarifa` viejo → versión nueva y su verificación valor por valor (RD23) | 4.7 | H1 | **Construida en R18, corrida el 2026-12-25 sobre la copia, también con RD26 (R21)** (`h4-tarifas.util.ts`, `h4-verificacion.util.ts` y `h4-tarifas.service.ts`). Reejecutable hasta que corra H5. Deja `_backup_mapeoTarifas`, que se lee con `MapeoTarifasService`, y la regla RD24. No reusa `TarifaMigrationService` |
-| H5 | Operaciones, tableros, `registrosOpEventuales` (desde las operaciones, RD19) y el numerador `OPER` | 4.8, 4.8b | H1, H4 | **Construida en R22; simulada dos veces sobre la copia el 2026-12-26; ajustada en R24, sin volver a simular** (`h5-operaciones.util.ts`, `h5-valores.util.ts`, `h5-proteccion.util.ts`, `h5-vehiculos.util.ts`, `h5-referencias.util.ts`, `h5-tableros.util.ts`, `h5-verificacion.util.ts` y `h5-operaciones.service.ts`). No reejecutable. Las eventuales van acá y no en H4 porque su `idOperacion` es el de la operación migrada. No reusa `OperacionMigrationService`, que sólo tiene limpiezas de demo, ni `TarifaMigrationService` |
-| H6 | InformeOp e `informesLiq`, en una sola herramienta, con el tramo y el `periodoClave` de RD18 | 4.9, 4.10 | H5, el Excel del usuario | No existe. Una sola herramienta resuelve C9: los ids de los dos lados salen de la misma pasada |
+| H5 | Operaciones, tableros, `registrosOpEventuales` (desde las operaciones, RD19) y el numerador `OPER` | 4.8, 4.8b | H1, H4 | **Construida en R22; simulada tres veces sobre la copia el 2026-12-26; la primera ejecución falló por el tamaño del lote (R25, 4.8) y falta repetirla** (`h5-operaciones.util.ts`, `h5-valores.util.ts`, `h5-proteccion.util.ts`, `h5-vehiculos.util.ts`, `h5-referencias.util.ts`, `h5-tableros.util.ts`, `h5-verificacion.util.ts` y `h5-operaciones.service.ts`). No reejecutable. Las eventuales van acá y no en H4 porque su `idOperacion` es el de la operación migrada. No reusa `OperacionMigrationService`, que sólo tiene limpiezas de demo, ni `TarifaMigrationService` |
+| H6 | InformeOp e `informesLiq`, en una sola herramienta, con el tramo y el `periodoClave` de RD18 | 4.9, 4.10 | H5, el Excel del usuario | No existe. Una sola herramienta resuelve C9: los ids de los dos lados salen de la misma pasada. **Crea 18.438 InformeOp: tiene que declarar su `tamanioLote` (R25),** porque con los 500 por defecto un commit puede pasar el límite de tamaño de Firestore, como le pasó a H5 |
 | H7 | Apertura de saldos | 4.13 | H6, A2 | No existe |
 | H8 | Verificador del modelo nuevo | 4.14 | crece con cada herramienta | No existe. `herramientas/mediciones` lee campos del modelo viejo y no sirve sobre el destino migrado (V1) |
 | H9 | Archivos de legajos: de Cloudinary a Storage (RD20) | 4.5, antes de H2 | H0, 1.4 | **Construida en R16 y corrida el 2026-12-25 sobre la copia** (resultado en 4.5; `h9-archivos.util.ts`, `h9-archivos.service.ts` y `archivos-migracion.service.ts`). Reejecutable: saltea lo que ya está en Storage |
@@ -1783,7 +1788,7 @@ puede.
   **Lo necesitan:** 4.8b, 4.9, 4.10 y 4.11.
 - **Punto de control (RD15):** después de 4.7 y justo antes de 4.8, el export de la base entera. Los
   ensayos siguientes vacían (1.1b), lo importan y corren desde acá.
-- **Ejecuta:** `/migracion`, con H5 (construida en R22, ajustada en R23 y R24, sin ejecutar). La colección vieja y la nueva se
+- **Ejecuta:** `/migracion`, con H5 (construida en R22, ajustada en R23 a R25; sin una ejecución completa). La colección vieja y la nueva se
   llaman igual (`operaciones`): H5 lee las viejas y las reemplaza, y no las puede releer después. Por
   eso no es reejecutable sobre su propia salida.
 - **Bloquea antes de armar nada si:**
@@ -1832,6 +1837,18 @@ puede.
     se cargó una operación necesita esa truncación. Sin ella, la conversión da una fecha absurda,
     y el código probablemente caiga a `fecha`, que es la del viaje y no la de la carga. M6 lo
     hace así.
+- **Lotes de 100, y la primera ejecución falló (R25).** El 2026-12-26 (`2026-12-26T15:43Z`), sobre la copia,
+  cortó con "Transaction too big. Decrease transaction size." La bitácora quedó en `'iniciada'`, con 5.500
+  operaciones ya reescritas.
+  - **La causa:** Firestore limita el tamaño de un commit, y además del dato cuentan las entradas de índice.
+    Reemplazar una operación borra las del documento viejo, que trae los snapshots completos de cliente y
+    chofer, y agrega las del nuevo. 500 por lote no entran, y desde el cliente ese tamaño no se puede calcular
+    con exactitud.
+  - **Cómo quedó:** H5 escribe de a 100. Si aun así Firestore rechaza un lote por tamaño, el ejecutor lo parte
+    por la mitad y sigue con el tamaño que entró. Cualquier otro error corta.
+  - **Si corta,** el mensaje dice cuántas escrituras quedaron hechas y en qué colección iba, y la bitácora lo
+    guarda en `escriturasHechas`. Con más de 0 la base quedó a medias: se repite como está escrito abajo, en
+    "Cómo se repite en un ensayo sin vaciar", o se restaura el punto de control.
 - **Dura:** sin medir.
 - **Vuelta atrás:** vaciar el destino (1.1b) e importar `punto-control-tarifas` (RD15).
 - **Lo que hace la herramienta:**
@@ -1991,6 +2008,15 @@ puede.
     cargado. De ahí sale RD30;
   - **lo que tiene que dar la próxima:** los mismos totales, 0 bloqueos y esos 47 lados entre los protegidos
     libres, más los que completó RD29 y los de choferes que cambiaron de contratación. Los que están en proforma o liquidados no se midieron.
+- **Tercera simulación sobre la copia (2026-12-26), con RD30:** 0 bloqueos y las sumas iguales. Lados
+  protegidos:
+
+  | | Cliente | Chofer |
+  |---|---:|---:|
+  | no eventuales | 989 | 705 |
+  | de ésos, sin un precio reconocible | 511 | 148 |
+  | eventuales | 90 | 12 |
+
 - **Condición conocida — las operaciones vivas vienen como están (R7).** **1.016** de las 9.222
   migradas no están liquidadas de los dos lados (M7, con la traducción de la tabla de arriba):
 

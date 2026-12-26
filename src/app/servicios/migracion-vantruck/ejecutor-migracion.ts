@@ -6,10 +6,14 @@
  *
  * Ejecutar: exige una simulación previa en la sesión, sin bloqueos ni problemas, y el id
  * del proyecto escrito a mano. Vuelve a correr preparar(): si los conteos difieren de los de
- * la simulación, no escribe. Escribe 'iniciada' en la bitácora, después los lotes de hasta
- * 500 (cada uno, un `commitBatch` atómico), y al final relee y verifica. Renueva la marca de
+ * la simulación, no escribe. Escribe 'iniciada' en la bitácora, después los lotes del tamaño
+ * de la herramienta (cada uno, un `commitBatch` atómico), y al final relee y verifica. Renueva la marca de
  * actividad de la sesión en cada lote, sólo mientras dura: una ejecución larga no tiene
  * clics y la inactividad la vencería a los 30 minutos.
+ *
+ * Un lote que Firestore rechaza por tamaño se parte por la mitad y se reintenta: el commit es
+ * atómico y el rechazo es definitivo, así que no escribió nada. Cualquier otro error corta la
+ * ejecución, dice cuántas escrituras quedaron hechas y lo anota en la bitácora.
  *
  * Si el plan trae `trabajoPrevio` (H9), corre entre 'iniciada' y el primer lote. Lo que
  * devuelve se suma a las escrituras del plan y el conjunto se valida antes de escribir.
@@ -26,7 +30,24 @@ import {
   bloqueosPorBitacora, COLECCION_BITACORA, EntradaBitacora, EstadoEjecucion, ultimaCorrida,
 } from './bitacora.util';
 
+/** Las escrituras por lote de una herramienta que no declara `tamanioLote`. Es también el máximo:
+ *  `DbFirestoreService.commitBatch` parte lo que pase de 500, y dejaría de ser atómico. */
 export const TAMANIO_LOTE = 500;
+
+function tamanioLoteDe(h: HerramientaMigracion): number {
+  const n = h.tamanioLote ?? TAMANIO_LOTE;
+  if (!Number.isInteger(n) || n < 1 || n > TAMANIO_LOTE) {
+    throw new Error(`${h.id}: tamanioLote tiene que ser un entero entre 1 y ${TAMANIO_LOTE}, y es ${n}.`);
+  }
+  return n;
+}
+
+const mensajeDe = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+
+/** Si Firestore rechazó el commit por su tamaño. El SDK puede anteponerle el código. */
+export function esLoteDemasiadoGrande(e: unknown): boolean {
+  return /transaction too big/i.test(mensajeDe(e));
+}
 
 export interface DependenciasEjecutor {
   proyecto: string;
@@ -58,6 +79,7 @@ export interface Simulacion {
 export interface ResultadoEjecucion {
   idEjecucion: string;
   estado: EstadoEjecucion;
+  /** Los commits que escribieron, sin la bitácora ni los rechazados por tamaño. */
   lotes: number;
   escrituras: number;
   problemasVerificacion: string[];
@@ -110,6 +132,7 @@ export class EjecutorMigracion {
     this.simulaciones.delete(h.id);
     const rechazo = rechazoAcceso(this.deps.proyecto, this.deps.rol(), 'simular');
     if (rechazo) throw new Error(rechazo);
+    tamanioLoteDe(h);
 
     const bitacora = await this.leerBitacora();
     const plan = await h.preparar(alAvanzar);
@@ -133,6 +156,8 @@ export class EjecutorMigracion {
     if (simulada.bloqueos.length > 0 || simulada.problemas.length > 0) {
       throw new Error('La simulación tiene bloqueos o problemas: no se ejecuta.');
     }
+
+    const tamanioLote = tamanioLoteDe(h);
 
     alAvanzar?.('Preparando de nuevo…');
     const bitacora = await this.leerBitacora();
@@ -182,13 +207,7 @@ export class EjecutorMigracion {
     }
 
     const total = escrituras.length;
-    const lotes = Math.ceil(total / TAMANIO_LOTE);
-    for (let i = 0; i < lotes; i++) {
-      this.deps.renovarSesion();
-      alAvanzar?.(`Lote ${i + 1} de ${lotes} (${Math.min((i + 1) * TAMANIO_LOTE, total)} de ${total} escrituras)…`);
-      // Si un lote falla, la bitácora queda 'iniciada': la base quedó a medias.
-      await this.deps.commitBatch(escrituras.slice(i * TAMANIO_LOTE, (i + 1) * TAMANIO_LOTE));
-    }
+    const lotes = await this.escribirLotes(escrituras, tamanioLote, idEjecucion, entrada, alAvanzar);
     this.deps.renovarSesion();
 
     alAvanzar?.('Verificando lo escrito…');
@@ -197,6 +216,55 @@ export class EjecutorMigracion {
     await this.escribirBitacora(idEjecucion, { ...entrada, estado, fin: this.deps.ahora().toISOString() });
 
     return { idEjecucion, estado, lotes, escrituras: total, problemasVerificacion, avisos };
+  }
+
+  /** Escribe todo, en orden, y devuelve cuántos commits hicieron falta. */
+  private async escribirLotes(
+    escrituras: readonly EscrituraBatch[], tamanioLote: number, idEjecucion: string, entrada: EntradaBitacora,
+    alAvanzar?: (m: string) => void,
+  ): Promise<number> {
+    const total = escrituras.length;
+    let tamanio = tamanioLote;
+    let hechas = 0;
+    let commits = 0;
+    while (hechas < total) {
+      alAvanzar?.(`Escribiendo: ${hechas} de ${total} escrituras…`);
+      const lote = escrituras.slice(hechas, hechas + tamanio);
+      this.deps.renovarSesion();
+      try {
+        await this.deps.commitBatch(lote);
+      } catch (e: unknown) {
+        if (lote.length > 1 && esLoteDemasiadoGrande(e)) {
+          // Sigue desde la misma escritura con la mitad, que queda para los lotes siguientes.
+          tamanio = Math.ceil(lote.length / 2);
+          continue;
+        }
+        throw await this.errorDeLote(e, lote, hechas, total, idEjecucion, entrada);
+      }
+      hechas += lote.length;
+      commits++;
+    }
+    return commits;
+  }
+
+  /** El error que ve el usuario cuando falla un commit. Anota en la bitácora hasta dónde llegó. */
+  private async errorDeLote(
+    e: unknown, lote: readonly EscrituraBatch[], hechas: number, total: number, idEjecucion: string, entrada: EntradaBitacora,
+  ): Promise<Error> {
+    const colecciones = [...new Set(lote.map(x => x.coleccion))].join(', ');
+    const donde = esLoteDemasiadoGrande(e)
+      ? `${lote[0].coleccion}/${lote[0].id} no entra en un commit ni sola`
+      : `Falló al escribir en ${colecciones}`;
+    const alcance = hechas === 0
+      ? `No se escribió ningún documento de datos; sólo la bitácora (0 de ${total} escrituras).`
+      : `Quedaron hechas ${hechas} de ${total} escrituras: la base quedó a medias.`;
+    let anotacion = '';
+    try {
+      await this.escribirBitacora(idEjecucion, { ...entrada, escriturasHechas: hechas });
+    } catch (otro: unknown) {
+      anotacion = ` Tampoco se pudo anotar en la bitácora: ${mensajeDe(otro)}`;
+    }
+    return new Error(`${donde}: ${mensajeDe(e).replace(/\.$/, '')}. ${alcance}${anotacion}`, { cause: e });
   }
 
   private armarSimulacion(h: HerramientaMigracion, plan: PlanHerramienta, bitacora: EntradaBitacora[]): Simulacion {
