@@ -230,7 +230,10 @@ A14 quedó resuelta (RD7).
 - 4.10: el punto de control `punto-control-liquidaciones`;
 - 4.11 reescrito, y V6 con lo que H10 deja distinto a propósito;
 - 1.9: las reglas se vuelven a desplegar, porque `resumenVenta` no tenía mapeo;
-- 5.5: son 20 colecciones; I9, nueva; A6, cerrada.
+- 5.5: son 20 colecciones; I9, nueva; A6, cerrada;
+- corregida antes de correr H10: la observación del pago dice que la fecha es la del resumen, que se creaba al
+  pagarlo, y sale de I9;
+- 4.11: el par de cada vendedor se lee de `base-ensayos`, en una base temporal, no en `pf-logistics`.
 
 Hasta R7, ninguna pasada cambió la estructura, el orden de los pasos ni los irreversibles. R8
 agregó un paso, 1.1b, y R9 otro, 5.1b, sin mover los demás. R13 y R14 no agregaron ni movieron
@@ -2681,8 +2684,34 @@ puede.
        solo campo, `entradas`, de tipo mapa.
      - Una entrada por cada uno de los 3 vendedores: la clave es su `idVendedor` viejo y el valor, de tipo
        texto, su id de documento.
-     - H1 conservó el id de documento y sacó el `idVendedor`. El par se lee en la colección `vendedores` de
-       `pf-logistics`, en la consola.
+     - H1 conservó el id de documento y sacó el `idVendedor`. **El par sale de `base-ensayos`,** que es anterior a
+       H1; a producción no se entra, ni a leer. Lo hace Nico, en Cloud Shell. **Procedimiento sin probar:**
+
+       a. crear una base temporal en el destino:
+
+          ```
+          gcloud firestore databases create --database=consulta-vendedores --location=southamerica-east1 --type=firestore-native --project vantruck-logistics
+          ```
+
+       b. importar en ella sólo `vendedores`:
+
+          ```
+          gcloud firestore import gs://vantruck-logistics-firestore-backups/base-ensayos --collection-ids=vendedores --database=consulta-vendedores --project vantruck-logistics
+          ```
+
+          **⚠ El import lleva siempre `--database=consulta-vendedores`.** Sin ese parámetro escribe en `(default)` y
+          pisa los vendedores ya migrados por H1.
+
+       c. en la consola del destino, elegir la base `consulta-vendedores` y anotar, de los 3 documentos de
+          `Vantruck/datos/vendedores`, su id y su `idVendedor`;
+
+       d. crear `_backup_mapeoIds/vendedores` en la base `(default)`, como está escrito arriba;
+
+       e. borrar la base temporal:
+
+          ```
+          gcloud firestore databases delete --database=consulta-vendedores --project vantruck-logistics
+          ```
      - Si se vuelve a un punto de control anterior, hay que crearlo de nuevo: ninguno lo tiene.
 - **Qué escribe H10:**
   - **una comisión por `informesVenta`,** con el id que usa la app (`<operación>_<vendedor>`) y la base registrada.
@@ -3206,7 +3235,7 @@ error de la herramienta, no una decisión.** Para sumar uno, se agrega con su pa
 | I6 | `fecha` del registro de cada eventual (`registrosOpEventuales`) | la fecha de la **operación** | la del cierre, que es la que guarda el modelo nuevo | la operación vieja no guarda cuándo se cerró (RD19, R22) | 4.8 |
 | I7 | El multiplicador y las partes (`tarifaBase`, `kmAdicional`, `acompValor`, `adExtraValor`) de los lados que no explicaban su total | los **corregidos** para que lo expliquen | los que guardó la app vieja | el total es lo que se cobró o se pagó. Con las partes viejas, los lectores del modelo nuevo darían otro importe (RD29). Los valores de antes quedan en la lista `corregidas` del informe de H5 | 4.8 punto 5 |
 | I8 | `datosTarifaEventual.<lado>.valor` de una eventual cuyo importe se editó, y su registro en `registrosOpEventuales` | el importe **final** | el valor que se había cargado como eventual | el motor recalcula una eventual desde ese valor y no mira la base manual: con el original, cualquier recálculo pisaría lo que se cobró o se pagó (RD30). El original queda en `pf-logistics` | 4.8 punto 5 |
-| I9 | El porcentaje de las comisiones pendientes, y la observación del pago de las liquidadas | el de la asignación de **hoy**; una observación que dice que la fecha real de pago no estaba registrada | el del día de la operación; la fecha del resumen, que se creaba al pagarlo | `informesVenta` no guarda el porcentaje, y la app vieja lo leía del vendedor al liquidar. La observación es el texto pedido para H10 (RD34) | 4.11 |
+| I9 | El porcentaje de las comisiones pendientes | el de la asignación de **hoy** | el del día de la operación | `informesVenta` no guarda el porcentaje, y la app vieja lo leía del vendedor al liquidar (RD34) | 4.11 |
 
 No son infidelidades, y por eso no están en la lista:
 - `idItem`: el modelo no le pide historia, es una identidad local de la fila;

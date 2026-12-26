@@ -469,8 +469,7 @@ export function armarComisiones(
   };
 }
 
-export const OBSERVACION_PAGO = 'Migrada del sistema anterior, donde figuraba como resumen emitido. ' +
-  'La fecha real de pago no estaba registrada.';
+export const OBSERVACION_PAGO = 'Migrada del sistema anterior. La fecha de pago es la del resumen, que se creaba al pagarlo.';
 
 /** Como la arma `LiquidacionVentaService.emitir` para una comisión nunca liquidada. */
 function lineaDe(idComision: string, c: ComisionVenta): LineaLiquidacionVenta {
