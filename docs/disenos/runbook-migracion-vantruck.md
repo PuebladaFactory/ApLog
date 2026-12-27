@@ -255,9 +255,15 @@ A14 quedó resuelta (RD7).
 - 4.14: V12 sigue pendiente sobre la copia;
 - Fase 5, "Con el usuario": la consulta por la fecha de una operación.
 
+**Pasada R33 (2026-12-27), V12 y H8 sobre la copia:**
+- 4.14: V12, hecha con una operación cerrada, y su recorrido como procedimiento;
+- 4.14: H8 con 42 controles, corrido antes y después de V12. Se corre también al final, como último control antes
+  del switch;
+- 4.13, "Vuelta atrás": qué hay que rehacer si sale mal. Restaurar un punto de control completo está sin probar.
+
 Hasta R7, ninguna pasada cambió la estructura, el orden de los pasos ni los irreversibles. R8
 agregó un paso, 1.1b, y R9 otro, 5.1b, sin mover los demás. R13 y R14 no agregaron ni movieron
-ninguno: H9 es un sub-paso de 4.5. R15 a R26 tampoco. R27 retiró el 2.3: quedan 50 pasos. R28 a R32
+ninguno: H9 es un sub-paso de 4.5. R15 a R26 tampoco. R27 retiró el 2.3: quedan 50 pasos. R28 a R33
 no movieron ninguno.
 
 ---
@@ -2292,7 +2298,7 @@ puede.
   - ningún item con `observacion` u `hojaDeRuta` en `null`, y ninguno con `ref.categoria.nombre`
     fuera de los nombres normalizados de 4.3;
   - el `timestamp` de cada tablero, convertido a fecha de Argentina, da la `fecha` del tablero;
-  - V12 de 4.14 (editar, dar de baja y restaurar una operación migrada de prueba).
+  - V12 de 4.14 (dar de baja, restaurar, editar y volver a cerrar una operación migrada).
 - **Detalle:** ninguna checklist lo cubre. Ver C4, RD2 y RD8.
 
 ### 4.9 InformeOp, reconstruidos desde las operaciones
@@ -2832,7 +2838,9 @@ puede.
 - **Vuelta atrás:** 🟧 un AJ imputado sólo se quita anulándolo, y sólo si el informe sigue en
   `'facturado'`. **Un ajuste imputado sobre un informe que no esté en `'facturado'` nace
   atrapado y no lo quita ningún camino existente.** Además, la numeración `AJ-` consumida no
-  vuelve. Un error obliga a resetear el destino.
+  vuelve. **Un error obliga a** vaciar el destino (1.1b), importar `punto-control-comisiones` (4.11) y rehacer 4.12,
+  que ese punto de control no incluye. En el corte, el punto de control es el de ese día: exportarlo al terminar 4.11.
+  **⚠ Sin probar (R33):** nunca se restauró un punto de control completo.
 - **Lo que hay que construir** (no alcanza con cargar datos): el lugar donde aterriza el ajuste
   (A2). Si es un documento de apertura sintético, es el `'saldoInicial'` de la checklist de
   Finanzas: un tipo nuevo de `TipoDocumentoImputable`, con rama en `DocumentoConDeuda` y en
@@ -2854,11 +2862,12 @@ puede.
 
 ### 4.14 Verificaciones
 
-Todas, en este orden. Cualquiera que falle detiene el switch.
+Todas, en este orden, **y al final H8 (V1) otra vez,** como último control antes del switch (R33). Cualquiera que falle
+detiene el switch.
 
 | # | Verificación | Número esperado | Fuente | La cubre |
 |---|---|---|---|---|
-| V1 | Correr el verificador del modelo nuevo (H8) sobre el destino. **No `herramientas/mediciones`** (corregido en R13): lee campos del modelo viejo, y sobre el destino migrado no mide lo que importa | ningún control con error; los avisos, mirados | este runbook, H8 | H8, todos los grupos |
+| V1 | Correr el verificador del modelo nuevo (H8) sobre el destino. **No `herramientas/mediciones`** (corregido en R13): lee campos del modelo viejo, y sobre el destino migrado no mide lo que importa | ningún control con error; los avisos, mirados. Las dos veces: al empezar y al final, después de V12 | este runbook, H8 | H8, todos los grupos |
 | V2 | Choferes: `contratacion` igual que en la copia | 118 de 118 | "Chequeo del día del corte", 1 | No H8: la contratación original no está en el destino. La verificó H1 al terminar (4.3) |
 | V3 | Abiertas: `op.chofer.id` resuelve | 3 de 3 (derivado) | "Chequeo del día del corte", 2 | H8, `referencias.operaciones`: todas las operaciones, no sólo las abiertas |
 | V4 | Validación del lote sobre las abiertas | 0 `valoresDesfasados` | "Chequeo del día del corte", 3; "Restricción — operaciones abiertas…" | H8, `operaciones.abiertas` |
@@ -2869,14 +2878,16 @@ Todas, en este orden. Cualquiera que falle detiene el switch.
 | V9 | Saldos por entidad contra el Excel | 0 diferencias | 4.13 | No H8: necesita el Excel |
 | V10 | Tableros: toda operación con su item | 0 sin item | 4.8b | H8, `operaciones.tableros` |
 | V11 | Cada rol entra y ve lo suyo; un legajo sube y baja | 5 de 5 | 1.10 | Manual |
-| V12 | Editar, dar de baja y restaurar una operación migrada de prueba, y volver a dejarla como estaba | sin error | 4.8b | Manual |
+| V12 | Dar de baja, restaurar, editar y volver a cerrar una operación migrada, y dejarla como estaba. El procedimiento está abajo | sin error; los importes y los Reportes, iguales a los del principio | 4.8b | Manual, y después H8 |
 | V13 | La operación ambigua de las dos AAA111: revisar en el destino que el vehículo resuelto por primera coincidencia sea el correcto, y corregir esa única operación si no lo es | 1 operación revisada | RD5, C11 | Manual |
 | V14 | Ninguna operación no eventual con `tarifaAplicada*` en `null` | 0 | RD4 | H8, `operaciones.eventuales` |
 
 - **Cómo se corre H8 (V1):** `/migracion`, debajo de las herramientas, "H8 — Verificador del modelo nuevo" → Verificar.
   Pide el rol `dev`. En `pf-logistics` no corre.
-  - **Se corre al final,** con las herramientas de la Fase 4 terminadas y sin nadie usando la app: lee cada colección
-    una vez, y un cambio en el medio puede aparecer como una diferencia. También en cada ensayo.
+  - **Se corre dos veces,** con las herramientas de la Fase 4 terminadas: al empezar 4.14, y al final, después de V12
+    y de lo que se haya corregido en V13. La segunda es el último control antes del switch. También en cada ensayo.
+  - **Sin nadie usando la app:** lee cada colección una vez, y un cambio en el medio puede aparecer como una
+    diferencia.
   - **"N controles con error": no hay switch.** Un aviso hay que mirarlo, y no lo detiene.
   - **Un control que no pudo mirar da error, no verde:** si no se pudo leer una colección, si está vacía y no tendría
     que estarlo, o si el control falló. Pueden estar vacías `movimientosFin`, `papeleraEventos`, `objetosEliminados`,
@@ -2895,18 +2906,32 @@ Todas, en este orden. Cualquiera que falle detiene el switch.
     quitado al editar la ficha de un chofer o de un proveedor no pasa por la papelera:** da aviso si su baja está en el
     registro de actividad, y error si la hizo el rol `dev`, que el registro no anota.
 - **Primera corrida, 2026-12-26, sobre la copia:** 41 controles, 0 errores, 2 avisos, 13,6 segundos. Fue antes de
-  separar `tarifas.reemplazadas`: desde R32 son 42 controles, y con ese cambio no se volvió a correr. Los avisos:
+  separar `tarifas.reemplazadas`: desde R32 son 42 controles. Los avisos:
   - `liquidaciones.numerosRepetidos`: LQCH-0670 y LQCH-0672, cada uno con una emitida y una revertida (A15);
   - `tarifas.vigencia`: 439 referencias (238 de cliente y 201 de chofer) en 262 operaciones, **todas anteriores al
     inicio de su versión**: 387 hasta 7 días, 51 entre 8 y 30, y 1 a 131 días (la consulta 4 de "Con el usuario", en
     la Fase 5). No son las 268 de 4.8: aquellas se midieron sobre los datos viejos y sólo donde había un `idTarifa`
     registrado.
-- **V12 sigue pendiente sobre la copia (R32):** `papeleraEventos` está en 0, así que no se probó ni una baja ni una
-  restauración.
+- **Con 42 controles, 2026-12-27, sobre la copia:** antes y después de V12. Las dos veces, 0 errores y los mismos 2
+  avisos, con `tarifas.reemplazadas` en 0. Tardó 14,4 y 8,6 segundos.
+- **Cómo se hace V12.** Con una operación **cerrada sin liquidar**: así se prueban a la vez los InformeOp, los
+  resúmenes, el tablero y que el cierre no cambie los importes. Elegirla sin proforma, no eventual y de un cliente sin
+  vendedor.
+  1. Anotar sus importes de los dos lados y los Reportes de su mes.
+  2. Darla de baja desde Liquidación.
+  3. Restaurarla desde la papelera: vuelve abierta.
+  4. Editarla dos veces: un cambio, y volverlo atrás.
+  5. Cerrarla.
+  6. Comparar los importes y los Reportes con los del paso 1: tienen que ser los mismos.
+  7. Correr H8 de nuevo (V1).
+
+  **Queda, y es lo esperado:** 2 InformeOp anulados y 1 evento de papelera.
+- **V12, hecha sobre la copia el 2026-12-27 (R33):** los importes y los Reportes volvieron a ser los del principio.
+  **En el corte se repite.**
 - **H8 crece con H6b y con H7:** los controles de las facturas y los de la apertura de saldos se agregan con ellas.
 
 - **Ejecuta:** Nico y el verificador del modelo nuevo (H8).
-- **Dura:** sin medir. H8 sola, 13,6 segundos sobre la copia; faltan las manuales.
+- **Dura:** sin medir. H8 sola, entre 8,6 y 14,4 segundos por corrida sobre la copia; las manuales no se cronometraron.
 - **Vuelta atrás:** no aplica.
 - **Lo que no va acá:** la "primera verificación del día del corte" de la skill (abrir
   `ajustes/registro` con el histórico de `logs`). Con `logs` fuera del destino no tiene objeto
