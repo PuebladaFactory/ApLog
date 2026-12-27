@@ -261,9 +261,17 @@ A14 quedó resuelta (RD7).
   del switch;
 - 4.13, "Vuelta atrás": qué hay que rehacer si sale mal. Restaurar un punto de control completo está sin probar.
 
+**Pasada R34 (2026-12-27), lo que no depende del Excel, sobre la copia:**
+- 1.2 y 1.10, hechos: la app está publicada y probada en el destino;
+- 4.14: V11, hecha con usuarios de prueba, y su procedimiento. Los usuarios reales entran recién en el switch (4.15);
+- 1.3 y 4.5: la función de vencimientos con RD25, desplegada en el destino y forzada. Falta el deploy en demo;
+- 4.14: V13, revisada. Son 4 operaciones con esa patente, y queda como consulta al usuario: no detiene el switch;
+- "Infidelidades de snapshot": I10, nueva, el enlace al vehículo de 3 operaciones;
+- Fase 5, "Con el usuario": las dos consultas de V13.
+
 Hasta R7, ninguna pasada cambió la estructura, el orden de los pasos ni los irreversibles. R8
 agregó un paso, 1.1b, y R9 otro, 5.1b, sin mover los demás. R13 y R14 no agregaron ni movieron
-ninguno: H9 es un sub-paso de 4.5. R15 a R26 tampoco. R27 retiró el 2.3: quedan 50 pasos. R28 a R33
+ninguno: H9 es un sub-paso de 4.5. R15 a R26 tampoco. R27 retiró el 2.3: quedan 50 pasos. R28 a R34
 no movieron ninguno.
 
 ---
@@ -307,7 +315,7 @@ Marcas:
 | 1.0 | Capturar el mapeo uid → rol de los 5 `/users` de producción — **hecho** | Nico | minutos | — |
 | 1.1 ➕ | Crear el proyecto destino — **hecho en el paso 0** (RD12) | Nico, consola | — | borrar el proyecto |
 | 1.1b ➕ | Vaciar `Vantruck/datos` del destino antes de cada import (**compuerta**) | Nico, comando | sin medir | — (no hay qué conservar) |
-| 1.2 ➕ | Configuración de la app para el destino | código | sin medir | revertir el commit |
+| 1.2 ➕ | Configuración de la app para el destino — **hecho** | código | sin medir | revertir el commit |
 | 1.3 | Cloud Functions (6) en `southamerica-east1` — **hecho** | deploy | sin medir | borrar funciones |
 | 1.4 | Bucket de Storage, CORS, `storage.rules` — **hecho** | Nico + deploy | sin medir | sí |
 | 1.5 | Índices de Firestore — **hechos 5; falta confirmar el 6.º** (R28) | deploy | sin medir | sí |
@@ -315,7 +323,7 @@ Marcas:
 | 1.7 | Escribir los 5 `/users` con `role` — **hecho** | Nico, consola | sin medir | sí |
 | 1.8 | Verificar los 5 claims — **hecho** | comando | sin medir | — |
 | 1.9 | `firestore.rules` — **hecho, y redesplegado para H10** (R30) | deploy | sin medir | redeploy |
-| 1.10 ➕ | Deploy de la app y prueba de humo — **en parte** | deploy | sin medir | sí |
+| 1.10 ➕ | Deploy de la app y prueba de humo — **hecho** (R34) | deploy | sin medir | sí |
 | **Fase 2** | **Limpieza previa en producción** | | | |
 | 2.1, 2.2 y 2.4 | CUIT y tarifas (el 2.3 se retiró en R27) | Nico, app vieja | sin medir | editar de vuelta |
 | **Fase 3** | **Ensayo** (la Fase 4 sobre la copia) | | | |
@@ -351,7 +359,7 @@ spec más el 4.8b) y 7 en Fase 5: **51 en total**. Sin contar la Fase 0 ni el 1.
 están hechos, quedan 43 por ejecutar. En la segunda pasada entró el 1.0 y salió el 2.5 (la
 operación ambigua pasó a la verificación V13 de 4.14). En R8 entró el 1.1b y en R9 el 5.1b.
 **Al 2026-12-25 (R18)** también están hechos 1.0 y 1.3 a 1.9: de esos 43 quedan 35, con 1.2 y 1.10
-hechos en parte. **R27 retiró el 2.3:** quedan 3 en la Fase 2, 50 en total y 34 por ejecutar. Los pasos de la Fase 4 que ya corrieron sobre la copia (4.3, 4.5 y 4.7 a 4.11, salvo H6b) siguen contando
+hechos en parte. **R27 retiró el 2.3:** quedan 3 en la Fase 2, 50 en total y 34 por ejecutar. **R34 cerró 1.2 y 1.10:** quedan 32. Los pasos de la Fase 4 que ya corrieron sobre la copia (4.3, 4.5 y 4.7 a 4.11, salvo H6b) siguen contando
 como pendientes: se repiten en cada ensayo y en el corte.
 
 ---
@@ -1044,8 +1052,8 @@ runbook escribe sin él. El mail no se anota acá.
   `destino` de `angular.json` (build y serve), el alias `destino` → `vantruck-logistics` en
   `.firebaserc`, y `start:destino`, `build:destino` y `deploy:destino` en `package.json`
   (`deploy:destino` publica sólo Hosting, con `--project vantruck-logistics` literal y sin
-  `firebase use`). `build:destino` compila con el inicial en 1,53 MB. **Falta:** el dominio
-  autorizado, de Nico en la consola.
+  `firebase use`). `build:destino` compila con el inicial en 1,53 MB.
+- **Dominios autorizados: hecho (R34).** El login funciona en el sitio publicado (1.10).
 - **Ejecuta:** código (un commit), y Nico en la consola para el dominio autorizado.
 - **Dura:** sin medir.
 - **Vuelta atrás:** revertir el commit.
@@ -1074,6 +1082,8 @@ runbook escribe sin él. El mail no se anota acá.
   `firebase deploy --only functions --project <destino>`. Si la CLI pide habilitar Cloud
   Scheduler o elegir una ubicación, es esperable: hay que seguir el prompt.
 - **Hecho (2026-12-23, R15):** las 6 funciones, en `southamerica-east1`.
+- **`verificarVencimientosDocumentacion` con RD25, redesplegada en el destino (R34, 2026-12-27)** y forzada: el
+  resultado está en 4.5. **Falta el deploy en demo.**
 - **Lo que pasa en el primer deploy de un proyecto nuevo (R15):**
   - fallaron Eventarc y dos compilaciones, y hubo que volver a desplegar;
   - **las dos callable que fallaron al crearse** (`crearUsuario` y `eliminarUsuario`) **quedaron
@@ -1158,7 +1168,7 @@ runbook escribe sin él. El mail no se anota acá.
 - **Dura:** sin medir.
 - **Vuelta atrás:** borrar los usuarios del Auth del destino.
 - **Verificación:** **5** usuarios en Auth del destino, con los mismos `uid` que en `/users`.
-  Cada uno entra con su contraseña de siempre (se prueba en 1.10).
+  Cada uno entra con su contraseña de siempre: probado con el `dev` (1.10); los otros 4, en el switch (4.15).
 - **Detalle:** la spec del runbook. CLAUDE.md, "Autenticación y roles".
 
 ### 1.7 Escribir los 5 `/users` con `role`
@@ -1214,26 +1224,29 @@ runbook escribe sin él. El mail no se anota acá.
   la puede leer. Lleva el perfil de Vendedores.
 - **Dura:** sin medir.
 - **Vuelta atrás:** redeployar la versión anterior.
-- **Verificación:** todos los `test-*-rules.mjs` en verde contra el emulador, y en 1.10 cada rol
-  entra y ve lo que le corresponde.
+- **Verificación:** todos los `test-*-rules.mjs` en verde contra el emulador, y en V11 (4.14)
+  cada rol entra y ve lo que le corresponde.
 - **Detalle:** CLAUDE.md, "Security Rules"; cada checklist de frente, punto "Reglas".
   `migracion-vantruck`, checklist de comprobantes externos, punto 1.
 
 ### 1.10 ➕ Deploy de la app y prueba de humo
 
-- **Qué:** deploy de Hosting con el build del destino, y entrar con cada uno de los 5 usuarios.
+- **Qué:** deploy de Hosting con el build del destino, y probar la app publicada con el `dev`. Los demás roles se
+  prueban en V11 (4.14).
 - **Depende de:** 1.2 a 1.9. **Lo necesitan:** 4.3 en adelante (las herramientas de
   `/migracion` corren en la app) y 4.15.
-- **Ejecuta:** un deploy y Nico.
-- **En parte (R15):** el `dev` entró con su contraseña desde `start:destino`. **Faltan:** el deploy
-  de Hosting y los otros 4 usuarios. La subida y la bajada de archivos ya las probó H9 (1.4, R17).
+- **Ejecuta:** Nico, con `npm run deploy:destino -- --account <cuenta>`. **El `--` del medio hace que la cuenta le
+  llegue a la CLI;** sin él se la queda npm.
+- **Hecho (2026-12-27, R34):** publicada en https://vantruck-logistics.web.app, desde el commit `c94644b2`. Correctos:
+  el login, F5 en una ruta interna, los módulos, los archivos de legajo, el Excel y el PDF.
 - **Dura:** sin medir.
 - **Vuelta atrás:** redeployar.
 - **Verificación:**
-  - los 5 usuarios entran;
-  - el `dev` ve `/migracion`;
+  - el `dev` entra y ve `/migracion`;
+  - F5 en una ruta interna vuelve a la misma pantalla;
+  - los módulos abren sin errores de consola;
   - un archivo de legajo sube y baja (verifica 1.4);
-  - las pantallas abren vacías sin errores de consola.
+  - se descargan un Excel y un PDF.
 - **Detalle:** no hay checklist. Ver HU1.
 
 ---
@@ -1690,8 +1703,9 @@ puede.
   - **No reejecutable:** hay que vaciar (1.1b), importar `base-ensayos` (3.1) y correr H0, H1, H9 y
     H2.
 - **Los legajos de choferes inactivos no generan vencimientos (RD25, R18).** Los 6 recreados quedan
-  afuera de Próximos Vencimientos y de la alerta del menú lateral. **Falta el deploy de la función en
-  el destino** (y en demo): hasta entonces los sigue avisando.
+  afuera de Próximos Vencimientos y de la alerta del menú lateral. La función está
+  desplegada en el destino desde el 2026-12-27 (R34). **Falta el deploy en demo:** hasta entonces, ahí los sigue
+  avisando.
 - **En el corte, después de H2, forzar `verificarVencimientosDocumentacion` a mano** desde Cloud
   Scheduler. Si no, Próximos Vencimientos queda vacía hasta las 3:00.
 - **Hasta que corra H2, la función falla todas las noches (3:00) en el destino.** Los legajos viejos
@@ -1714,6 +1728,9 @@ puede.
   - Nico verificó fechas, una imagen y un PDF desde Legajos.
   - **`verificarVencimientosDocumentacion`, forzada por Nico desde Cloud Scheduler el 2026-12-25:** la
     pantalla Próximos Vencimientos se llenó. Fue con la versión anterior a RD25.
+  - **La misma, con RD25, forzada el 2026-12-27 (R34):** 124 legajos revisados, **40** vencimientos vigentes (antes
+    71) y 63 legajos de choferes inactivos sin avisos. La pantalla muestra 40. Los vencimientos vigentes dependen del
+    día en que corre: en el corte el número va a ser otro.
 - **Verificación** (lo que dio la corrida, y lo que tiene que dar cada ensayo):
   - **124** legajos: 118 cruzan uno a uno con los 118 choferes, y 6 de los 8 huérfanos se enganchan a
     los choferes recreados (RD16);
@@ -2863,7 +2880,7 @@ puede.
 ### 4.14 Verificaciones
 
 Todas, en este orden, **y al final H8 (V1) otra vez,** como último control antes del switch (R33). Cualquiera que falle
-detiene el switch.
+detiene el switch, salvo V13, que es una consulta al usuario (R34).
 
 | # | Verificación | Número esperado | Fuente | La cubre |
 |---|---|---|---|---|
@@ -2877,15 +2894,14 @@ detiene el switch.
 | V8 | AJ de apertura sobre informes en `'facturado'` | 0 fuera de `'facturado'` | "Restricción — saldos de apertura" | H8, `finanzas.ajustes` |
 | V9 | Saldos por entidad contra el Excel | 0 diferencias | 4.13 | No H8: necesita el Excel |
 | V10 | Tableros: toda operación con su item | 0 sin item | 4.8b | H8, `operaciones.tableros` |
-| V11 | Cada rol entra y ve lo suyo; un legajo sube y baja | 5 de 5 | 1.10 | Manual |
+| V11 | Cada rol entra y ve lo suyo, con usuarios de prueba. El procedimiento está abajo | `admin`, `user` y `demo`: 3 de 3; después, Auth y `/users` otra vez en 5 | 1.10 | Manual |
 | V12 | Dar de baja, restaurar, editar y volver a cerrar una operación migrada, y dejarla como estaba. El procedimiento está abajo | sin error; los importes y los Reportes, iguales a los del principio | 4.8b | Manual, y después H8 |
-| V13 | La operación ambigua de las dos AAA111: revisar en el destino que el vehículo resuelto por primera coincidencia sea el correcto, y corregir esa única operación si no lo es | 1 operación revisada | RD5, C11 | Manual |
+| V13 | Las operaciones con la patente AAA111: revisar en el informe de H5 a qué vehículo quedaron enlazadas. **No detiene el switch (R34):** es una consulta al usuario. El detalle está abajo | 4 operaciones revisadas | RD5, C11 | Manual |
 | V14 | Ninguna operación no eventual con `tarifaAplicada*` en `null` | 0 | RD4 | H8, `operaciones.eventuales` |
 
 - **Cómo se corre H8 (V1):** `/migracion`, debajo de las herramientas, "H8 — Verificador del modelo nuevo" → Verificar.
   Pide el rol `dev`. En `pf-logistics` no corre.
-  - **Se corre dos veces,** con las herramientas de la Fase 4 terminadas: al empezar 4.14, y al final, después de V12
-    y de lo que se haya corregido en V13. La segunda es el último control antes del switch. También en cada ensayo.
+  - **Se corre dos veces,** con las herramientas de la Fase 4 terminadas: al empezar 4.14, y al final, después de V12. La segunda es el último control antes del switch. También en cada ensayo.
   - **Sin nadie usando la app:** lee cada colección una vez, y un cambio en el medio puede aparecer como una
     diferencia.
   - **"N controles con error": no hay switch.** Un aviso hay que mirarlo, y no lo detiene.
@@ -2914,6 +2930,16 @@ detiene el switch.
     registrado.
 - **Con 42 controles, 2026-12-27, sobre la copia:** antes y después de V12. Las dos veces, 0 errores y los mismos 2
   avisos, con `tarifas.reemplazadas` en 0. Tardó 14,4 y 8,6 segundos.
+- **Cómo se hace V11.** Con usuarios de prueba, porque nadie tiene las claves de los usuarios reales: ellos entran con
+  la suya recién en el switch (4.15).
+  1. En el sitio publicado, desde Usuarios, crear tres: uno `admin`, uno `user` y uno `demo`. Guardar el link de cada
+     uno: con él se le pone la contraseña.
+  2. Entrar con cada uno y comprobar que ve sólo lo suyo.
+  3. Eliminar los tres desde Usuarios.
+  4. Comprobar que Auth y `/users` volvieron a **5**.
+
+  De paso prueba el alta y la baja de usuarios.
+- **V11, hecha sobre la copia el 2026-12-27 (R34):** cada rol vio sólo lo suyo, y Auth y `/users` volvieron a 5.
 - **Cómo se hace V12.** Con una operación **cerrada sin liquidar**: así se prueban a la vez los InformeOp, los
   resúmenes, el tablero y que el cierre no cambie los importes. Elegirla sin proforma, no eventual y de un cliente sin
   vendedor.
@@ -2928,6 +2954,12 @@ detiene el switch.
   **Queda, y es lo esperado:** 2 InformeOp anulados y 1 evento de papelera.
 - **V12, hecha sobre la copia el 2026-12-27 (R33):** los importes y los Reportes volvieron a ser los del principio.
   **En el corte se repite.**
+- **V13, revisada el 2026-12-27 con el informe de H5 (R34).** Las operaciones con la patente AAA111 no son una, son
+  **4: la 6215, la 6245, la 6346 y la 9112.** Las 4 quedaron en el mismo vehículo, por marca, modelo y `catOrden`.
+  - La ambigua es la que tenía los dos vehículos en su propio arreglo congelado. **Por la fecha sería la 9112: es una
+    deducción,** el informe no lo dice.
+  - Cuál de los dos se usó, y las patentes reales, los sabe el usuario: es la consulta 5 de "Con el usuario", en la
+    Fase 5.
 - **H8 crece con H6b y con H7:** los controles de las facturas y los de la apertura de saldos se agregan con ellas.
 
 - **Ejecuta:** Nico y el verificador del modelo nuevo (H8).
@@ -2947,7 +2979,8 @@ detiene el switch.
   es no usar la URL nueva: `pf-logistics` está intacto y congelado. **A partir de esa primera
   carga, volver a `pf-logistics` deja de ser una opción realista:** lo cargado en el destino no
   existe en producción, y no hay camino del modelo nuevo al viejo.
-- **Verificación:** el usuario carga una operación y la ve en el tablero.
+- **Verificación:** cada usuario real entra con su contraseña de siempre (hasta acá sólo se probó la del `dev`, 1.10 y
+  V11); el usuario carga una operación y la ve en el tablero.
 - **Avisos al usuario, el mismo día:**
   - "por vencer" pasa de 30 a 45 días;
   - el camino nuevo de los anticipos: registrar el anticipo en Finanzas, facturar la liquidación
@@ -2964,8 +2997,8 @@ detiene el switch.
 
 ### Con el usuario, en los primeros días después del switch
 
-No es un paso: son cuatro cosas para hacer con el usuario apenas empiece a cargar en la app nueva (R21; la 3, de
-R24, y la 4, de R32).
+No es un paso: son cinco cosas para hacer con el usuario apenas empiece a cargar en la app nueva (R21; la 3, de
+R24; la 4, de R32, y la 5, de R34).
 
 1. **Convertir a modo `'km'` una Personalizada.** Es la que en la app vieja se armó con base 0 y sólo el
    adicional por km (`idTarifa` 179388630490953). Migrada como está calcula lo mismo. La conversión es una
@@ -2979,6 +3012,12 @@ R24, y la 4, de R32).
    figura, y protegido (RD29, RD30): si está mal, se corrige a mano antes de liquidarla.
 4. **Preguntarle por la fecha de la operación `4MMhTA9wOpbcKxnTwMuV`.** Es del 2026-05-10 y usa una Especial que
    empieza el 2026-09-18, 131 días después. Las demás de esa versión son de septiembre. ¿La fecha está bien?
+5. **Preguntarle por los dos vehículos con la patente AAA111** (V13 de 4.14). Son del mismo chofer, y AAA111 parece una
+   patente de relleno.
+   - ¿Cuál de los dos usó en la operación ambigua? Por la fecha sería la 9112, pero es una deducción. Las otras con
+     esa patente son la 6215, la 6245 y la 6346, y las 4 quedaron en el mismo vehículo. Si no es el correcto, se
+     corrige esa operación.
+   - ¿Cuáles son las patentes reales? Se corrigen en la ficha del dueño de los vehículos.
 
 ### 5.1 Reemplazo de rama `refactor` → `main`
 
@@ -3246,7 +3285,8 @@ Ninguno está resuelto acá. Cada uno dice qué choca y qué paso afecta.
   vehículos explotados, pero **la operación resuelve contra su propio `op.chofer.vehiculo[]`
   congelado**, que sigue teniendo las dos entradas. Lo que la resuelve es la decisión "primera
   coincidencia", no la limpieza. M2-6 va a seguir dando 1 ambigua. **RESUELTA por RD5:** sale de la
-  Fase 2 y queda como V13 de 4.14, sobre esa única operación en el destino.
+  Fase 2 y queda como V13 de 4.14, sobre esa única operación en el destino. V13 la revisó en R34: queda como
+  consulta al usuario.
 
 - **C12 — "Desde la app" no está verificado para toda la Fase 2.** La spec dice que la limpieza
   la hace Nico desde la app, como usuario. Nadie verificó que la app de `main` permita:
@@ -3336,11 +3376,12 @@ error de la herramienta, no una decisión.** Para sumar uno, se agrega con su pa
 | I2 | La categoría en **todos** los documentos migrados: `Vehiculo`, `Operacion.vehiculo` y `AsignacionItem.ref` | `catOrden` intacto y el `nombre` **normalizado**, tomado de la tarifa por ese `catOrden` | el nombre crudo tipeado (32 variantes para 7 categorías) | es sólo la etiqueta: `catOrden`, la identidad de la categoría, no cambia en ningún caso. Con los tres lugares normalizados, el mismo vehículo tiene un solo nombre en todos los documentos del mismo día. **El nombre crudo queda en `pf-logistics`**, con el resto del detalle histórico (RD9) | 4.3, 4.8 punto 3, 4.8b |
 | I3 | `timestamp` del tablero | la **fecha de la operación**, como medianoche de Argentina | el instante en que se armó el tablero | no hay fuente: `tableroDiario` no viaja (RD1). Entre las dos falsedades posibles, ésta es la más cercana. Estampar "ahora" diría que 543 tableros se tocaron el mismo día, y no se sabe qué lee el `timestamp` (RD8) | 4.8b |
 | I5 | `periodo.tramo` de las 61 liquidaciones con `periodo` "quincena" | `'1q'` o `'2q'` según las fechas de sus operaciones (25 y 34), y `'mes'` en las 2 que cruzan | el tramo que declaró quien la emitió | el valor guardado no dice qué quincena, y el tramo es obligatorio en el modelo nuevo; las fechas de las operaciones son la única fuente (RD18) | 4.10 |
-| I4 | `op.vehiculo` de la operación ambigua de las dos AAA111 | el vehículo de la **primera coincidencia** por dominio | el vehículo realmente usado | el snapshot viejo no tiene id de vehículo; con dos candidatos, no hay cómo elegir sin mirar. Se revisa en V13 y se corrige si no es el correcto, así que puede dejar de ser infidelidad | 4.8 punto 3, V13 de 4.14 |
+| I4 | `op.vehiculo` de la operación ambigua de las dos AAA111 | el vehículo de la **primera coincidencia** por dominio | el vehículo realmente usado | el snapshot viejo no tiene id de vehículo; con dos candidatos, no hay cómo elegir sin mirar. Se revisó en V13 (R34) y queda como consulta al usuario: si no es el correcto se corrige, así que puede dejar de ser infidelidad | 4.8 punto 3, V13 de 4.14 |
 | I6 | `fecha` del registro de cada eventual (`registrosOpEventuales`) | la fecha de la **operación** | la del cierre, que es la que guarda el modelo nuevo | la operación vieja no guarda cuándo se cerró (RD19, R22) | 4.8 |
 | I7 | El multiplicador y las partes (`tarifaBase`, `kmAdicional`, `acompValor`, `adExtraValor`) de los lados que no explicaban su total | los **corregidos** para que lo expliquen | los que guardó la app vieja | el total es lo que se cobró o se pagó. Con las partes viejas, los lectores del modelo nuevo darían otro importe (RD29). Los valores de antes quedan en la lista `corregidas` del informe de H5 | 4.8 punto 5 |
 | I8 | `datosTarifaEventual.<lado>.valor` de una eventual cuyo importe se editó, y su registro en `registrosOpEventuales` | el importe **final** | el valor que se había cargado como eventual | el motor recalcula una eventual desde ese valor y no mira la base manual: con el original, cualquier recálculo pisaría lo que se cobró o se pagó (RD30). El original queda en `pf-logistics` | 4.8 punto 5 |
 | I9 | El porcentaje de las comisiones pendientes | el de la asignación de **hoy** | el del día de la operación | `informesVenta` no guarda el porcentaje, y la app vieja lo leía del vendedor al liquidar (RD34) | 4.11 |
+| I10 | `op.vehiculo.id` de las operaciones 5142, 5163 y 5197, con la patente AAA000 | el id de un vehículo **de otro dueño** con esa patente: hay 5, y H5 tomó el primero | el id del vehículo del chofer | su chofer no tiene hoy un vehículo con esa patente. Son las 3 "de otro dueño" de M10-B. `dominio`, categoría e importes son los originales: lo que no es real es el enlace a la ficha del vehículo (R34) | 4.8 punto 3 |
 
 No son infidelidades, y por eso no están en la lista:
 - `idItem`: el modelo no le pide historia, es una identidad local de la fila;

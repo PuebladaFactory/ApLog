@@ -39,9 +39,13 @@ npm run deploy:vantruck     # set-version + build + firebase deploy (vantruck)
 ```
 
 `npm install` / `npm uninstall` necesitan `--legacy-peer-deps` (`@angular/fire` 19 con
-Angular 20: ERESOLVE preexistente). `deploy:*` regeneran `src/environments/version.ts`
-(`set-version.js`): commitearlo después de deployar. `build:*` no lo regeneran a propósito
-(cada build de verificación dejaría el archivo modificado).
+Angular 20: ERESOLVE preexistente).
+
+**`src/environments/version.ts` es un archivo generado y no se commitea:** está en `.gitignore`.
+Lo escribe `set-version.js` (versión de `package.json`, commit y fecha), y lo corren
+`npm run build` y los `deploy:*`. `start*`, `test*`, `build:demo`, `build:destino` y
+`build:vantruck` no lo generan, y sin el archivo no compilan (`app.component.ts` lo importa).
+**En un clon nuevo, después de `npm install`, correr una vez `node set-version.js`.**
 
 **Verificación por mutación: restaurar con `cp` (o reescribiendo el contenido), nunca con
 `mv`.** Al mutar un archivo, correr `test:ci` y restaurarlo, `mv archivo.bak archivo` le
